@@ -13,6 +13,21 @@ import { getAuthProvider } from '../../utils/auth/providers'
 // /auth/google). The registry resolves icon, scopes, and identity normaliser.
 // onSuccess dispatches by ?intent= to sign-in vs link-to-current-session.
 
+function retryGoogleSignIn(event: RequestEvent) {
+  const query = getQuery(event)
+  const redirect = safeAuthRedirect('code' in query || 'error' in query
+    ? getCookie(event, 'auth-redirect')
+    : query.redirect)
+  const params = new URLSearchParams({ error: 'Google sign-in did not finish. Try again.' })
+  if (redirect)
+    params.set('redirect', redirect)
+
+  deleteCookie(event, 'nuxt-auth-state', { path: '/' })
+  deleteCookie(event, 'auth-redirect', { path: '/' })
+  deleteCookie(event, 'auth-intent', { path: '/' })
+  return sendRedirect(event, `/login?${params}`)
+}
+
 function buildHandler(providerId: string) {
   const provider = getAuthProvider(providerId)
   if (!provider)
@@ -20,6 +35,8 @@ function buildHandler(providerId: string) {
 
   const sharedOnError = (event: RequestEvent, error: unknown) => {
     logger.error(`[auth/${providerId}] OAuth error:`, error)
+    if (providerId === 'google')
+      return retryGoogleSignIn(event)
     const message = error instanceof Error ? error.message : 'auth_failed'
     // `/login` renders the error UI; `/pro` does not exist in this app and
     // returned 404, hiding the failure behind a missing page.
@@ -97,6 +114,7 @@ export default defineHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: `Unknown provider: ${providerId}` })
 
   const query = getQuery(event)
+  const isCallback = 'code' in query || 'error' in query
   const stateCookie = getCookie(event, 'nuxt-auth-state')
 
   // A callback must belong to a browser transaction. The provider wrapper
@@ -106,6 +124,10 @@ export default defineHandler(async (event) => {
     throw createError({ statusCode: 401, statusMessage: 'Invalid state' })
   }
 
+  // nuxt-auth-utils treats a Google error without a code as a new sign-in.
+  if (providerId === 'google' && 'error' in query)
+    return retryGoogleSignIn(event)
+
   logger.log(`[auth/${providerId}] request:`, {
     hasCode: !!query.code,
     hasState: !!query.state,
@@ -113,27 +135,27 @@ export default defineHandler(async (event) => {
     intent: query.intent,
   })
 
-  // Store the signup source for attribution before bouncing to provider.
-  if (query.source && typeof query.source === 'string' && !query.code)
-    setCookie(event, 'auth-source', query.source, { maxAge: 600, httpOnly: true })
+  if (!isCallback) {
+    // Store the signup source for attribution before bouncing to provider.
+    if (typeof query.source === 'string' && query.source)
+      setCookie(event, 'auth-source', query.source, { maxAge: 600, httpOnly: true })
 
-  // Stash a same-origin authenticated-app deep-link. The finalizer re-parses
-  // it after the OAuth round-trip.
-  const redirect = safeAuthRedirect(query.redirect)
-  if (redirect && !query.code)
-    setCookie(event, 'auth-redirect', redirect, { maxAge: 600, httpOnly: true })
+    // The finalizer re-parses the destination after the OAuth round-trip.
+    const redirect = safeAuthRedirect(query.redirect)
+    if (redirect)
+      setCookie(event, 'auth-redirect', redirect, { maxAge: 600, httpOnly: true })
 
-  // Stash intent across the OAuth round-trip (?intent=link returns without the
-  // query string when Google/GitHub redirect back, so we need a cookie).
-  if (query.intent === 'link' && !query.code)
-    setCookie(event, 'auth-intent', 'link', { maxAge: 600, httpOnly: true })
+    // The provider callback omits the sign-in URL's query string.
+    if (query.intent === 'link')
+      setCookie(event, 'auth-intent', 'link', { maxAge: 600, httpOnly: true })
+  }
 
   // Workaround for nuxt-auth-utils stale state cookie:
   // https://github.com/atinux/nuxt-auth-utils/issues/461
-  if (!query.code && !query.state && stateCookie) {
+  if (!isCallback && !query.state && stateCookie) {
     logger.log(`[auth/${providerId}] clearing stale state cookie`)
-    deleteCookie(event, 'nuxt-auth-state')
-    return sendRedirect(event, event.url.pathname)
+    deleteCookie(event, 'nuxt-auth-state', { path: '/' })
+    return sendRedirect(event, `${event.url.pathname}${event.url.search}`)
   }
 
   return handler(event)
