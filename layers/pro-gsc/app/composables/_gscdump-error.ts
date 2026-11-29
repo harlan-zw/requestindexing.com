@@ -1,6 +1,7 @@
 import type { EntitlementRefusal } from '@gscdump/contracts'
 import type { PartnerErrorKind } from '@gscdump/sdk/partner-errors'
 import { toPartnerError } from '@gscdump/sdk/partner-errors'
+import { isGscdumpV1Error } from '@gscdump/sdk/v1'
 import { refusalMessage } from '../../shared/entitlement-copy'
 import { refusalFromError } from '../../shared/entitlement-refusal'
 
@@ -22,7 +23,8 @@ interface GscdumpErrorBase {
 }
 
 export type GscdumpError
-  = | (GscdumpErrorBase & { code: 'AUTH' | 'PERMISSION' | 'NOT_FOUND' | 'PROVISIONING' | 'VALIDATION', retry: false })
+  = | (GscdumpErrorBase & { code: 'AUTH' | 'PERMISSION' | 'NOT_FOUND' | 'VALIDATION', retry: false })
+    | (GscdumpErrorBase & { code: 'PROVISIONING', reason?: 'coverage-incomplete', retry: false })
     | (GscdumpErrorBase & { code: 'REFUSED', refusal: EntitlementRefusal, retry: false })
     | (GscdumpErrorBase & { code: 'RATE_LIMIT' | 'SERVER' | 'NETWORK' | 'UNKNOWN', retry: true })
 
@@ -77,6 +79,16 @@ export function isGscdumpError(error: unknown): error is GscdumpError {
 export function parseGscdumpError(error: unknown): GscdumpError {
   if (isGscdumpError(error))
     return error
+
+  if (isGscdumpV1Error(error) && error.status === 409 && error.code === 'invalid_request' && error.details.reason === 'coverage-incomplete') {
+    return {
+      code: 'PROVISIONING',
+      reason: 'coverage-incomplete',
+      message: 'Search Console history is not available for the selected dates. Choose dates that have finished syncing.',
+      status: error.status,
+      retry: false,
+    }
+  }
 
   // An entitlement refusal first. gscdump answers a full Free allowance or a
   // held Site with 409, which the generic mapping reads as "still being

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { IndexNowConnectionV1 } from '@gscdump/contracts/v1'
 import type { OverviewSiteRead } from '../../composables/useProOverviewReads'
+import type { IndexNowStatusRead } from '../../composables/useProSetupSiteReads'
 import type { BingIntegrationRow } from '../../utils/bing-integration-view'
 import type { OverviewFleetRow } from './overview-sites'
 import { PRO_SHELL_TONE_TEXT } from '@nuxtseo/pro-shell/shared/fleet-sites'
@@ -8,14 +8,15 @@ import { useElementVisibility, whenever } from '@vueuse/core'
 import { computed, ref, useId, useTemplateRef } from 'vue'
 import { NuxtLink, UiFavicon, UiSkeleton, UiSourceLogos, UiSparkColumns, UiTooltip } from '#components'
 import { useIndexNowConnection } from '#layers/indexing/app/composables/useSiteSubmissions'
+import { readSiteQuery } from '../../composables/useProSetupSiteReads'
 
 const { row, gscdumpSiteId, bingRow, indexing, setupIndexNow } = defineProps<{
   row: OverviewFleetRow
   gscdumpSiteId?: string | null
   bingRow?: BingIntegrationRow
   indexing?: OverviewSiteRead['indexing']
-  /** Null means the setup offer owns the read and has no results yet. */
-  setupIndexNow?: IndexNowConnectionV1 | null
+  /** When present, the setup offer owns the read. */
+  setupIndexNow?: IndexNowStatusRead
 }>()
 
 const card = useTemplateRef<HTMLElement>('card')
@@ -26,6 +27,12 @@ whenever(visible, () => {
   seen.value = true
 }, { once: true })
 const indexNow = useIndexNowConnection(() => seen.value && setupIndexNow === undefined ? gscdumpSiteId ?? undefined : undefined)
+
+const indexNowStatuses = {
+  'connected': 'Key verified',
+  'verification-required': 'Verify your key before submitting URLs.',
+  'disconnected': 'No IndexNow key yet.',
+} as const
 
 const bingStatuses = {
   'collecting': { label: 'Collecting', class: 'text-muted' },
@@ -59,17 +66,17 @@ const sources = computed(() => {
     detail: '',
     class: 'text-muted',
   }
-  const connection = setupIndexNow === undefined ? indexNow.data.value : setupIndexNow
+  const indexNowRead = setupIndexNow ?? readSiteQuery(indexNow)
   const indexNowSource = {
     id: 'indexnow',
     label: 'IndexNow',
     icon: 'send',
     to: `${row.to}/indexing/indexnow`,
-    status: connection?._tag === 'connected'
-      ? 'Key verified'
-      : connection?._tag === 'verification-required' ? 'Verify your key before submitting URLs.' : connection?._tag === 'disconnected' ? 'No IndexNow key yet.' : '',
+    status: indexNowRead._tag === 'ready'
+      ? indexNowStatuses[indexNowRead.value._tag]
+      : indexNowRead._tag === 'read-failed' ? 'Unavailable right now' : '',
     detail: '',
-    class: connection?._tag === 'verification-required' ? 'text-warning' : 'text-muted',
+    class: indexNowRead._tag === 'ready' && indexNowRead.value._tag === 'verification-required' ? 'text-warning' : 'text-muted',
   }
   if (!bingRow || bingRow._tag === 'unavailable')
     return [search, indexingSource, indexNowSource]

@@ -69,6 +69,9 @@ export const PRO_SHELL_COPY_OVERRIDES = {
     resentTitle: 'Invitation renewed',
     resentDescription: 'The previous link stopped working. Pending invitations shows the new link and whether the email was sent.',
   },
+  feedback: {
+    sentDescription: 'Your report is saved. You can follow updates in History.',
+  },
   onboarding: {
     progressLabel: 'Setup progress',
     steps: {

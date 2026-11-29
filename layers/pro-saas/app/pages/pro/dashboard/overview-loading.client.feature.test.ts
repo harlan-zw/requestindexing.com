@@ -17,6 +17,7 @@ const rosterError = ref<Error | null>(null)
 const invalidation = ref<Record<string, number>>({})
 const bingRows = ref<BingIntegrationRow[]>([])
 const visible = ref(false)
+const setupIndexNowError = ref(false)
 vi.mock('@vueuse/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@vueuse/core')>()
   return { ...actual, useElementVisibility: () => visible }
@@ -46,16 +47,32 @@ vi.mock('#layers/pro-gsc/app/composables/useProGscdump/useProGscdumpBing', () =>
 }))
 vi.mock('#layers/indexing/app/composables/useSiteSubmissions', () => ({
   useIndexNowConnection: (engineId: () => string | undefined) => {
-    watch(engineId, (id) => {
-      if (id)
-        engine.cardIndexNow(id)
+    const data = ref()
+    const error = ref<unknown>(null)
+    const status = ref('idle')
+    watch(engineId, async (id) => {
+      if (!id)
+        return
+      status.value = 'pending'
+      await Promise.resolve(engine.cardIndexNow(id)).then((result) => {
+        data.value = result
+        status.value = 'success'
+      }, (cause: unknown) => {
+        error.value = cause
+        status.value = 'error'
+      })
     }, { immediate: true })
-    return { data: ref() }
+    return { data, error, status }
   },
 }))
-vi.mock('#layers/pro-gsc/app/composables/useProSetupSiteReads', () => ({
+vi.mock('#layers/pro-gsc/app/composables/useProSetupSiteReads', async importOriginal => ({
+  ...await importOriginal<typeof import('#layers/pro-gsc/app/composables/useProSetupSiteReads')>(),
   useProSetupSiteReads: (engineId: () => string | undefined) => ({
-    indexNowConnection: computed(() => engineId() ? { _tag: 'connected' } : null),
+    indexNowRead: computed(() => {
+      if (!engineId())
+        return { _tag: 'checking' }
+      return setupIndexNowError.value ? { _tag: 'read-failed' } : { _tag: 'ready', value: { _tag: 'connected' } }
+    }),
   }),
 }))
 vi.mock('#components', async () => {
@@ -126,6 +143,7 @@ beforeEach(() => {
   invalidation.value = {}
   bingRows.value = []
   visible.value = false
+  setupIndexNowError.value = false
   engine.daily.mockReset()
   engine.indexing.mockReset()
   engine.cardIndexNow.mockReset()
@@ -169,6 +187,23 @@ describe('dashboard reads publish independently', () => {
     visible.value = true
     await flush()
     expect(engine.cardIndexNow.mock.calls).toEqual([['s_b']])
+  })
+
+  it('shows unavailable status when each kind of IndexNow connection read fails', async () => {
+    setupIndexNowError.value = true
+    engine.daily.mockResolvedValue(daily(42))
+    engine.indexing.mockResolvedValue(indexing)
+    engine.cardIndexNow.mockRejectedValue(new Error('Connection read failed'))
+    const host = await mount()
+
+    const status = (siteId: string) => host.querySelector(`[data-site="${siteId}"] a[href="/pro/dashboard/sites/${siteId}/indexing/indexnow"]`)?.textContent
+    expect(status('a')).toContain('Unavailable right now')
+    expect(status('b')).not.toContain('Unavailable right now')
+
+    visible.value = true
+    await flush()
+    expect(status('b')).toContain('Unavailable right now')
+    expect(status('b')).not.toContain('No IndexNow key yet.')
   })
 
   it('keeps existing Sites and totals beside a failed roster refresh', async () => {

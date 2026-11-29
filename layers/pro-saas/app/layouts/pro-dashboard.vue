@@ -325,6 +325,29 @@ function onPageError(error: unknown) {
       :load-history="feedback.loadHistory"
       :unread-count="feedback.unreadCount.value"
       @history-seen="feedback.markHistorySeen"
-    />
+    >
+      <template #footer="{ replyAddress }">
+        <div class="flex items-start gap-2.5">
+          <img
+            src="https://avatars.githubusercontent.com/u/5326365?v=4"
+            alt=""
+            width="32"
+            height="32"
+            loading="lazy"
+            referrerpolicy="no-referrer"
+            class="size-8 shrink-0 rounded-full bg-muted object-cover ring-1 ring-default"
+          >
+          <div class="min-w-0 space-y-1 text-xs leading-relaxed text-muted">
+            <p>Harlan Wilton reads your feedback.</p>
+            <p v-if="feedbackAccount?.email">
+              Replies to feedback go to <span class="break-all font-mono">{{ replyAddress }}</span>.
+            </p>
+            <p>
+              For private support, email <a href="mailto:harlan@harlanzw.com" class="break-all text-default underline" translate="no">harlan@harlanzw.com</a>. Harlan usually replies within two business days.
+            </p>
+          </div>
+        </div>
+      </template>
+    </ProShellFeedbackDrawer>
   </ProShellDashboardFrame>
 </template>
