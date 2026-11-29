@@ -678,6 +678,7 @@ changes. The step has no disclosure rows. Strings live in `layers/pro-saas/share
 | Access removal | Remove this access at any time in your Google Account. In the consent preview. "your Google Account" is the link |
 | Access removal action | your Google Account, a link to `https://myaccount.google.com/connections` |
 | Signup access note | After About you, connect Search Console with read-only access. |
+| Google sign-in retry | Google sign-in did not finish. Try again. |
 | Signup scope missing | Sign in, then connect Search Console during setup. |
 | Connect scope missing | Connect again and tick the Search Console box on Google's screen so we can check your pages. |
 | GitHub sign-in note | Connect a Google account to read Search Console. You can still sign in with GitHub. |

@@ -5,7 +5,13 @@ export function safeAuthRedirect(value: unknown): string | null {
   if (typeof value !== 'string' || !value.startsWith('/'))
     return null
 
-  const url = new URL(value, AUTH_ORIGIN)
+  let url: URL
+  try {
+    url = new URL(value, AUTH_ORIGIN)
+  }
+  catch {
+    return null
+  }
   if (url.origin !== AUTH_ORIGIN)
     return null
 
