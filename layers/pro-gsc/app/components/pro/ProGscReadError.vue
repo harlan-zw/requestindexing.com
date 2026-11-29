@@ -15,6 +15,7 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { UiAlert, UiButton } from '#components'
 import { parseGscdumpError } from '../../composables/_gscdump-error'
+import ProGscCoverageError from './ProGscCoverageError.vue'
 
 const { error } = defineProps<{
   /** Raw read failure. Null or undefined renders nothing. */
@@ -24,6 +25,7 @@ const { error } = defineProps<{
 const failure = computed(() => (error ? parseGscdumpError(error) : null))
 
 const route = useRoute()
+const coverageMissing = computed(() => failure.value?.code === 'PROVISIONING' && failure.value.reason === 'coverage-incomplete')
 // The OAuth connect flow, not the settings page. Its callback re-mints the
 // gscdump credential, so this is the only link that repairs an AUTH failure.
 const reconnectHref = computed(
@@ -47,8 +49,9 @@ const action = computed(() => failure.value ? READ_ACTION[failure.value.code] : 
 </script>
 
 <template>
+  <ProGscCoverageError v-if="failure && coverageMissing" :message="failure.message" />
   <UiAlert
-    v-if="failure"
+    v-else-if="failure"
     status="error"
     :title="failure.message"
     description="Nothing has been lost. Search Console figures cannot be read right now, so they are shown as unavailable rather than zero."

@@ -228,6 +228,7 @@ Engine contracts own IndexNow and Submission Receipt terms.
 | Empty receipts detail | Verify your key, then submit your new or changed URLs. |
 | Verification required | Verify your key before submitting URLs. |
 | Missing site | Connect this Site before setting up IndexNow. |
+| Fleet status read failure | Unavailable right now |
 | Read failure | IndexNow setup could not load. Retry to read the engine state. |
 | Receipt failure | Submission receipts could not load. Retry to read the latest outcomes. |
 | Retry action | Retry loading |
@@ -313,6 +314,8 @@ They replace older SDK and report descriptions for these two issue types.
 | Incomplete classified query search | Search results incomplete. Select a shorter date range. | Search Console Queries table |
 | Search Console status read failure | Search Console status unavailable | Shared Search Console status alert |
 | Search Console status read failure help | Could not read the Search Console status. Retry this check. | Shared Search Console status alert |
+| Search Console history incomplete | Search Console history is not available for the selected dates. Choose dates that have finished syncing. | Report whose selected dates have incomplete coverage |
+| Search Console available dates action | View available dates | Opens the covered dates with Compare off |
 | Search Console status retry | Retry status check | Failed status read action |
 | Search Console collection failure | Search Console collection failed | Failed collection alert |
 | Search Console collection failure help | Search Console data collection failed. Refresh status to check for changes. | Failed collection alert |
@@ -926,7 +929,7 @@ The goals question and its options are Request Indexing's own, in `layers/pro-sa
 
 ## Dashboard shell assets
 
-The dashboard frame, the command palette, the sidebar back link, the Fleet Sites list, the setup offers, Invite member, Send feedback and the onboarding frame come from `@nuxtseo/pro-shell`. Its defaults are canonical in nuxtseo.com's COPY.md (Dashboard CTA assets). This table lists only the strings Request Indexing changes or adds, in `layers/pro-saas/app/pro-shell.ts` (`proShell.copy`). Change a row here first, then that file. A string the table does not list is the shell default.
+The dashboard frame, the command palette, the sidebar back link, the Fleet Sites list, the setup offers, Invite member, Send feedback and the onboarding frame come from `@nuxtseo/pro-shell`. Its defaults are canonical in nuxtseo.com's COPY.md (Dashboard CTA assets). This table lists only the strings Request Indexing changes or adds. `layers/pro-saas/app/pro-shell.ts` sets `proShell.copy` and `layers/pro-saas/app/layouts/pro-dashboard.vue` supplies the feedback drawer footer. Change a row here first. A string the table does not list is the shell default.
 
 | Asset | String | Why it differs |
 | --- | --- | --- |
@@ -947,6 +950,10 @@ The dashboard frame, the command palette, the sidebar back link, the Fleet Sites
 | Beta feedback offer title | Help improve Request Indexing | Dashboard home and Site Search Console overview |
 | Beta feedback offer body | What’s missing or getting in your way? | Beta feedback card |
 | Beta feedback offer action | Send feedback | Uses `feedback.action` and opens the Send feedback drawer |
+| Feedback sent detail | Your report is saved. You can follow updates in History. | `feedback.sentDescription` |
+| Feedback author | Harlan Wilton reads your feedback. | Feedback drawer footer |
+| Feedback reply address | Replies to feedback go to {replyAddress}. | Feedback drawer footer, only when the account email is known |
+| Feedback private support | For private support, email harlan@harlanzw.com. Harlan usually replies within two business days. | Feedback drawer footer |
 | IndexNow offer title | Send pages with IndexNow | Request Indexing's own offer. Reuses the landing IndexNow card title |
 | IndexNow offer body | Publish your key file and verify it. Request Indexing then sends new and changed sitemap URLs to Bing and other participating search engines. | Automatic sending starts at key verification (Truth rules) |
 | IndexNow offer action | Set up IndexNow | Opens the IndexNow page of the Site in view, or of the first connected Site on the dashboard home |

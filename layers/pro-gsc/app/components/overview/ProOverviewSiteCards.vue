@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { IndexNowConnectionV1 } from '@gscdump/contracts/v1'
 import type { SiteFleetRow } from '~~/layers/core/app/types'
 import type { OverviewSiteRead } from '../../composables/useProOverviewReads'
+import type { IndexNowStatusRead } from '../../composables/useProSetupSiteReads'
 import type { BingIntegrationRow } from '../../utils/bing-integration-view'
 import type { OverviewFleetRow } from './overview-sites'
 import { useProShellCopy } from '@nuxtseo/pro-shell/composables/useProShellCopy'
@@ -18,7 +18,7 @@ const { rows, sites, bingRows, reads, setupSiteId, setupIndexNow } = defineProps
   bingRows: readonly BingIntegrationRow[]
   reads: Readonly<Record<string, OverviewSiteRead>>
   setupSiteId: string | null
-  setupIndexNow: IndexNowConnectionV1 | null
+  setupIndexNow: IndexNowStatusRead
 }>()
 
 const copy = useProShellCopy().fleetSites

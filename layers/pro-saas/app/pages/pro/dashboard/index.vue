@@ -148,7 +148,7 @@ useJobListener('sites/sync-finished', async ({ siteId }) => {
         :bing-rows="bing.rows.value"
         :reads="reads"
         :setup-site-id="setupTarget?.siteId ?? null"
-        :setup-index-now="setupReads.indexNowConnection.value"
+        :setup-index-now="setupReads.indexNowRead.value"
       />
       <ProOverviewSnapshot :cards="cards" :pending-keys="pendingKeys" :failed-sites="failedSites" :refresh-failed="refreshFailed" @retry="refreshReads()" />
     </template>
