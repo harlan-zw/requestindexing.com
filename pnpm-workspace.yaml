@@ -17,7 +17,7 @@ minimumReleaseAgeExclude:
   - '@harlan-zw/nuxt-use-query@0.3.3'
   - '@harlan-zw/nuxt-wide-events@0.2.0'
   - '@harlan-zw/nuxt-dx@0.3.0'
-  - '@harlan-zw/nuxt-sentry@0.3.0'
+  - '@harlan-zw/nuxt-sentry@0.3.2'
   - '@gscdump/sdk@7.18.0'
   - '@gscdump/contracts@7.18.0'
   - '@gscdump/engine@7.18.0'
@@ -28,7 +28,7 @@ minimumReleaseAgeExclude:
   - '@nuxtjs/sitemap@9.2.0'
   - nuxt-og-image@7.2.1
   - nuxt-ai-ready@3.6.2
-  - nuxt-skew-protection@2.0.6
+  - nuxt-skew-protection@2.0.7
   - nuxt-schema-org@7.1.2
   - nuxt-seo-utils@9.1.1
   - nuxt-link-checker@6.0.2
@@ -152,7 +152,7 @@ catalog:
   '@harlan-zw/nuxt-cloudflare': 0.6.1
   '@harlan-zw/nuxt-domain-events': 0.2.1
   '@harlan-zw/nuxt-dx': 0.3.0
-  '@harlan-zw/nuxt-sentry': 0.3.0
+  '@harlan-zw/nuxt-sentry': 0.3.2
   '@harlan-zw/nuxt-use-query': 0.3.3
   '@harlan-zw/nuxt-wide-events': 0.2.0
   '@iconify-json/carbon': ^1.2.28
@@ -178,8 +178,8 @@ catalog:
   '@nuxtseo/pro-indexing': ^0.1.23
   '@nuxtseo/pro-search': 0.1.23
   '@nuxtseo/pro-shell': ^0.1.23
-  '@sentry/cloudflare': ^11.1.0
-  '@sentry/nuxt': ^11.1.0
+  '@sentry/cloudflare': ^11.20.0
+  '@sentry/nuxt': ^11.20.0
   '@takumi-rs/core': 2.19.0
   '@takumi-rs/wasm': 2.19.0
   '@tanstack/table-core': ^9.2.4
