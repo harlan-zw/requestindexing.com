@@ -1,5 +1,6 @@
+import type { H3Event } from 'h3'
 import type { SitemapLiveness } from '#layers/indexing/shared/contracts/sitemap-liveness'
-import { cachedFunction } from 'nitropack/runtime'
+import { defineCachedFunction } from 'nitro/cache'
 import { probeOrigin, probeSitemap } from '#layers/indexing/server/utils/sitemap-liveness'
 import { defineProApiHandler } from '#layers/pro-saas/server/utils/handler'
 
@@ -15,8 +16,8 @@ import { defineProApiHandler } from '#layers/pro-saas/server/utils/handler'
 //
 // Cached 30 minutes fresh / 4 hours stale, so the 15s budget is paid once.
 
-const probe = cachedFunction(
-  (siteUrl: string, submitted?: string) => probeSitemap(siteUrl, {}, submitted),
+const probe = defineCachedFunction(
+  (_event: H3Event, siteUrl: string, submitted?: string) => probeSitemap(siteUrl, {}, submitted),
   {
     name: 'sitemapLiveness',
     group: 'pro-indexing',
@@ -24,7 +25,7 @@ const probe = cachedFunction(
     maxAge: 30 * 60,
     staleMaxAge: 4 * 60 * 60,
     // Normalize the key so cached failures for bare hosts cannot survive this fix.
-    getKey: (siteUrl: string, submitted?: string) => `${probeOrigin(siteUrl) ?? siteUrl}:${submitted ?? ''}`,
+    getKey: (_event: H3Event, siteUrl: string, submitted?: string) => `${probeOrigin(siteUrl) ?? siteUrl}:${submitted ?? ''}`,
   },
 )
 
@@ -40,5 +41,6 @@ export default defineProApiHandler({ site: true }, async ({ event, site: access 
   // A Nitro cache miss is infrastructure state, not evidence about the
   // customer's sitemap, so fall through to a direct probe rather than
   // reporting an outage that was never observed.
-  return await probe(siteUrl, submitted) ?? probeSitemap(siteUrl, {}, submitted)
+  // Nitro uses the first argument to track refreshes and writes with waitUntil.
+  return await probe(event, siteUrl, submitted) ?? probeSitemap(siteUrl, {}, submitted)
 })
