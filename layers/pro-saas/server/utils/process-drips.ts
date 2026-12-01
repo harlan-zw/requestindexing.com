@@ -5,7 +5,7 @@ import { logError } from '~~/shared/logging'
 import { onboardingFollowUpReady } from '../../shared/onboarding-follow-up'
 import { dripEmails, users } from '../database'
 import { findDripSequence } from './drip-sequences'
-import { decideDueDrip, DRIP_MAX_OVERDUE_MS } from './drip-step'
+import { decideDueDrip, decideWaitingDrip, DRIP_MAX_OVERDUE_MS } from './drip-step'
 import { isOptedOut } from './email-optouts'
 import { renderEmailTemplate } from './email-template'
 import { buildUnsubscribeUrl, listUnsubscribeHeaders } from './unsubscribe-token'
@@ -36,6 +36,10 @@ export interface ProcessDripsReport {
   cancelled: number
   failed: number
   overdueCancelled: number
+  /** Steps whose account is not ready yet, checked again later. */
+  waiting: number
+  /** Steps skipped because the account was still not ready at the ceiling. */
+  skipped: number
 }
 
 export type ProcessDripsResult
@@ -49,6 +53,10 @@ export type ProcessDripsResult
  * completes. An address that unsubscribed has its row cancelled before the
  * send, so one unsubscribe ends every later step. A failed send leaves the row
  * due, and the next run tries again until the 7 day ceiling cancels it.
+ *
+ * A step whose account is not ready waits, then is skipped at the same 7 day
+ * ceiling (`decideWaitingDrip`). Every step therefore sends, is skipped, or
+ * ends the sequence.
  */
 export async function processDueDrips(deps: ProcessDripsDeps): Promise<ProcessDripsResult> {
   // NUXT_ONBOARDING_DRIP_ENABLED=false holds every drip email.
@@ -70,6 +78,8 @@ export async function processDueDrips(deps: ProcessDripsDeps): Promise<ProcessDr
     sequence: dripEmails.sequence,
     stepIndex: dripEmails.stepIndex,
     nextSendAt: dripEmails.nextSendAt,
+    lastSentAt: dripEmails.lastSentAt,
+    enrolledAt: dripEmails.createdAt,
     name: users.name,
     userId: users.userId,
   })
@@ -79,7 +89,7 @@ export async function processDueDrips(deps: ProcessDripsDeps): Promise<ProcessDr
     .orderBy(asc(dripEmails.nextSendAt))
     .limit(BATCH_SIZE)
 
-  const report: ProcessDripsReport = { selected: due.length, sent: 0, completed: 0, cancelled: 0, failed: 0, overdueCancelled: overdue.length }
+  const report: ProcessDripsReport = { selected: due.length, sent: 0, completed: 0, cancelled: 0, failed: 0, overdueCancelled: overdue.length, waiting: 0, skipped: 0 }
 
   for (const row of due) {
     const sequence = findDripSequence(row.sequence)
@@ -103,7 +113,25 @@ export async function processDueDrips(deps: ProcessDripsDeps): Promise<ProcessDr
 
     const followUp = await deps.readProgress(row.userId)
     if (!onboardingFollowUpReady(row.stepIndex, followUp.progress)) {
-      await db.update(dripEmails).set({ nextSendAt: new Date(now.getTime() + 24 * 60 * 60 * 1000) }).where(and(eq(dripEmails.dripEmailId, row.id), eq(dripEmails.stepIndex, row.stepIndex), eq(dripEmails.nextSendAt, row.nextSendAt)))
+      const waiting = decideWaitingDrip({ sequence: decision.sequence, stepIndex: row.stepIndex, lastSentAt: row.lastSentAt, enrolledAt: row.enrolledAt, now })
+      // Compare and swap on the selected step, as the send does.
+      const selectedStep = and(
+        eq(dripEmails.dripEmailId, row.id),
+        eq(dripEmails.status, 'active'),
+        eq(dripEmails.stepIndex, row.stepIndex),
+        eq(dripEmails.nextSendAt, row.nextSendAt),
+      )
+      if (waiting._tag === 'Wait') {
+        await db.update(dripEmails).set({ nextSendAt: waiting.nextSendAt }).where(selectedStep)
+        report.waiting++
+        continue
+      }
+      await db.update(dripEmails)
+        .set(waiting.after._tag === 'Next'
+          ? { stepIndex: waiting.after.stepIndex, nextSendAt: waiting.after.nextSendAt }
+          : { status: 'completed', completedAt: now })
+        .where(selectedStep)
+      report.skipped++
       continue
     }
 
