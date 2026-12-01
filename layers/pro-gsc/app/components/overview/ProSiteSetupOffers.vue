@@ -14,7 +14,7 @@ import { BETA_FEEDBACK_OFFER_KEY, buildSiteSetupOffers } from '#layers/pro-saas/
  * IndexNow and Watched URLs offers, until each is complete. Ported from
  * nuxtseo.com's Site page and gscdump.com's beta feedback card, drawn with the
  * same shell frame as the dashboard home. A one-Site account lands on its
- * Site's page and never sees the home, so this is where it meets these offers.
+ * Site's Indexing page and never sees the home, so that page draws them.
  *
  * The two ids are not interchangeable: the reads take the gscdump id, and the
  * links take the app's own id.

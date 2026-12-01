@@ -3,7 +3,6 @@ import type { GscdumpDataRow } from '#layers/pro-gsc/app/composables/useProGscdu
 import { fmtGscMetric, formatNumber, getPath } from '@nuxtseo/design-system/app/composables/formatting'
 import { computed, ref, watch } from 'vue'
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
-import ProSiteSetupOffers from '#layers/pro-gsc/app/components/overview/ProSiteSetupOffers.vue'
 import ProCardGsc from '#layers/pro-gsc/app/components/pro/ProCardGsc.vue'
 import ProGscReadError from '#layers/pro-gsc/app/components/pro/ProGscReadError.vue'
 import ProGscSurfaceBar from '#layers/pro-gsc/app/components/pro/ProGscSurfaceBar.vue'
@@ -512,9 +511,6 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
     </UiAlert>
 
     <template v-else>
-      <!-- The Site's IndexNow and Watched URLs offers. They sit above the data in
-           every state, so a Site in its first sync shows them too. -->
-      <ProSiteSetupOffers :site-id="siteId" :gscdump-site-id="gscdumpSiteId ?? null" />
       <!-- The shared control strip owns period, comparison, search type, chart
            metrics and the Brand and Questions facets. Country and Device stay
            off: a per-Site breakdown cannot cross-filter by them. -->

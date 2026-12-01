@@ -27,6 +27,7 @@ vi.mock('#layers/pro-gsc/app/composables/useProGscdump', () => ({
 }))
 vi.mock('#layers/pro-gsc/app/composables/useProGscdump/useProGscdump', () => ({ useProGscdump: () => ({}) }))
 vi.mock('#layers/pro-gsc/app/components/pro/ProDateRangePicker.vue', () => ({ default: {} }))
+vi.mock('#layers/pro-gsc/app/components/overview/ProSiteSetupOffers.vue', () => ({ default: {} }))
 
 const mounted: ReturnType<typeof createApp>[] = []
 beforeEach(() => {

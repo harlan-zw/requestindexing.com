@@ -19,6 +19,7 @@ import { formatIndexingFreshness, resolveIndexingFreshness } from '#layers/index
 import { requestIndexingTrustGate } from '#layers/indexing/app/utils/indexing-trust'
 import { sitemapLivenessSchema } from '#layers/indexing/shared/contracts/sitemap-liveness'
 import { diagnoseIndexing } from '#layers/indexing/shared/indexing-diagnosis'
+import ProSiteSetupOffers from '#layers/pro-gsc/app/components/overview/ProSiteSetupOffers.vue'
 import ProSiteHoldCard from '#layers/pro-gsc/app/components/pro/ProSiteHoldCard.vue'
 import {
   useProGscdump,
@@ -593,6 +594,10 @@ const overviewErrorDescription = computed(() => {
     </ProPageZone>
 
     <template v-else>
+      <!-- The Site's IndexNow and Watched URLs offers. A one-Site Team lands
+           here, so this is where it meets them. They sit above the data in
+           every state, so a Site in its first sync shows them too. -->
+      <ProSiteSetupOffers :site-id="siteId" :gscdump-site-id="gscdumpSiteId ?? null" />
       <ProFirstSiteReport v-if="gscdumpSiteId" :site-id="siteId" class="mb-6" />
       <div v-if="overviewError && overviewModel" class="mb-6">
         <UiAlert

@@ -52,7 +52,6 @@ vi.mock('#components', () => ({
   UiSkeleton: defineComponent({ render: () => h('span') }),
   UiSparkline: defineComponent({ render: () => h('span') }),
 }))
-vi.mock('#layers/pro-gsc/app/components/overview/ProSiteSetupOffers.vue', () => ({ default: defineComponent({ render: () => h('div') }) }))
 vi.mock('#layers/pro-gsc/app/components/pro/ProCardGsc.vue', () => ({ default: defineComponent({ render: () => h('div', { 'aria-label': 'Search performance chart' }) }) }))
 vi.mock('#layers/pro-gsc/app/components/pro/ProGscReadError.vue', () => ({ default: defineComponent({ render: () => h('div') }) }))
 vi.mock('#layers/pro-gsc/app/components/pro/ProGscSurfaceBar.vue', () => ({ default: defineComponent({ render: () => h('div') }) }))
