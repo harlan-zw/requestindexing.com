@@ -189,6 +189,61 @@ describe('sending', () => {
   })
 })
 
+describe('waiting for setup', () => {
+  type Progress = 'google-missing' | 'site-missing' | 'evidence-missing' | 'ready' | 'unavailable'
+
+  function progressRun(now: Date, progress: Progress) {
+    return run(now, { readProgress: async () => ({ progress, resumePage: false }) })
+  }
+
+  async function runDaily(fromHours: number, days: number, progress: Progress) {
+    for (let day = 0; day < days; day++)
+      await progressRun(hoursAfterOnboarding(fromHours + day * 24), progress)
+  }
+
+  it('ends the sequence after the welcome email when the account never connects a Site', async () => {
+    await enrol()
+    await progressRun(hoursAfterOnboarding(1), 'site-missing')
+
+    await runDaily(2, 60, 'site-missing')
+
+    expect(sent.map(message => message.subject)).toEqual([SUBJECTS[0]])
+    expect(dripRows()).toEqual([{ stepIndex: 2, status: 'completed' }])
+  })
+
+  it('sends a waiting step once the account is ready within 7 days', async () => {
+    await enrol()
+    await progressRun(hoursAfterOnboarding(1), 'ready')
+    await runDaily(1 + 72, 3, 'site-missing')
+
+    await progressRun(hoursAfterOnboarding(1 + 72 + 3 * 24), 'ready')
+
+    expect(sent.map(message => message.subject)).toEqual(SUBJECTS.slice(0, 2))
+    expect(dripRows()).toEqual([{ stepIndex: 2, status: 'active' }])
+  })
+
+  it('skips a step still waiting after 7 days and checks the next step once it is due', async () => {
+    await enrol()
+    await progressRun(hoursAfterOnboarding(1), 'ready')
+    await runDaily(1 + 72, 8, 'site-missing')
+    expect(dripRows()).toEqual([{ stepIndex: 2, status: 'active' }])
+
+    await runDaily(1 + 72 + 8 * 24, 7, 'ready')
+
+    expect(sent.map(message => message.subject)).toEqual([SUBJECTS[0], SUBJECTS[2]])
+    expect(dripRows()).toEqual([{ stepIndex: 2, status: 'completed' }])
+  })
+
+  it('ends the sequence when the progress read keeps failing', async () => {
+    await enrol()
+
+    await runDaily(1, 60, 'unavailable')
+
+    expect(sent).toEqual([])
+    expect(dripRows()).toEqual([{ stepIndex: 2, status: 'completed' }])
+  })
+})
+
 describe('unsubscribe', () => {
   it('stops every later step after a one-click unsubscribe', async () => {
     await enrol()

@@ -35,7 +35,7 @@ export type DripAdvance
 export type DueDripDecision
   = | { _tag: 'Cancel', reason: 'unknown-sequence' | 'unsubscribed' }
     | { _tag: 'Complete' }
-    | { _tag: 'Send', step: EmailTemplate, category: EmailOptoutCategory, after: DripAdvance }
+    | { _tag: 'Send', sequence: DripSequence, step: EmailTemplate, category: EmailOptoutCategory, after: DripAdvance }
 
 /**
  * What to do with one due row. The next step waits its own `delayHours` from
@@ -58,8 +58,51 @@ export function decideDueDrip(input: {
   const next = input.sequence.steps[nextIndex]
   return {
     _tag: 'Send',
+    sequence: input.sequence,
     step,
     category: input.sequence.category,
+    after: next
+      ? { _tag: 'Next', stepIndex: nextIndex, nextSendAt: stepSendAt(next, input.now) }
+      : { _tag: 'Complete' },
+  }
+}
+
+/** How long a step that waits for setup waits again before its next check. */
+export const DRIP_WAIT_RETRY_MS = 24 * HOUR_MS
+
+export type WaitingDripDecision
+  = | { _tag: 'Wait', nextSendAt: Date }
+    | { _tag: 'Skip', after: DripAdvance }
+
+/**
+ * What to do with a due step whose account is not ready for it yet.
+ *
+ * The step waits, one check a day, until `DRIP_MAX_OVERDUE_MS` past its
+ * schedule. Then it is skipped: the next step gets its own delay from now, or
+ * the sequence ends after the last step. Without the ceiling a waiting step
+ * moved its own `nextSendAt` forward forever, so the overdue cancel never saw
+ * it and no later step was ever sent.
+ *
+ * The schedule counts from the last email sent, or from enrolment when none
+ * was sent. Deferral never moves that anchor. A step that follows a skipped
+ * step is already past its ceiling when it falls due, so it gets one check.
+ */
+export function decideWaitingDrip(input: {
+  sequence: DripSequence
+  stepIndex: number
+  lastSentAt: Date | null
+  enrolledAt: Date
+  now: Date
+}): WaitingDripDecision {
+  const step = input.sequence.steps[input.stepIndex]
+  const scheduledAt = step ? stepSendAt(step, input.lastSentAt ?? input.enrolledAt) : input.now
+  const deadline = scheduledAt.getTime() + DRIP_MAX_OVERDUE_MS
+  if (input.now.getTime() < deadline)
+    return { _tag: 'Wait', nextSendAt: new Date(Math.min(input.now.getTime() + DRIP_WAIT_RETRY_MS, deadline)) }
+  const nextIndex = input.stepIndex + 1
+  const next = input.sequence.steps[nextIndex]
+  return {
+    _tag: 'Skip',
     after: next
       ? { _tag: 'Next', stepIndex: nextIndex, nextSendAt: stepSendAt(next, input.now) }
       : { _tag: 'Complete' },
