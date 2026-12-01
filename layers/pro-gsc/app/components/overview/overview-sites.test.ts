@@ -113,8 +113,8 @@ describe('overviewFleetRows', () => {
 })
 
 describe('soleSiteLandingPath', () => {
-  it('sends a one-Site Team to that Site', () => {
-    expect(soleSiteLandingPath([{ siteId: 's_abc' }])).toBe('/pro/dashboard/sites/s_abc')
+  it('sends a one-Site Team to the Indexing page of that Site', () => {
+    expect(soleSiteLandingPath([{ siteId: 's_abc' }])).toBe('/pro/dashboard/sites/s_abc/indexing')
   })
 
   it.each([[[]], [[{ siteId: 'a' }, { siteId: 'b' }]]])('keeps the home for %j', (sites) => {
