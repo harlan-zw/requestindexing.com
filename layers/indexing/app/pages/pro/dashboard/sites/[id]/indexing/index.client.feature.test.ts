@@ -60,6 +60,12 @@ vi.mock('../../../../../../components/ProFirstSiteReport.vue', () => ({
   default: defineComponent({ render: () => null }),
 }))
 
+// The offers read their own completion. The page only places them and passes
+// both Site ids, which are not interchangeable.
+vi.mock('#layers/pro-gsc/app/components/overview/ProSiteSetupOffers.vue', () => ({
+  default: defineComponent({ props: ['siteId', 'gscdumpSiteId'], setup: props => () => h('section', `Setup offers for ${props.siteId} and ${props.gscdumpSiteId}`) }),
+}))
+
 Object.assign(globalThis, {
   definePageMeta: () => {},
   useSite: () => ({
@@ -128,6 +134,10 @@ it('waits for authoritative first collection instead of diagnosing an undiscover
   expect(html).toContain('data-to="/pro/dashboard/sites/app-site/indexing/sitemaps"')
   expect(html).toContain('Review sitemap')
   expect(html).not.toContain('Fix the sitemap signal')
+})
+
+it('shows the Site setup offers on the landing page of a one-Site Team', async () => {
+  expect(await render()).toContain('Setup offers for app-site and engine-site')
 })
 
 it('waits for authoritative first collection before diagnostics exist', async () => {

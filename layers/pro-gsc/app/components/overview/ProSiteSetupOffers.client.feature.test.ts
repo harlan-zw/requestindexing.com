@@ -5,7 +5,7 @@ import { computed, createApp, defineComponent, h, nextTick, ref, toValue, watch 
 import { PRO_SHELL_COPY_OVERRIDES } from '#layers/pro-saas/app/pro-shell'
 import SiteSetupOffers from './ProSiteSetupOffers.vue'
 
-const engine = vi.hoisted(() => ({ indexNow: vi.fn(), watched: vi.fn(), openFeedback: vi.fn() }))
+const engine = vi.hoisted(() => ({ indexNow: vi.fn(), watched: vi.fn(), openFeedback: vi.fn(), canWrite: true }))
 const client = {
   getSiteIndexNowConnection: ({ params }: { params: { siteId: string } }) => engine.indexNow(params.siteId),
   listSiteWatchedUrls: ({ params }: { params: { siteId: string } }) => engine.watched(params.siteId),
@@ -61,7 +61,7 @@ Object.assign(globalThis, {
   computed,
   ref,
   useCaller: () => ({ caller: ref({ currentTeamId: 1 }), isAdmin: ref(false) }),
-  useTeamPolicy: () => ({ can: () => true }),
+  useTeamPolicy: () => ({ can: () => engine.canWrite }),
 })
 
 const apps: ReturnType<typeof createApp>[] = []
@@ -78,7 +78,17 @@ async function mount(props: { siteId: string, gscdumpSiteId: string | null }) {
   return host
 }
 
+const INDEXNOW_PENDING = { _tag: 'disconnected', host: 'example.com' }
+const INDEXNOW_VERIFIED = { _tag: 'connected', host: 'example.com', keyLocation: 'https://example.com/k.txt', verifiedAt: '2026-10-20T00:00:00.000Z', automaticSending: { _tag: 'off' } }
+const WATCHING_NONE = { watched: [], limit: 50, cadenceDays: 7, meta: { siteUrl: 'sc-domain:example.com' } }
+const WATCHING_ONE = { ...WATCHING_NONE, watched: [{ url: 'https://example.com/' }] }
+
+function setupOffers(host: HTMLElement) {
+  return [...host.querySelectorAll('[data-offer]')].map(el => [el.getAttribute('data-offer'), el.getAttribute('href') ?? 'run'])
+}
+
 beforeEach(() => {
+  engine.canWrite = true
   engine.indexNow.mockReset()
   engine.watched.mockReset()
   engine.openFeedback.mockReset()
@@ -104,5 +114,44 @@ describe('site overview setup offers', () => {
     const host = await mount({ siteId: 'site_a', gscdumpSiteId: null })
     const keys = [...host.querySelectorAll('[data-offer]')].map(el => el.getAttribute('data-offer'))
     expect(keys).toEqual(['beta-feedback'])
+  })
+
+  it('reads by the gscdump id and links by the app id', async () => {
+    engine.indexNow.mockResolvedValue(INDEXNOW_PENDING)
+    engine.watched.mockResolvedValue(WATCHING_NONE)
+    const host = await mount({ siteId: 's_app', gscdumpSiteId: 's_engine' })
+    expect(engine.indexNow).toHaveBeenCalledWith('s_engine')
+    expect(engine.watched).toHaveBeenCalledWith('s_engine')
+    expect(setupOffers(host)).toEqual([
+      ['beta-feedback', 'run'],
+      ['indexnow', '/pro/dashboard/sites/s_app/indexing/indexnow'],
+      ['watched-urls', '/pro/dashboard/sites/s_app/indexing/watched'],
+    ])
+  })
+
+  it.each([
+    ['IndexNow is verified', INDEXNOW_VERIFIED, WATCHING_NONE, ['beta-feedback', 'watched-urls']],
+    ['the Site watches a URL', INDEXNOW_PENDING, WATCHING_ONE, ['beta-feedback', 'indexnow']],
+    ['both are set up', INDEXNOW_VERIFIED, WATCHING_ONE, ['beta-feedback']],
+  ])('drops each Site offer once it is set up: %s', async (_case, indexNow, watched, keys) => {
+    engine.indexNow.mockResolvedValue(indexNow)
+    engine.watched.mockResolvedValue(watched)
+    const host = await mount({ siteId: 's_app', gscdumpSiteId: 's_engine' })
+    expect(setupOffers(host).map(([key]) => key)).toEqual(keys)
+  })
+
+  it('hides only the offer whose read failed, and reads nothing for a Team viewer', async () => {
+    engine.indexNow.mockRejectedValue(new Error('engine down'))
+    engine.watched.mockResolvedValue(WATCHING_NONE)
+    const failed = await mount({ siteId: 's_app', gscdumpSiteId: 's_engine' })
+    expect(setupOffers(failed).map(([key]) => key)).toEqual(['beta-feedback', 'watched-urls'])
+
+    engine.canWrite = false
+    engine.indexNow.mockClear()
+    engine.watched.mockClear()
+    const viewer = await mount({ siteId: 's_app', gscdumpSiteId: 's_engine' })
+    expect(engine.indexNow).not.toHaveBeenCalled()
+    expect(engine.watched).not.toHaveBeenCalled()
+    expect(setupOffers(viewer)).toEqual([['beta-feedback', 'run']])
   })
 })
