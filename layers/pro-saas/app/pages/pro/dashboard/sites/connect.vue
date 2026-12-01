@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { CONNECT_SITE_ROUTE } from '#layers/pro-saas/shared/onboarding'
+import { CONNECT_SITE_ROUTE, DASHBOARD_ROUTE } from '#layers/pro-saas/shared/onboarding'
 
 // Connect a Site after onboarding, nuxtseo.com's separate add page cut to this
 // app. Every "Connect a Site" control opens this route. It used to hold the v0
@@ -11,10 +11,18 @@ definePageMeta({
   icon: 'i-heroicons-plus-circle',
 })
 
+const { session, fetch: refreshSession } = useUserSession()
+
 // The sidebar and Manage Sites read the `sites` key. Refresh it so the new
-// Site shows there without a reload.
+// Site shows there without a reload. A user who skipped the sites step still
+// has setup open: with the Site in the session, the onboarding gate sends the
+// dashboard home to the last setup step, which finishes setup.
 async function onConnected() {
   await refreshNuxtData('sites')
+  if (!session.value?.onboardingCompletedAt) {
+    await refreshSession()
+    await navigateTo(DASHBOARD_ROUTE)
+  }
 }
 </script>
 

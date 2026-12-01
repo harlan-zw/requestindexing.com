@@ -32,7 +32,7 @@ export default defineNitroPlugin(() => {
     // `currentTeam` is checked against membership inside the batch: a stale
     // `current_team_id` must not publish a team's name or Sites to someone who
     // left it.
-    const { user, currentTeam, primaryIdentity, googleAccount, hasSites } = read.rows
+    const { user, currentTeam, primaryIdentity, googleAccount, hasSites, sitesSkipped } = read.rows
 
     // Remap session.user from the primary identity row. Provider-agnostic
     // shape (id/name/avatarUrl/authProvider) on every authenticated request.
@@ -104,5 +104,6 @@ export default defineNitroPlugin(() => {
     }
     session.onboardingCompletedAt = toIso(user.onboardingCompletedAt)
     session.hasSites = hasSites
+    session.onboardingSitesSkipped = sitesSkipped
   })
 })

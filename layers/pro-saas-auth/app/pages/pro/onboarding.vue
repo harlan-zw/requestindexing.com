@@ -2,7 +2,7 @@
 import type { AuthProviderId } from '#layers/pro-saas-auth/shared/types/auth'
 import ProShellOnboardingSurface from '@nuxtseo/pro-shell/app/components/ProShellOnboardingSurface.vue'
 import { GSC_CONNECT_COPY } from '#layers/pro-saas/shared/gsc-connect-copy'
-import { ONBOARDING_ROUTE, resolveGscConnection, resolveOnboardingResumeStep } from '#layers/pro-saas/shared/onboarding'
+import { DASHBOARD_ROUTE, ONBOARDING_ROUTE, resolveGscConnection, resolveOnboardingGate } from '#layers/pro-saas/shared/onboarding'
 import { PAGE_SETUP_COPY, PAGE_TASK_ROUTE } from '#layers/pro-saas/shared/page-task'
 
 // The signup door. A signed-out visitor gets the provider buttons; a signed-in
@@ -70,8 +70,10 @@ const providers = computed(() => {
 })
 
 /**
- * A signed-in visitor must always leave this page. The wizard resumes at the
- * step their data is actually up to, so a bookmark or a back button never
+ * A signed-in visitor must always leave this page. The onboarding gate decides
+ * where the dashboard home sends them: a finished user, or one who skipped the
+ * sites step, stays on the dashboard, and anyone else resumes the wizard at the
+ * step their data is actually up to. A bookmark or a back button never
  * restarts setup from step one.
  */
 async function resolveSignedInLanding() {
@@ -80,19 +82,19 @@ async function resolveSignedInLanding() {
     await navigateTo(PAGE_TASK_ROUTE, { replace: true })
     return
   }
-  if (session.value?.onboardingCompletedAt) {
-    await navigateTo('/pro/dashboard', { replace: true })
-    return
-  }
-  const step = resolveOnboardingResumeStep({
+  const gate = resolveOnboardingGate({
+    path: DASHBOARD_ROUTE,
+    loggedIn: true,
+    onboardingCompletedAt: session.value?.onboardingCompletedAt ?? null,
     gsc: resolveGscConnection({
       gscdumpConnected: !!session.value?.gscdumpConnected,
       accountStatus: session.value?.gscdumpAccountStatus ?? null,
       error: route.query.error,
     }),
     hasSites: !!session.value?.hasSites,
+    sitesSkipped: !!session.value?.onboardingSitesSkipped,
   })
-  await navigateTo({ path: ONBOARDING_ROUTE, query: { step } }, { replace: true })
+  await navigateTo(gate._tag === 'Redirect' ? { path: gate.path, query: gate.query } : DASHBOARD_ROUTE, { replace: true })
 }
 
 if (import.meta.client) {

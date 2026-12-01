@@ -6,13 +6,14 @@ import { forgetGscdumpAccountStatus, readGscdumpAccountStatus } from '#layers/pr
 import { hasGscdumpConnection } from '#layers/pro-gsc/server/utils/search-console-properties'
 import { sites, users } from '#layers/pro-saas/server/database'
 import { defineProApiHandler } from '#layers/pro-saas/server/utils/handler'
-import { emitFirstProEvent } from '#layers/pro-saas/server/utils/pro-events'
+import { emitFirstProEvent, recordFirstProEvent } from '#layers/pro-saas/server/utils/pro-events'
 import { ProError } from '#layers/pro-saas/shared/errors'
 import { hasUsableGoogleGrant, resolveOnboardingCompletion } from '#layers/pro-saas/shared/onboarding'
 
 // The wizard sends no body on a normal finish. `skipSites` comes from
 // "Skip and connect it later", which the sites step reveals only to a
-// connected account after connecting failed.
+// connected account after connecting failed. The skip records itself and
+// leaves setup open; it never stamps completion.
 const bodySchema = z.object({
   skipSites: z.boolean().optional(),
 }).optional()
@@ -22,8 +23,10 @@ const bodySchema = z.object({
  *
  * The flag is user scoped (`users.onboarding_completed_at`), so creating or
  * joining a second team never sends an onboarded person back through setup.
- * It also closes the gate permanently, so a caller with no site must skip on
- * purpose. The dashboard's Connect a Site page takes over from there.
+ * It also closes the gate permanently, so only a Site completes setup. A
+ * caller with no Site may skip on purpose: the skip is recorded, setup stays
+ * open, and the gate lets them use the dashboard, whose Connect a Site takes
+ * over. Once a Site exists, the gate returns them to the last step.
  */
 export default defineProApiHandler({ team: true, body: bodySchema }, async ({ db, caller, team: ctx, event, body }) => {
   const [user] = await db.select({ onboardingCompletedAt: users.onboardingCompletedAt, gscdumpUserId: users.gscdumpUserId, gscdumpApiKey: users.gscdumpApiKey })
@@ -35,9 +38,10 @@ export default defineProApiHandler({ team: true, body: bodySchema }, async ({ db
     .where(eq(sites.teamId, ctx.team.teamId))
     .limit(1)
 
-  // Only a first finish with no Site needs the grant, so only then is gscdump
-  // asked. The decision closes setup for good, so the read skips the cached
-  // status, and an unread status waits for a retry instead of trusting the key.
+  // Only a first skip with no Site needs the grant, so only then is gscdump
+  // asked. The skip opens the dashboard with no Site, so the read skips the
+  // cached status, and an unread status waits for a retry instead of trusting
+  // the key.
   const gscdumpConnected = hasGscdumpConnection(user)
   const needsGrant = !user?.onboardingCompletedAt && teamSite.length === 0 && body?.skipSites === true
   let googleGrant: 'Usable' | 'Unusable' | 'Unknown' = gscdumpConnected ? 'Usable' : 'Unusable'
@@ -64,17 +68,24 @@ export default defineProApiHandler({ team: true, body: bodySchema }, async ({ db
   if (decision._tag === 'Blocked')
     throw new ProError('validation_failed', { message: decision.message })
 
+  if (decision._tag === 'SitesSkipped') {
+    // The gate reads this row through the session, so a failed write throws
+    // and the wizard shows the error instead of a dashboard that bounces back.
+    await recordFirstProEvent(db, caller.user.id, 'onboarding_sites_skipped', { teamId: ctx.team.teamId })
+    await setUserSession(event, { onboardingSitesSkipped: true })
+    return { onboardingCompletedAt: null }
+  }
+
   if (decision._tag === 'Complete') {
     await db.update(users)
       .set({ onboardingCompletedAt: new Date(decision.completedAt) })
       .where(eq(users.userId, caller.user.id))
 
     // Record the last funnel milestone. The flag is committed here, and an
-    // `AlreadyComplete` or a `Blocked` decision never reaches this branch.
+    // `AlreadyComplete`, `SitesSkipped` or `Blocked` decision never reaches this branch.
     // `emitFirstProEvent` never throws, so completion keeps its own failure modes.
     await emitFirstProEvent(db, caller.user.id, 'onboarding_completed', {
       teamId: ctx.team.teamId,
-      sites: decision.sites,
     })
 
     // Enrols the onboarding drip, whose first step is the welcome email.

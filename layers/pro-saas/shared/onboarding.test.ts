@@ -217,12 +217,14 @@ describe('resolveOnboardingGate', () => {
     onboardingCompletedAt: '2026-09-01T00:00:00.000Z',
     gsc: CONNECTED,
     hasSites: true,
+    sitesSkipped: false,
   }
   const halfway = {
     loggedIn: true,
     onboardingCompletedAt: null,
     gsc: CONNECTED,
     hasSites: false,
+    sitesSkipped: false,
   }
 
   it('ignores every path outside the dashboard', () => {
@@ -267,6 +269,20 @@ describe('resolveOnboardingGate', () => {
     })
   })
 
+  it('lets a user who skipped the sites step use the dashboard while setup stays open', () => {
+    const skipped = { ...halfway, sitesSkipped: true }
+    expect(resolveOnboardingGate({ ...skipped, path: '/pro/dashboard' })).toEqual({ _tag: 'Allow' })
+    expect(resolveOnboardingGate({ ...skipped, path: '/pro/dashboard/sites/connect' })).toEqual({ _tag: 'Allow' })
+  })
+
+  it('sends a user who skipped the sites step to finish setup once a Site exists', () => {
+    expect(resolveOnboardingGate({ ...halfway, sitesSkipped: true, hasSites: true, path: '/pro/dashboard' })).toEqual({
+      _tag: 'Redirect',
+      path: ONBOARDING_ROUTE,
+      query: { step: 'sync' },
+    })
+  })
+
   it('leaves a finished user alone everywhere else', () => {
     expect(resolveOnboardingGate({ ...onboarded, path: '/pro/dashboard/sites/s_abc/indexing' })).toEqual({ _tag: 'Allow' })
   })
@@ -287,12 +303,11 @@ describe('resolveOnboardingCompletion', () => {
     expect(resolveOnboardingCompletion({ completedAt: null, hasSites: true, skipSites: false, googleGrant: 'Usable', now })).toEqual({
       _tag: 'Complete',
       completedAt: '2026-09-15T10:00:00.000Z',
-      sites: 'connected',
     })
   })
 
   it('finishes a member of a Team that already has a Site without their own Google grant', () => {
-    expect(resolveOnboardingCompletion({ completedAt: null, hasSites: true, skipSites: false, googleGrant: 'Unusable', now })).toMatchObject({ _tag: 'Complete', sites: 'connected' })
+    expect(resolveOnboardingCompletion({ completedAt: null, hasSites: true, skipSites: false, googleGrant: 'Unusable', now })).toMatchObject({ _tag: 'Complete' })
   })
 
   it('waits for gscdump when it cannot say whether the grant works', () => {
@@ -311,12 +326,8 @@ describe('resolveOnboardingCompletion', () => {
     })
   })
 
-  it('finishes with no site when a connected user skipped the sites step', () => {
-    expect(resolveOnboardingCompletion({ completedAt: null, hasSites: false, skipSites: true, googleGrant: 'Usable', now })).toEqual({
-      _tag: 'Complete',
-      completedAt: '2026-09-15T10:00:00.000Z',
-      sites: 'skipped',
-    })
+  it('keeps setup open when a connected user skips the sites step', () => {
+    expect(resolveOnboardingCompletion({ completedAt: null, hasSites: false, skipSites: true, googleGrant: 'Usable', now })).toEqual({ _tag: 'SitesSkipped' })
   })
 
   it('counts a site that landed before the skip as connected', () => {
@@ -324,7 +335,6 @@ describe('resolveOnboardingCompletion', () => {
     expect(resolveOnboardingCompletion({ completedAt: null, hasSites: true, skipSites: true, googleGrant: 'Usable', now })).toEqual({
       _tag: 'Complete',
       completedAt: '2026-09-15T10:00:00.000Z',
-      sites: 'connected',
     })
   })
 

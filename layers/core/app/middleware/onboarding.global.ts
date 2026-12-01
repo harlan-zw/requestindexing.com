@@ -19,6 +19,7 @@ export default defineNuxtRouteMiddleware((to) => {
       error: to.query.error,
     }),
     hasSites: !!session.value?.hasSites,
+    sitesSkipped: !!session.value?.onboardingSitesSkipped,
   })
 
   if (gate._tag === 'Allow')

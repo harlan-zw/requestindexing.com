@@ -171,8 +171,10 @@ export const DASHBOARD_CARD_FLOW = 'dashboard-card'
  *   forward is Connect Google Search Console, then Continue.
  * - `sites` needs a Site. Its skip ("Skip and connect it later") shows only
  *   for a connected account whose connecting is blocked, so it never reads as
- *   the first choice and never stands in for Connect Google. It draws its own
- *   Continue, disabled until a Site exists.
+ *   the first choice and never stands in for Connect Google. The skip leaves
+ *   setup open: the dashboard shows Connect a Site until a Site exists, and
+ *   the gate then returns the user to `sync`. It draws its own Continue,
+ *   disabled until a Site exists.
  * - `sync` is terminal. Next finishes setup. It uses the frame's nav, which
  *   the onboarding page disables until a Site exists, because finishing
  *   without one is refused.
@@ -307,6 +309,8 @@ export interface OnboardingGateInput extends OnboardingResumeSignals {
   path: string
   loggedIn: boolean
   onboardingCompletedAt: string | null | undefined
+  /** The user chose "Skip and connect it later" on the sites step. */
+  sitesSkipped: boolean
 }
 
 export type OnboardingGate
@@ -343,6 +347,11 @@ export function resolveOnboardingGate(input: OnboardingGateInput): OnboardingGat
   if (ONBOARDING_EXEMPT_PREFIXES.some(prefix => isUnder(input.path, prefix)))
     return { _tag: 'Allow' }
 
+  // The sites skip keeps setup open. Until a Site exists, the dashboard shows
+  // Connect a Site as the open step. With a Site, setup resumes at `sync`.
+  if (input.sitesSkipped && !input.hasSites)
+    return { _tag: 'Allow' }
+
   return {
     _tag: 'Redirect',
     path: ONBOARDING_ROUTE,
@@ -358,8 +367,8 @@ export interface OnboardingCompletionInput {
   skipSites: boolean
   /**
    * The account's Google grant, as a fresh gscdump read found it. `Unknown`
-   * when gscdump could not say: finishing with no Site closes setup for good,
-   * so it waits for an answer.
+   * when gscdump could not say: the skip opens the dashboard with no Site, so
+   * it waits for an answer.
    */
   googleGrant: 'Usable' | 'Unusable' | 'Unknown'
   now: Date
@@ -368,19 +377,21 @@ export interface OnboardingCompletionInput {
 export type OnboardingCompletion
   = | { _tag: 'AlreadyComplete', completedAt: string }
     | { _tag: 'Blocked', reason: 'no_sites' | 'google_required' | 'google_unverified', message: string }
-    | { _tag: 'Complete', completedAt: string, sites: 'connected' | 'skipped' }
+    | { _tag: 'SitesSkipped' }
+    | { _tag: 'Complete', completedAt: string }
 
 /**
  * Whether the completion endpoint may stamp `users.onboarding_completed_at`.
  *
- * The flag closes the wizard for good. With no Site, the user must say so
- * with the skip. The dashboard then offers Connect a Site on
- * `CONNECT_SITE_ROUTE`, which works after onboarding. Without the skip,
- * finishing with no Site is refused, so a stray click on the last step does
- * not leave an empty dashboard. The skip needs Google connected: without
- * Google there is no property to connect, and a link to the sites step must
- * not finish setup the way the removed Connect Google skip did. A Team that
- * already has a Site finishes without its member's own grant.
+ * The flag closes the wizard for good, so only a Site completes setup. The
+ * sites skip is `SitesSkipped`: setup stays open, and the dashboard offers
+ * Connect a Site on `CONNECT_SITE_ROUTE`. Before 2026-12-01 the skip completed
+ * setup with no Site, and nothing reopened it. Without the skip, finishing
+ * with no Site is refused, so a stray click on the last step does not leave
+ * an empty dashboard. The skip needs Google connected: without Google there
+ * is no property to connect, and a link to the sites step must not open the
+ * dashboard the way the removed Connect Google skip did. A Team that already
+ * has a Site finishes without its member's own grant.
  */
 export function resolveOnboardingCompletion(input: OnboardingCompletionInput): OnboardingCompletion {
   if (input.completedAt) {
@@ -414,11 +425,10 @@ export function resolveOnboardingCompletion(input: OnboardingCompletionInput): O
     }
   }
 
-  return {
-    _tag: 'Complete',
-    completedAt: input.now.toISOString(),
-    sites: input.hasSites ? 'connected' : 'skipped',
-  }
+  if (!input.hasSites)
+    return { _tag: 'SitesSkipped' }
+
+  return { _tag: 'Complete', completedAt: input.now.toISOString() }
 }
 
 /**
