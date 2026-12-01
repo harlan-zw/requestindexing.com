@@ -13,5 +13,5 @@ it('keeps the existing welcome but waits for missing prerequisites before later 
 })
 
 it.each([null, '2026-11-07T00:00:00Z'])('lets a user read their page result before or after setup completion', (onboardingCompletedAt) => {
-  expect(resolveOnboardingGate({ path: PAGE_TASK_ROUTE, loggedIn: true, onboardingCompletedAt, gsc: { _tag: 'Connected' }, hasSites: true })).toEqual({ _tag: 'Allow' })
+  expect(resolveOnboardingGate({ path: PAGE_TASK_ROUTE, loggedIn: true, onboardingCompletedAt, gsc: { _tag: 'Connected' }, hasSites: true, sitesSkipped: false })).toEqual({ _tag: 'Allow' })
 })

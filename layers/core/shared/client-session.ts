@@ -44,6 +44,7 @@ const SESSION_FIELDS = {
   onboardingCompletedAt: nullableString,
   deliveryEmail: nullableString,
   hasSites: boolean,
+  onboardingSitesSkipped: boolean,
   gscConnected: boolean,
   gscEmail: nullableString,
   googleScopes: nullableString,

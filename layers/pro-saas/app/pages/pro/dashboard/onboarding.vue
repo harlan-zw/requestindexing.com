@@ -74,7 +74,8 @@ const signedInWithGithub = computed(() => session.value?.user?.authProvider === 
 // Console property, a gscdump outage, or a full Free allowance would. The form
 // reports a property list with nothing to connect, a failed attempt, or a full
 // allowance, and only then does the step's skip rule offer a skip. Skipping
-// finishes setup with no Site, and the dashboard's Connect a Site takes over.
+// leaves setup open: the dashboard shows Connect a Site until a Site exists,
+// and the gate then returns the user to the last step to finish.
 const sitesBlocked = ref(false)
 
 const finishing = ref(false)

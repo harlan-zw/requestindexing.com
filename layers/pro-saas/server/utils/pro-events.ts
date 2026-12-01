@@ -29,14 +29,40 @@ export type ProEventType
     | 'gsc_connected'
     | 'site_added'
     | 'onboarding_completed'
+    | 'onboarding_sites_skipped'
     | 'first_sync_complete'
     | 'first_mcp_tool_call'
     | 'mcp_tutorial_shown'
     | 'discord_linked'
 
 // Insert a proEvent only if no row of this type already exists for the user.
-// Used for "first X" milestones where re-emission would skew the funnel and
-// re-trigger downstream side-effects (drip enqueues, intervention modal).
+// A failed write throws: use it when later decisions read the row, as the
+// onboarding gate reads `onboarding_sites_skipped`.
+export async function recordFirstProEvent(
+  db: ProDB,
+  userId: number,
+  type: ProEventType,
+  payload?: Record<string, unknown>,
+): Promise<boolean> {
+  const existing = await db.select({ id: proEvents.proEventId })
+    .from(proEvents)
+    .where(and(eq(proEvents.userId, userId), eq(proEvents.type, type)))
+    .get()
+  if (existing)
+    return false
+
+  await db.insert(proEvents).values({
+    userId,
+    type,
+    payload: payload ?? null,
+    createdAt: Date.now(),
+  })
+  return true
+}
+
+// `recordFirstProEvent` for "first X" milestones where re-emission would skew
+// the funnel and re-trigger downstream side-effects (drip enqueues,
+// intervention modal).
 //
 // Contract: never throws. Pro-event recording is a downstream observation of
 // already-committed work — a write failure here must not roll back the
@@ -47,26 +73,10 @@ export async function emitFirstProEvent(
   type: ProEventType,
   payload?: Record<string, unknown>,
 ): Promise<boolean> {
-  try {
-    const existing = await db.select({ id: proEvents.proEventId })
-      .from(proEvents)
-      .where(and(eq(proEvents.userId, userId), eq(proEvents.type, type)))
-      .get()
-    if (existing)
-      return false
-
-    await db.insert(proEvents).values({
-      userId,
-      type,
-      payload: payload ?? null,
-      createdAt: Date.now(),
-    })
-    return true
-  }
-  catch (err) {
+  return recordFirstProEvent(db, userId, type, payload).catch((err: unknown) => {
     logWarn('pro_event.record_failed', err, { fn: 'emitFirstProEvent', type, userId })
     return false
-  }
+  })
 }
 
 // Same best-effort contract as `emitFirstProEvent`.

@@ -59,6 +59,17 @@ describe('readSessionEnrichment', () => {
     expect(read).toMatchObject({ _tag: 'Found', rows: { currentTeam: null, hasSites: false } })
   })
 
+  it('reads whether the user skipped the sites step, in the same round trip', async () => {
+    expect(await readSessionEnrichment(db(), 1)).toMatchObject({ _tag: 'Found', rows: { sitesSkipped: false } })
+
+    sqlite.prepare('INSERT INTO pro_events (user_id, type, created_at) VALUES (1, \'onboarding_sites_skipped\', 1)').run()
+    roundTrips = []
+
+    expect(await readSessionEnrichment(db(), 1)).toMatchObject({ _tag: 'Found', rows: { sitesSkipped: true } })
+    expect(await readSessionEnrichment(db({ failBatch: () => true }), 1)).toMatchObject({ _tag: 'Found', rows: { sitesSkipped: true } })
+    expect(roundTrips[0]).toBe('batch')
+  })
+
   it('reports a user row that is gone', async () => {
     expect(await readSessionEnrichment(db(), 99)).toEqual({ _tag: 'NotFound' })
   })

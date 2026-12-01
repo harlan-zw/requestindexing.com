@@ -40,6 +40,12 @@ module '#auth-utils' {
     /** True when the current team owns at least one site. */
     hasSites?: boolean
     /**
+     * True when the user chose "Skip and connect it later" on the sites step.
+     * Setup stays open, and the onboarding gate lets them use the dashboard
+     * until a Site exists.
+     */
+    onboardingSitesSkipped?: boolean
+    /**
      * Search Console grant state, published as one block by
      * `buildGscSessionFields`. `pro-gate.global.ts` and the
      * integration-readiness policy read these.

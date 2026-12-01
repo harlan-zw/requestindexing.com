@@ -22,6 +22,7 @@ beforeEach(() => {
   db = proDatabase(sqlite)
   h.status.mockReset()
   h.forget.mockClear()
+  h.dispatch.mockClear()
   vi.stubGlobal('setUserSession', async () => undefined)
   sqlite.prepare('INSERT INTO teams (team_id, public_id, name) VALUES (?, ?, ?)').run(1, 'team-one', 'Team')
   sqlite.prepare('INSERT INTO users (user_id, public_id, name, email, avatar, last_login, sub, current_team_id, gscdump_user_id, gscdump_api_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(7, 'user-7', 'Test', '7@example.test', '', Date.now(), 'sub-7', 1, 'u_7', 'gsd_key')
@@ -37,10 +38,21 @@ it('refuses the Sites skip when gscdump reports the stored grant has no Search C
   expect(completedAt()).toBeNull()
 })
 
-it('finishes with the Sites skip when the stored grant is ready', async () => {
+const skippedSites = () => sqlite.prepare('SELECT COUNT(*) AS n FROM pro_events WHERE user_id = 7 AND type = ?').get('onboarding_sites_skipped') as { n: number }
+
+it('keeps setup open after the Sites skip and records the skip', async () => {
   h.status.mockResolvedValue('ready')
   await finish({ skipSites: true })
-  expect(completedAt()).not.toBeNull()
+  expect(completedAt()).toBeNull()
+  expect(skippedSites().n).toBe(1)
+  expect(h.dispatch).not.toHaveBeenCalled()
+})
+
+it('records a repeated Sites skip once', async () => {
+  h.status.mockResolvedValue('ready')
+  await finish({ skipSites: true })
+  await finish({ skipSites: true })
+  expect(skippedSites().n).toBe(1)
 })
 
 it('refuses the Sites skip with no stored engine key at all', async () => {
