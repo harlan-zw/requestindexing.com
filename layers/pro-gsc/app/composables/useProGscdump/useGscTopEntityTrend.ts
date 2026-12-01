@@ -4,6 +4,7 @@ import type { MaybeRefOrGetter, Ref } from 'vue'
 import type { GscFacet } from '../../../shared/utils/gsc-facets'
 import { bucketTopEntities } from '@nuxtseo/design-system/app/utils/topEntityStack'
 import { onScopeDispose, ref, shallowRef, toValue, watch } from 'vue'
+import { logWarn } from '~~/shared/logging'
 import { breakdownRequest, entityDailySeriesRequest, parseLiveSearchPerformanceRequest, siteDailySeriesRequest } from '../../../shared/analytics-requests'
 import { isSearchOperatorQuery } from '../../../shared/search-operator-queries'
 import { rankTrendEntities, trendDayRows } from '../../../shared/top-entity-trend'
@@ -198,9 +199,21 @@ export function useGscTopEntityTrend(opts: UseGscTopEntityTrendOptions): {
     // Operator strings were dropped by label before ranking, so every row here
     // belongs to a named band. Its key is the clustering key, which is not the
     // string an operator check should read.
+    const dayRows = trendDayRows(entityRows, { dimension, metric, entities })
+    // The ranking proved these entities hold the metric, so their daily read
+    // must return rows. An empty answer is a failed read: charted, the totals
+    // alone would draw every click as "All Others", a false answer that reads
+    // as data.
+    const rankedVolume = metric === 'clicks' || metric === 'impressions'
+    if (!dayRows.length || (rankedVolume && !dayRows.some(row => row.value > 0))) {
+      logWarn('gscdump.top_entity.rows_missing', new Error('Ranked entities returned no daily rows'), { dimension, metric, entities: entities.length })
+      error.value = new Error('Search trend could not load.')
+      pending.value = false
+      return
+    }
     result.value = bucketTopEntities({
       dates,
-      rows: trendDayRows(entityRows, { dimension, metric, entities }),
+      rows: dayRows,
       totals: dates.map(d => totalsByDate.get(d) ?? 0),
       topN,
       maxBuckets,

@@ -5,6 +5,7 @@ const CLIENT_EVENTS = new Set<LogName>([
   'auth.optional_probe_failed',
   'gscdump.integration.probe_failed',
   'gscdump.table_cell.unresolved',
+  'gscdump.top_entity.rows_missing',
 ])
 
 const ERROR_CODES = new Set<string>([

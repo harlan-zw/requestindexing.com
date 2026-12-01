@@ -13,6 +13,7 @@ const meta = { requestId: 'req_trend', surface: 'analytics', version: '1.0', sou
 const reportMeta = { siteUrl: 'sc-domain:example.com', syncStatus: 'synced', newestDateSynced: '2026-10-21', oldestDateSynced: '2026-09-25', dataDelay: '3 days' }
 type ReadStage = 'ranking' | 'daily'
 const heldReads: Array<{ stage: ReadStage, intercept: (response: Response) => Promise<Response> }> = []
+const dailyEntityRows = { empty: false }
 
 function holdNext(stage: ReadStage) {
   const deferred = Promise.withResolvers<Response>()
@@ -34,6 +35,7 @@ function holdNext(stage: ReadStage) {
 beforeEach(() => {
   reads.length = 0
   heldReads.length = 0
+  dailyEntityRows.empty = false
   filters.searchType.value = 'web'
   filters.compareMode.value = 'previous'
   vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
@@ -47,7 +49,7 @@ beforeEach(() => {
     const rows = path.endsWith('/reports')
       ? [{ ...identity, clicks: 9, impressions: 90, ctr: 0.1, position: 3 }]
       : state.dimensions.some(value => value !== 'date')
-        ? [{ [dimension]: key, date: '2026-10-20', clicks: 4, impressions: 40 }, { [dimension]: key, date: '2026-10-21', clicks: 5, impressions: 50 }]
+        ? dailyEntityRows.empty ? [] : [{ [dimension]: key, date: '2026-10-20', clicks: 4, impressions: 40 }, { [dimension]: key, date: '2026-10-21', clicks: 5, impressions: 50 }]
         : [{ date: '2026-10-20', clicks: 6, impressions: 60 }, { date: '2026-10-21', clicks: 8, impressions: 80 }]
     const response = Response.json({ data: { rows, totalCount: 1, totals: { clicks: 9, impressions: 90, ctr: 0.1, position: 3 }, meta: reportMeta }, meta })
     const stage = path.endsWith('/reports') ? 'ranking' : 'daily'
@@ -210,5 +212,24 @@ it.each(['ranking', 'daily'] as const)('surfaces a current %s read failure and c
   await settle()
   expect(view.pending.value).toBe(false)
   expect(view.error.value).toBeInstanceOf(Error)
+  expect(view.result.value.series).toEqual([])
+})
+
+// The ranking proved the named entity holds clicks, so an empty daily answer
+// for it is a failed read. Charted, the totals alone drew every click as
+// "All Others": a false answer that reads as data. Ported from nuxtseo.com#2535.
+it('reports a failed read when the ranked entities return no daily rows', async () => {
+  dailyEntityRows.empty = true
+  const scope = effectScope()
+  scopes.push(scope)
+  const view = scope.run(() => useGscTopEntityTrend({
+    gscdumpSiteId: 's_example',
+    range: { start: '2026-10-20', end: '2026-10-21' },
+    metric: 'clicks',
+    dimension: 'query',
+  }))!
+  await settle()
+  expect(view.pending.value).toBe(false)
+  expect(view.error.value?.message).toBe('Search trend could not load.')
   expect(view.result.value.series).toEqual([])
 })
