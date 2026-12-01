@@ -185,8 +185,12 @@ export function overviewFleetRows(entries: readonly OverviewSiteEntry[]): Overvi
  *
  * nuxtseo.com's `soleActiveSite` rule. The roster already holds only active
  * Sites, so "exactly one Site" is the whole test. A Site with lost access still
- * counts: its own page is where the owner restores it.
+ * counts: its Indexing page shows the hold card where the owner restores it.
+ *
+ * The landing is the Site's Indexing page, not its own route. The own route
+ * opens Search Console, and Google's verdict and reason live on Indexing
+ * (VISION.md; COPY.md, Setup completion).
  */
 export function soleSiteLandingPath(sites: readonly Pick<OverviewSite, 'siteId'>[]): string | null {
-  return sites.length === 1 ? siteRoute(sites[0]!) : null
+  return sites.length === 1 ? `${siteRoute(sites[0]!)}/indexing` : null
 }

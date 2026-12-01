@@ -21,12 +21,12 @@ import { DASHBOARD_CARD_FLOW, resolveGscConnection } from '#layers/pro-saas/shar
 // Search Console cut of it: a verdict plus doorways, shaped by the Site count.
 //
 //   0 Sites  "How do I start?"            -> the setup card
-//   1 Site   redirected to that Site before this page renders
+//   1 Site   redirected to that Site's Indexing page before this page renders
 //   n Sites  "Which Site needs me first?"  -> the Site cards and the snapshot
 //
 // Both other shapes carry `@nuxtseo/pro-shell`'s setup offers ("Finish setting
 // up") under the setup card. A one-Site account meets its IndexNow and Watched
-// URLs offers on the Site's page instead (`ProSiteSetupOffers`). Upstream's
+// URLs offers on the Site's Search Console page (`ProSiteSetupOffers`). Upstream's
 // crawl, analytics, Lighthouse, DataForSEO, Ask, Next Actions and group
 // surfaces have no source here and are not ported.
 definePageMeta({
