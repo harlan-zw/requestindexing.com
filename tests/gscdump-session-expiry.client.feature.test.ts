@@ -71,8 +71,12 @@ async function flush() {
   }
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.resetModules()
+  // The realtime plugin loads its runtime with a dynamic import. Loading it
+  // here, under the hook timeout, keeps that load off the timed waits below:
+  // under a loaded machine it took longer than a one second wait.
+  await import('../layers/pro-gsc/app/internal/gscdump-realtime-runtime')
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
   vi.setSystemTime(START)
   sockets = []
@@ -175,7 +179,7 @@ describe('host session and realtime ticket recovery', () => {
     expect(ticketFetch).not.toHaveBeenCalled()
     expect(integration.value).toBeNull()
     release({ connected: true, browserAnalyzerEnabled: false })
-    await vi.waitFor(() => expect(ticketFetch).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(ticketFetch).toHaveBeenCalledOnce(), { timeout: 5_000 })
     await flush()
     expect(sockets).toHaveLength(1)
     expect(resync).not.toHaveBeenCalled()
