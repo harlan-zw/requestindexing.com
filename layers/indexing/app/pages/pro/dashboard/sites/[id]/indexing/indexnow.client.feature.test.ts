@@ -98,7 +98,7 @@ function configure(app: ReturnType<typeof createApp>) {
   }))
   app.component('UiAlert', defineComponent({
     props: ['title', 'description', 'status'],
-    setup: (props, { slots }) => () => h('div', [props.title, props.description, slots.default?.()]),
+    setup: (props, { slots }) => () => h('div', [props.title, props.description, slots.default?.(), slots.action?.()]),
   }))
   app.component('UCheckbox', defineComponent({
     props: ['modelValue', 'label', 'disabled'],
@@ -479,8 +479,45 @@ describe('indexNow page', () => {
   it('explains verification failure codes with a corrective action', () => {
     connectionData.value = { _tag: 'verification-required', host: 'example.com', keyLocation: 'https://example.com/abc12345.txt', reason: 'key-file-mismatch' }
     const host = mount()
-    expect(host.textContent).toContain('The key file does not match your saved key. Replace its contents, then verify again.')
+    expect(host.textContent).toContain('The key file does not match your saved key')
+    expect(host.textContent).toContain('Replace its contents, then verify again.')
     expect(host.textContent).not.toContain('key-file-mismatch')
+  })
+
+  it('warns upfront when the host is on Blogger blogspot.com', () => {
+    connectionData.value = { _tag: 'disconnected', host: 'demo.blogspot.com' }
+    const host = mount()
+    expect(host.querySelector('[data-testid="indexnow-unsupported-host"]')?.textContent).toContain('Blogger')
+  })
+
+  it('surfaces apex-to-www redirects with a one-click switch CTA and failure-aware prompt', async () => {
+    connectionData.value = {
+      _tag: 'verification-required',
+      host: 'freebench.org',
+      keyLocation: 'https://freebench.org/abc12345.txt',
+      reason: 'key-file-redirected-www',
+      diagnostic: { httpStatus: 308, redirectTo: 'https://www.freebench.org/abc12345.txt', contentType: 'text/plain' },
+    }
+    fixture.configure.mockResolvedValueOnce({
+      _tag: 'verification-required',
+      host: 'www.freebench.org',
+      keyLocation: 'https://www.freebench.org/newkey12.txt',
+      reason: null,
+    })
+    const host = mount()
+    expect(host.textContent).toContain('This URL redirects to www.freebench.org')
+    expect(host.textContent).toContain('HTTP 308 -> https://www.freebench.org/abc12345.txt')
+    expect(host.querySelector('[data-testid="indexnow-agent-prompt"]')?.textContent).toContain('This URL redirects to www.freebench.org')
+
+    button(host, 'Switch to www.freebench.org').click()
+    await flush()
+    expect(fixture.configure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: { siteId: 's_engine' },
+        body: expect.objectContaining({ keyLocation: expect.stringMatching(/^https:\/\/www\.freebench\.org\/[a-f0-9]{32}\.txt$/) }),
+      }),
+      true,
+    )
   })
 
   it('shows accepted receipts as notifications with their URL list', () => {
