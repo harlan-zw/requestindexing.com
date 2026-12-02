@@ -1,6 +1,7 @@
+import type { MaybeRefOrGetter } from 'vue'
 import { indexNowConnectionV1Schemas, indexNowKeyV1Schema } from '@gscdump/contracts/v1/http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { computed, createApp, createSSRApp, defineComponent, h, nextTick, ref } from 'vue'
+import { computed, createApp, createSSRApp, defineComponent, h, nextTick, ref, toValue } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 
 const fixture = vi.hoisted(() => ({
@@ -26,6 +27,7 @@ const connectionError = ref<unknown>(null)
 const receiptError = ref<unknown>(null)
 const readStatus = ref('success')
 const receiptData = ref({ submissionReceipts: [] as Record<string, unknown>[], pagination: { hasMore: false } })
+const sitemapChangesData = ref<Record<string, unknown> | null>(null)
 vi.mock('#layers/pro-gsc/app/composables/useProGscdump/useProGscdump', () => ({
   useProGscdump: () => {
     // Each connection response passes the SDK's client parse, as in production.
@@ -35,16 +37,28 @@ vi.mock('#layers/pro-gsc/app/composables/useProGscdump/useProGscdump', () => ({
       verifySiteIndexNowConnection: parsed(fixture.verify),
       submitSiteIndexNow: fixture.submit,
       updateSiteIndexNowAutomaticSending: parsed(fixture.update),
+      getSiteSitemapChanges: vi.fn(),
     }
   },
 }))
 vi.mock('#layers/pro-gsc/app/composables/useProGscdump/_internal', () => ({
-  useGscdumpQuery: (key: () => string) => ({
-    data: key().includes('connection') ? parsedConnection : receiptData,
-    status: readStatus,
-    error: key().includes('connection') ? connectionError : receiptError,
-    refresh: key().includes('connection') ? fixture.refreshConnection : fixture.refresh,
-  }),
+  useGscdumpQuery: (key: MaybeRefOrGetter<string>) => {
+    const resolvedKey = toValue(key)
+    if (resolvedKey.includes('sitemap-changes')) {
+      return {
+        data: sitemapChangesData,
+        status: ref('success'),
+        error: ref(null),
+        refresh: vi.fn(),
+      }
+    }
+    return {
+      data: resolvedKey.includes('connection') ? parsedConnection : receiptData,
+      status: readStatus,
+      error: resolvedKey.includes('connection') ? connectionError : receiptError,
+      refresh: resolvedKey.includes('connection') ? fixture.refreshConnection : fixture.refresh,
+    }
+  },
 }))
 
 Object.assign(globalThis, {
@@ -62,6 +76,26 @@ function configure(app: ReturnType<typeof createApp>) {
       setup: (props, { slots }) => () => h('div', [props.title, slots.default?.()]),
     }))
   }
+  app.component('UiStatusBadge', defineComponent({
+    props: ['label', 'status'],
+    setup: props => () => h('span', props.label),
+  }))
+  app.component('UiIcon', defineComponent({
+    props: ['name'],
+    setup: () => () => h('span'),
+  }))
+  app.component('UiRelativeTime', defineComponent({
+    props: ['date'],
+    setup: props => () => h('time', String(props.date ?? '')),
+  }))
+  app.component('UiDisclosure', defineComponent({
+    props: ['label', 'open'],
+    emits: ['update:open'],
+    setup: (props, { slots, emit }) => () => h('div', [
+      h('button', { type: 'button', onClick: () => emit('update:open', !props.open) }, props.label),
+      slots.default?.(),
+    ]),
+  }))
   app.component('UiAlert', defineComponent({
     props: ['title', 'description', 'status'],
     setup: (props, { slots }) => () => h('div', [props.title, props.description, slots.default?.()]),
@@ -105,9 +139,9 @@ function configure(app: ReturnType<typeof createApp>) {
     ]),
   }))
   app.component('UiButton', defineComponent({
-    props: ['disabled', 'type', 'loading', 'to'],
+    props: ['disabled', 'type', 'loading', 'to', 'download'],
     setup: (props, { slots }) => () => props.to
-      ? h('a', { href: props.to }, slots.default?.())
+      ? h('a', { href: props.to, download: props.download }, slots.default?.())
       : h('button', { type: props.type || 'button', disabled: props.disabled }, slots.default?.()),
   }))
   return app
@@ -141,6 +175,7 @@ beforeEach(() => {
   readStatus.value = 'success'
   connectionData.value = { ...fixture.connected }
   receiptData.value = { submissionReceipts: [], pagination: { hasMore: false } }
+  sitemapChangesData.value = null
   fixture.refresh.mockResolvedValue(undefined)
   fixture.refreshConnection.mockResolvedValue(undefined)
   fixture.configure.mockResolvedValue({ _tag: 'verification-required', host: 'example.com', keyLocation: 'https://example.com/newkey12.txt', reason: null })
@@ -170,8 +205,31 @@ afterEach(() => {
 })
 
 describe('indexNow page', () => {
+  it('auto-generates a valid key on initial setup with coding agent prompt, manual mode, and How it works sample', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'example.com' }
+    sitemapChangesData.value = {
+      added: [{ url: 'https://example.com/blog/new-post', firstSeenAt: 2000 }],
+      removed: [{ url: 'https://example.com/old-page', removedAt: 1000 }],
+      summary: { period: { days: 30, start: '2026-11-02', end: '2026-12-02' }, totalAdded: 5, totalRemoved: 2, totalUpdated: 0 },
+    }
+    const host = mount()
+    await nextTick()
+    const key = host.querySelector('input')!.value
+    expect(indexNowKeyV1Schema.safeParse(key).success).toBe(true)
+    expect(host.querySelector('[data-testid="indexnow-agent-prompt"]')?.textContent).toContain(key)
+    expect(host.querySelector('[data-testid="indexnow-flow-preview"]')?.textContent).toContain('/blog/new-post')
+    expect(host.querySelector('[data-testid="indexnow-flow-preview"]')?.textContent).toContain('Bing')
+
+    button(host, 'Add file yourself').click()
+    await nextTick()
+    expect(host.textContent).toContain(`public/${key}.txt`)
+    expect(host.textContent).toContain(`curl -fsSL https://example.com/${key}.txt`)
+  })
+
   it('generates a valid key and keeps its download after saving', async () => {
     const host = mount()
+    button(host, 'Change key').click()
+    await nextTick()
     button(host, 'Generate key').click()
     await nextTick()
     const key = host.querySelector('input')!.value
@@ -179,15 +237,16 @@ describe('indexNow page', () => {
     const download = [...host.querySelectorAll('a')].find(link => link.textContent?.includes('Download key file'))!
     expect(download.download).toBe(`${key}.txt`)
     expect(decodeURIComponent(download.getAttribute('href')!.split(',')[1]!)).toBe(key)
+    fixture.configure.mockResolvedValueOnce({ _tag: 'verification-required', host: 'example.com', keyLocation: `https://example.com/${key}.txt`, reason: null })
     button(host, 'Save key').click()
     await flush()
     expect(fixture.configure).toHaveBeenCalledWith({ params: { siteId: 's_engine' }, body: { key } }, true)
-    expect(host.querySelector('input')!.value).toBe('')
     expect([...host.querySelectorAll('a')].some(link => link.download === `${key}.txt`)).toBe(true)
     engineSiteId.value = 's_other'
     await nextTick()
     expect([...host.querySelectorAll('a')].some(link => link.download === `${key}.txt`)).toBe(false)
   })
+
   it('hydrates a client-only receipt read before rendering its empty result', async () => {
     receiptData.value = undefined as unknown as typeof receiptData.value
     readStatus.value = 'idle'
@@ -224,11 +283,12 @@ describe('indexNow page', () => {
 
   it('saves the supplied key and requires verification of the replacement', async () => {
     const host = mount()
+    button(host, 'Change key').click()
+    await nextTick()
     await fill(host.querySelector('input')!, 'newkey12')
     button(host, 'Save key').click()
     await flush()
     expect(fixture.configure).toHaveBeenCalledWith({ params: { siteId: 's_engine' }, body: { key: 'newkey12' } }, true)
-    expect(host.querySelector('input')!.value).toBe('')
     expect(host.textContent).toContain('https://example.com/newkey12.txt')
     expect(button(host, 'Submit URLs').disabled).toBe(true)
   })
@@ -237,6 +297,8 @@ describe('indexNow page', () => {
     const pending = Promise.withResolvers<unknown>()
     fixture.configure.mockReturnValueOnce(pending.promise)
     const host = mount()
+    button(host, 'Change key').click()
+    await nextTick()
     const [key, location] = [...host.querySelectorAll('input')]
     await fill(key!, 'firstkey12')
     await fill(location!, 'https://example.com/firstkey12.txt')
@@ -298,6 +360,8 @@ describe('indexNow page', () => {
     const host = mount()
     await fill(host.querySelector('textarea')!, 'https://example.com/new')
     expect(button(host, 'Submit URLs').disabled).toBe(false)
+    button(host, 'Change key').click()
+    await nextTick()
     await fill(host.querySelector('input')!, 'newkey12')
     expect(button(host, 'Submit URLs').disabled).toBe(true)
   })
@@ -339,12 +403,15 @@ describe('indexNow page', () => {
 
   it('rejects malformed keys and URLs before contacting the engine', async () => {
     const host = mount()
+    button(host, 'Change key').click()
+    await nextTick()
     await fill(host.querySelector('input')!, 'bad')
     button(host, 'Save key').click()
     await flush()
     expect(fixture.configure).not.toHaveBeenCalled()
     expect(host.textContent).toContain('Use 8 to 128 letters, numbers, or hyphens for the key.')
-    await fill(host.querySelector('input')!, '')
+    button(host, 'Cancel').click()
+    await nextTick()
     await fill(host.querySelector('textarea')!, '/relative-path')
     button(host, 'Submit URLs').click()
     await flush()
@@ -355,7 +422,9 @@ describe('indexNow page', () => {
   // A Site has two ids. The engine id addresses gscdump; only the app id builds a route.
   it('links back to Submissions and across to Submit to Google by the app Site id', () => {
     const host = mount()
-    const links = [...host.querySelectorAll('a')].map(link => [link.textContent?.trim(), link.getAttribute('href')])
+    const links = [...host.querySelectorAll('a')]
+      .filter(link => link.getAttribute('href')?.startsWith('/pro/'))
+      .map(link => [link.textContent?.trim(), link.getAttribute('href')])
     expect(links).toEqual([
       ['All Submissions', '/pro/dashboard/sites/kv1109/indexing/submissions'],
       ['Submit to Google', '/pro/dashboard/sites/kv1109/indexing/submit'],
@@ -394,13 +463,17 @@ describe('indexNow page', () => {
 
   it('keeps setup and submission disabled for a read-only Team role', async () => {
     fixture.canWrite = false
+    connectionData.value = { _tag: 'disconnected', host: 'example.com' }
     const host = mount()
     await fill(host.querySelector('input')!, 'newkey12')
     await fill(host.querySelector('textarea')!, 'https://example.com/new')
     expect(button(host, 'Save key').disabled).toBe(true)
-    expect(button(host, 'Verify key').disabled).toBe(true)
     expect(button(host, 'Submit URLs').disabled).toBe(true)
     expect(host.textContent).toContain('Your Team role allows viewing only.')
+
+    connectionData.value = { _tag: 'verification-required', host: 'example.com', keyLocation: 'https://example.com/abc12345.txt', reason: null }
+    await nextTick()
+    expect(button(host, 'Verify key').disabled).toBe(true)
   })
 
   it('explains verification failure codes with a corrective action', () => {

@@ -3,22 +3,47 @@ import type { IndexNowSubmissionReceiptV1 } from '@gscdump/contracts/v1/http'
 import type { GscdumpV1OperationResponse } from '@gscdump/sdk/v1'
 import { indexNowConfigureV1Schema, indexNowKeyV1Schema, indexNowSubmitV1Schema } from '@gscdump/contracts/v1/http'
 import { isGscdumpV1Error } from '@gscdump/sdk/v1'
+import { formatGroupedNumber } from '@nuxtseo/design-system/app/composables/formatting'
 import { assessIndexingSubmissionPreviewRisk } from '@nuxtseo/pro-shell/shared/preview-site'
-import { useMounted } from '@vueuse/core'
+import { useClipboard, useMounted } from '@vueuse/core'
 import { customAlphabet, nanoid } from 'nanoid'
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { useIndexNowConnection } from '#layers/indexing/app/composables/useSiteSubmissions'
 import IndexingChannelsCard from '#layers/indexing/app/internal/components/indexing/IndexingChannelsCard.vue'
 import IndexNowAutomaticSending from '#layers/indexing/app/internal/components/indexing/IndexNowAutomaticSending.vue'
+import { buildIndexNowAgentPrompt, decodeIndexNowKeyFilename, indexNowChangedUrlSample } from '#layers/indexing/shared/indexnow-onboarding'
 import { shouldTurnOnAutomaticSending } from '#layers/indexing/shared/submissions'
 import { AUTOMATIC_SENDING_COPY, INDEXNOW_RECEIPT_LABELS, SUBMISSIONS_COPY } from '#layers/indexing/shared/submissions-copy'
 import { expandProSiteRoute, proSiteFeatureManifest } from '#layers/pro-features/shared/manifest'
 import { useGscdumpQuery } from '#layers/pro-gsc/app/composables/useProGscdump/_internal'
 import { useProGscdump } from '#layers/pro-gsc/app/composables/useProGscdump/useProGscdump'
+import { useProGscdumpSitemapChanges } from '#layers/pro-gsc/app/composables/useProGscdump/useProGscdumpSitemaps'
 
 definePageMeta({
   proTab: { feature: 'indexing', label: 'IndexNow', icon: 'i-ph-paper-plane-tilt-duotone', order: 45 },
   title: 'IndexNow',
 })
+
+interface KeyFile {
+  readonly key: string
+  readonly address: string
+  readonly name: string
+  readonly requiresRouteHelp: boolean
+}
+
+const CODING_AGENT_MARKS = [
+  { label: 'Claude Code', icon: 'i-logos-claude-icon' },
+  { label: 'Codex', icon: 'i-logos-openai-icon', invertDark: true },
+  { label: 'Cursor', icon: 'i-simple-icons-cursor', mono: true },
+  { label: 'Copilot', icon: 'i-logos-github-copilot', invertDark: true },
+  { label: 'OpenCode', icon: 'i-simple-icons-opencode', mono: true },
+] as const
+
+const INDEXNOW_ENGINES = [
+  { name: 'Bing', icon: 'bing' },
+  { name: 'Yandex', icon: 'i-logos-yandex-ru' },
+  { name: 'Naver', icon: 'i-simple-icons-naver' },
+] as const
 
 const { siteId, gscdumpSiteId, site } = useSite('IndexNow')
 const engineId = computed(() => gscdumpSiteId.value ?? undefined)
@@ -26,17 +51,15 @@ const gscdump = useProGscdump()
 const { isAdmin } = useCaller()
 const teamPolicy = useTeamPolicy(() => site.value?.teamId)
 const canWrite = computed(() => isAdmin.value || teamPolicy.can('write-data'))
+const { copy: copyPrompt, copied: promptCopied } = useClipboard({ copiedDuring: 2000 })
+
+const editingKey = ref(false)
 const key = ref('')
-const savedKey = ref('')
-const createKey = customAlphabet('0123456789abcdef', 32)
-const downloadableKey = computed(() => {
-  const draft = key.value.trim()
-  if (!draft)
-    return savedKey.value
-  return indexNowKeyV1Schema.safeParse(draft).success ? draft : ''
-})
-const keyFileUrl = computed(() => downloadableKey.value ? `data:text/plain;charset=utf-8,${encodeURIComponent(downloadableKey.value)}` : '')
 const keyLocation = ref('')
+const customAddressOpen = ref(false)
+const setupMethod = ref<'agent' | 'manual'>('agent')
+const savedFile = shallowRef<KeyFile | null>(null)
+const createKey = customAlphabet('0123456789abcdef', 32)
 const urlInput = ref('')
 const urls = computed(() => [...new Set(urlInput.value.split(/\r?\n/).map(url => url.trim()).filter(Boolean))])
 const receiptOffset = ref(0)
@@ -50,17 +73,81 @@ const receipts = useGscdumpQuery<GscdumpV1OperationResponse<'partner.sites.index
   [receiptOffset],
 )
 const setup = computed(() => connection.data.value)
+const unconfiguredEngineId = computed(() =>
+  engineId.value && setup.value && setup.value._tag !== 'connected' ? engineId.value : undefined,
+)
+const sitemapChanges = useProGscdumpSitemapChanges(unconfiguredEngineId, 30)
+const changedUrlSample = computed(() => indexNowChangedUrlSample(sitemapChanges.data.value, { limit: 3 }))
+
 const previewConfirmed = ref(false)
 const previewRisk = computed(() => {
   const host = setup.value?.host || site.value?.url || ''
   return host ? assessIndexingSubmissionPreviewRisk({ url: host }) : null
 })
-const defaultKeyLocation = computed(() => setup.value && key.value.trim()
-  ? `https://${setup.value.host}/${key.value.trim()}.txt`
+
+const showKeyForm = computed(() => Boolean(setup.value) && (setup.value?._tag === 'disconnected' || editingKey.value))
+const trimmedKey = computed(() => key.value.trim())
+const siteHost = computed(() => setup.value ? URL.parse(`https://${setup.value.host}/`)?.host ?? null : null)
+const defaultKeyLocation = computed(() => siteHost.value && indexNowKeyV1Schema.safeParse(trimmedKey.value).success
+  ? `https://${siteHost.value}/${trimmedKey.value}.txt`
   : '')
+
+const draft = computed(() => {
+  const customAddress = keyLocation.value.trim()
+  const parsed = indexNowConfigureV1Schema.safeParse({
+    key: trimmedKey.value,
+    ...(customAddress ? { keyLocation: customAddress } : {}),
+  })
+  if (!parsed.success) {
+    const field = parsed.error.issues.some(issue => issue.path[0] === 'key') ? 'key' : 'keyLocation'
+    return { _tag: 'invalid', field } as const
+  }
+  const location = URL.parse(parsed.data.keyLocation ?? defaultKeyLocation.value)
+  if (!location || location.host !== siteHost.value)
+    return { _tag: 'invalid', field: 'keyLocation' } as const
+
+  const name = decodeIndexNowKeyFilename(location)
+  const file: KeyFile = {
+    key: parsed.data.key,
+    address: location.href,
+    name: name ?? `${parsed.data.key}.txt`,
+    requiresRouteHelp: name === null,
+  }
+  return { _tag: 'ready', file } as const
+})
+
 const publishedKeyLocation = computed(() => setup.value && setup.value._tag !== 'disconnected' ? setup.value.keyLocation : null)
+const storedAddress = computed(() => publishedKeyLocation.value ? URL.parse(publishedKeyLocation.value)?.href ?? publishedKeyLocation.value : null)
+const savedDownload = computed(() => {
+  const file = savedFile.value
+  return setup.value?._tag === 'verification-required' && file?.address === storedAddress.value ? file : null
+})
 const setupChanged = computed(() => Boolean(key.value.trim()) || (Boolean(keyLocation.value.trim()) && keyLocation.value.trim() !== publishedKeyLocation.value))
 const canSubmit = computed(() => canWrite.value && setup.value?._tag === 'connected' && !connection.error.value && !setupChanged.value && urls.value.length > 0 && urls.value.length <= 1000 && (!previewRisk.value?.risky || previewConfirmed.value))
+
+const draftAgentPrompt = computed(() => {
+  if (!setup.value || draft.value._tag !== 'ready')
+    return ''
+  return buildIndexNowAgentPrompt({
+    host: setup.value.host,
+    address: draft.value.file.address,
+    filename: draft.value.file.name,
+    key: draft.value.file.key,
+    requiresRouteHelp: draft.value.file.requiresRouteHelp,
+  })
+})
+
+const verificationAgentPrompt = computed(() => {
+  if (!setup.value || !storedAddress.value)
+    return ''
+  return buildIndexNowAgentPrompt({
+    host: setup.value.host,
+    address: storedAddress.value,
+    filename: savedDownload.value?.name ?? null,
+    key: savedDownload.value?.key ?? null,
+    requiresRouteHelp: savedDownload.value?.requiresRouteHelp ?? false,
+  })
+})
 
 // A repeated attempt for the same batch keeps its key after a network failure.
 // Editing the batch produces a fresh key, so the engine can deduplicate retries.
@@ -74,10 +161,60 @@ type ActionState
 const action = ref<ActionState>({ _tag: 'idle' })
 const busy = computed(() => action.value._tag === 'busy')
 
+function downloadUrl(file: KeyFile) {
+  return `data:text/plain;charset=utf-8,${encodeURIComponent(file.key)}`
+}
+
+function ensureInitialKey() {
+  if (!canWrite.value || busy.value || editingKey.value || setup.value?._tag !== 'disconnected' || key.value.trim())
+    return
+  key.value = createKey()
+}
+
+onMounted(() => {
+  ensureInitialKey()
+})
+
+watch(() => setup.value?._tag, (tag) => {
+  if (tag === 'disconnected')
+    ensureInitialKey()
+  if (tag !== 'verification-required' || storedAddress.value !== savedFile.value?.address)
+    savedFile.value = null
+})
+
 function generateKey() {
   if (!canWrite.value || busy.value)
     return
   key.value = createKey()
+  action.value = { _tag: 'idle' }
+}
+
+function generateAndCopyPrompt() {
+  if (!canWrite.value || busy.value)
+    return
+  if (draft.value._tag !== 'ready')
+    key.value = createKey()
+  void nextTick(() => {
+    if (draftAgentPrompt.value)
+      void copyPrompt(draftAgentPrompt.value)
+  })
+}
+
+function openKeyEditor() {
+  if (!canWrite.value || busy.value)
+    return
+  editingKey.value = true
+  customAddressOpen.value = true
+  action.value = { _tag: 'idle' }
+}
+
+function closeKeyEditor() {
+  if (busy.value)
+    return
+  editingKey.value = false
+  key.value = ''
+  keyLocation.value = ''
+  customAddressOpen.value = false
   action.value = { _tag: 'idle' }
 }
 
@@ -114,14 +251,25 @@ async function saveKey() {
   const siteId = engineId.value
   if (!siteId || !canWrite.value || busy.value || !key.value.trim())
     return
-  const draft = { key: key.value, keyLocation: keyLocation.value }
+  const currentDraft = { key: key.value, keyLocation: keyLocation.value }
   const parsed = indexNowConfigureV1Schema.safeParse({ key: key.value.trim(), ...(keyLocation.value.trim() ? { keyLocation: keyLocation.value.trim() } : {}) })
   if (!parsed.success) {
+    customAddressOpen.value = true
     action.value = { _tag: 'error', message: parsed.error.issues.some(issue => issue.path[0] === 'key')
       ? 'Use 8 to 128 letters, numbers, or hyphens for the key.'
       : 'The key location must use HTTPS. Check its address before saving.' }
     return
   }
+  const locationUrl = URL.parse(parsed.data.keyLocation ?? (siteHost.value ? `https://${siteHost.value}/${parsed.data.key}.txt` : ''))
+  const decodedName = locationUrl ? decodeIndexNowKeyFilename(locationUrl) : null
+  const pendingFile: KeyFile | null = locationUrl
+    ? {
+        key: parsed.data.key,
+        address: locationUrl.href,
+        name: decodedName ?? `${parsed.data.key}.txt`,
+        requiresRouteHelp: decodedName === null,
+      }
+    : null
   action.value = { _tag: 'busy', action: 'save' }
   const result = await gscdump.configureSiteIndexNowConnection({
     params: { siteId },
@@ -133,11 +281,13 @@ async function saveKey() {
     action.value = { _tag: 'error', message: errorMessage(result.error) }
     return
   }
+  savedFile.value = pendingFile
   connection.data.value = result.data
-  savedKey.value = parsed.data.key
-  if (key.value === draft.key && keyLocation.value === draft.keyLocation) {
+  if (key.value === currentDraft.key && keyLocation.value === currentDraft.keyLocation) {
     key.value = ''
-    keyLocation.value = result.data._tag === 'disconnected' ? '' : result.data.keyLocation
+    keyLocation.value = ''
+    editingKey.value = false
+    customAddressOpen.value = false
   }
   action.value = { _tag: 'message', message: 'Key saved. Publish the key file, then verify it.' }
 }
@@ -192,7 +342,7 @@ async function submitUrls() {
   const siteId = engineId.value
   if (!siteId || !canWrite.value || busy.value || !canSubmit.value)
     return
-  const draft = urlInput.value
+  const currentDraft = urlInput.value
   const fingerprint = JSON.stringify(urls.value)
   if (batch?.fingerprint !== fingerprint)
     batch = { fingerprint, idempotencyKey: nanoid() }
@@ -212,7 +362,7 @@ async function submitUrls() {
     return
   }
   action.value = { _tag: 'message', message: `Submission recorded: ${receiptLabels[result.data.submissionReceipt._tag]}.` }
-  if (urlInput.value === draft)
+  if (urlInput.value === currentDraft)
     urlInput.value = ''
   batch = undefined
   receiptOffset.value = 0
@@ -224,14 +374,17 @@ async function refreshIndexNow() {
 }
 
 watch(engineId, () => {
+  editingKey.value = false
   key.value = ''
-  savedKey.value = ''
   keyLocation.value = ''
+  customAddressOpen.value = false
+  savedFile.value = null
   urlInput.value = ''
   previewConfirmed.value = false
   batch = undefined
   receiptOffset.value = 0
   action.value = { _tag: 'idle' }
+  ensureInitialKey()
 })
 
 function receiptColor(receipt: IndexNowSubmissionReceiptV1) {
@@ -249,13 +402,9 @@ function formatDate(value: string) {
 <template>
   <ProPageStates>
     <ProPageZone tier="primary" first>
-      <UiButton :to="submissionsRoute" purpose="link" icon="back" class="mb-2 min-h-11">
+      <UiButton :to="submissionsRoute" purpose="link" icon="back" class="mb-3 min-h-11">
         {{ SUBMISSIONS_COPY.backLink }}
       </UiButton>
-      <!-- Evidence: INDEXNOW-01 and INDEXNOW-02 in VERIFIED-CLAIMS.md. -->
-      <p class="mb-4 max-w-2xl text-base text-muted">
-        IndexNow notifies Bing and other participating search engines about new or changed URLs. Google is not one of them.
-      </p>
       <UiAlert
         v-if="previewRisk?.risky"
         status="warning"
@@ -273,12 +422,26 @@ function formatDate(value: string) {
           />
         </template>
       </UiAlert>
-      <UiCard v-if="!engineId" size="lg">
+      <UiAlert
+        v-if="action._tag === 'error'"
+        status="error"
+        :title="action.message"
+        role="status"
+        class="mb-4"
+      />
+      <UiAlert
+        v-else-if="action._tag === 'message'"
+        status="info"
+        :title="action.message"
+        role="status"
+        class="mb-4"
+      />
+      <UiCard v-if="!engineId" size="sm">
         <p class="text-base text-muted">
           Connect this Site before setting up IndexNow.
         </p>
       </UiCard>
-      <UiCard v-else-if="connection.error.value" size="lg">
+      <UiCard v-else-if="connection.error.value" size="sm">
         <p class="text-base text-error">
           IndexNow setup could not load. Retry to read the engine state.
         </p>
@@ -287,65 +450,391 @@ function formatDate(value: string) {
         </UiButton>
       </UiCard>
       <UiSkeleton v-else-if="!setup" :lines="4" :base="240" :range="80" />
-      <UiCard v-else title="Verify your IndexNow key" size="lg">
-        <p v-if="!canWrite" class="mb-3 text-base text-muted">
+
+      <!-- Unconfigured or unverified: two-column onboarding + live "How it works" rail -->
+      <section
+        v-else-if="setup._tag !== 'connected'"
+        class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start"
+      >
+        <UiCard title="Set up IndexNow" size="sm" class="min-w-0">
+          <p class="mb-4 text-sm text-muted">
+            Host a one-line text file at <span class="font-mono text-default">https://{{ setup.host }}/&lt;key&gt;.txt</span>, then save and verify it here.
+          </p>
+          <p v-if="!canWrite" class="mb-4 text-sm text-muted">
+            Your Team role allows viewing only.
+          </p>
+
+          <form v-if="showKeyForm" class="space-y-5" novalidate @submit.prevent="saveKey">
+            <div v-if="draft._tag === 'ready'" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-muted/30 px-3.5 py-2.5">
+              <div class="min-w-0">
+                <p class="text-xs font-medium text-muted">
+                  Your generated key file
+                </p>
+                <p class="truncate font-mono text-sm text-default">
+                  {{ draft.file.address }}
+                </p>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <UiButton
+                  :to="downloadUrl(draft.file)"
+                  :download="draft.file.name"
+                  purpose="secondary"
+                  size="sm"
+                  icon="download"
+                  external
+                >
+                  Download key file
+                </UiButton>
+                <UiButton type="button" purpose="quiet" size="sm" :disabled="!canWrite || busy" @click="generateKey">
+                  Regenerate
+                </UiButton>
+              </div>
+            </div>
+
+            <div v-if="draft._tag === 'ready'" class="grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Setup method">
+              <button
+                type="button"
+                class="flex cursor-pointer flex-col gap-1.5 rounded-lg border p-3.5 text-left transition-colors"
+                :class="setupMethod === 'agent' ? 'border-primary bg-elevated/60' : 'border-default bg-default hover:bg-elevated/30'"
+                @click="setupMethod = 'agent'"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-sm font-medium text-highlighted">Coding agent</span>
+                  <span class="size-3.5 rounded-full border" :class="setupMethod === 'agent' ? 'border-[4px] border-primary' : 'border-accented'" />
+                </div>
+                <span class="text-xs text-muted">Paste one prompt to create, deploy, and check the file.</span>
+              </button>
+              <button
+                type="button"
+                class="flex cursor-pointer flex-col gap-1.5 rounded-lg border p-3.5 text-left transition-colors"
+                :class="setupMethod === 'manual' ? 'border-primary bg-elevated/60' : 'border-default bg-default hover:bg-elevated/30'"
+                @click="setupMethod = 'manual'"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-sm font-medium text-highlighted">Add file yourself</span>
+                  <span class="size-3.5 rounded-full border" :class="setupMethod === 'manual' ? 'border-[4px] border-primary' : 'border-accented'" />
+                </div>
+                <span class="text-xs text-muted">
+                  Drop <span class="font-mono">{{ draft.file.requiresRouteHelp ? draft.file.name : `public/${draft.file.name.slice(0, 8)}….txt` }}</span> in your repo and deploy.
+                </span>
+              </button>
+            </div>
+
+            <div v-if="draft._tag === 'ready' && setupMethod === 'agent'" class="space-y-3 rounded-lg border border-default p-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                  <span v-for="mark in CODING_AGENT_MARKS" :key="mark.label" class="inline-flex items-center gap-1">
+                    <UiIcon :name="mark.icon" class="size-3.5 shrink-0" :class="{ 'text-highlighted': 'mono' in mark && mark.mono, 'dark:invert': 'invertDark' in mark && mark.invertDark }" aria-hidden="true" />
+                    {{ mark.label }}
+                  </span>
+                </div>
+                <UiButton
+                  type="button"
+                  purpose="secondary"
+                  size="sm"
+                  :icon="promptCopied ? 'check' : 'copy'"
+                  :disabled="!canWrite || busy"
+                  @click="generateAndCopyPrompt"
+                >
+                  {{ promptCopied ? 'Copied prompt' : 'Copy agent prompt' }}
+                </UiButton>
+              </div>
+              <pre class="overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-default bg-muted/30 px-3.5 py-3 font-mono text-xs leading-relaxed text-default" data-testid="indexnow-agent-prompt">{{ draftAgentPrompt }}</pre>
+              <p class="text-xs text-muted">
+                {{ draft.file.requiresRouteHelp ? 'Serve this exact key as UTF-8 plain text at that URL.' : 'Publish the file at your site root so HTTPS returns only the key.' }}
+              </p>
+            </div>
+
+            <div v-else-if="draft._tag === 'ready'" class="space-y-3 rounded-lg border border-default p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-mono text-xs text-muted">{{ draft.file.requiresRouteHelp ? draft.file.address : `public/${draft.file.name}` }}</span>
+                <span class="text-xs text-muted">{{ draft.file.requiresRouteHelp ? 'Serve this exact key as UTF-8 plain text at that URL.' : 'Publish the file at your site root so HTTPS returns only the key.' }}</span>
+              </div>
+              <pre class="overflow-x-auto rounded-md border border-default bg-muted/30 px-3.5 py-2.5 font-mono text-sm text-default">{{ draft.file.key }}</pre>
+              <p class="text-xs text-muted">
+                Verify after deploy: <code class="font-mono text-default">curl -fsSL {{ draft.file.address }}</code>
+              </p>
+            </div>
+
+            <UiDisclosure v-model:open="customAddressOpen" label="Already have a key or custom file URL?">
+              <div class="mt-3 space-y-3">
+                <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
+                  <UFormField label="IndexNow key" description="Use 8 to 128 letters, numbers, or hyphens. Generate a key if you do not have one." class="min-w-0 flex-1">
+                    <UiInput :model-value="key" autocomplete="off" :disabled="!canWrite || busy" class="w-full" :ui="{ base: 'min-h-10 font-mono text-sm' }" @update:model-value="key = $event ?? ''" />
+                  </UFormField>
+                  <UiButton type="button" purpose="secondary" class="min-h-10 shrink-0" :disabled="!canWrite || busy" @click="generateKey">
+                    Generate key
+                  </UiButton>
+                </div>
+                <UFormField label="Key location" hint="Optional" :description="defaultKeyLocation || `Must stay on https://${setup.host}/.`" class="min-w-0" :ui="{ description: 'text-muted break-all' }">
+                  <UiInput :model-value="keyLocation" type="url" :disabled="!canWrite || busy" class="w-full" :placeholder="defaultKeyLocation || publishedKeyLocation || undefined" :ui="{ base: 'min-h-10 font-mono text-sm' }" @update:model-value="keyLocation = $event ?? ''" />
+                </UFormField>
+              </div>
+            </UiDisclosure>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-default pt-4">
+              <p class="text-sm text-muted">
+                Once deployed, save the key to verify it is live.
+              </p>
+              <div class="flex flex-wrap items-center gap-2">
+                <UiButton v-if="editingKey" type="button" purpose="quiet" class="min-h-11" :disabled="busy" @click="closeKeyEditor">
+                  Cancel
+                </UiButton>
+                <UiButton type="submit" purpose="cta" class="min-h-11" :disabled="!canWrite || busy || !key.trim()" :loading="action._tag === 'busy' && action.action === 'save'">
+                  Save key
+                </UiButton>
+              </div>
+            </div>
+          </form>
+
+          <!-- Verification-required state -->
+          <div v-else-if="storedAddress" class="space-y-3">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <UiStatusBadge status="warning" label="Key file needs verification" readable />
+              <a :href="storedAddress" target="_blank" rel="noopener noreferrer" class="min-w-0 break-all font-mono text-sm text-default underline underline-offset-2">
+                {{ storedAddress }}
+              </a>
+            </div>
+            <UiAlert
+              v-if="setup._tag === 'verification-required' && setup.reason"
+              status="warning"
+              icon="caution"
+              :title="reasonMessage(setup.reason)"
+            />
+            <p v-else class="text-sm text-muted">
+              Publish a UTF-8 text file containing only your key at this URL, then verify it.
+            </p>
+            <div class="flex flex-wrap items-center gap-2">
+              <UiButton
+                purpose="cta"
+                class="min-h-11"
+                :disabled="!canWrite || busy || !publishedKeyLocation || setupChanged"
+                :loading="action._tag === 'busy' && action.action === 'verify'"
+                @click="verifyKey"
+              >
+                Verify key
+              </UiButton>
+              <UiButton
+                v-if="canWrite && verificationAgentPrompt"
+                type="button"
+                purpose="secondary"
+                :icon="promptCopied ? 'check' : 'copy'"
+                class="min-h-11"
+                @click="copyPrompt(verificationAgentPrompt)"
+              >
+                {{ promptCopied ? 'Copied prompt' : 'Copy agent prompt' }}
+              </UiButton>
+              <UiButton
+                v-if="savedDownload"
+                :to="downloadUrl(savedDownload)"
+                :download="savedDownload.name"
+                purpose="quiet"
+                icon="download"
+                class="min-h-11"
+                external
+              >
+                Download key file
+              </UiButton>
+              <UiButton v-if="canWrite" purpose="quiet" class="min-h-11" :disabled="busy" @click="openKeyEditor">
+                Change key
+              </UiButton>
+            </div>
+            <UiDisclosure v-if="canWrite && verificationAgentPrompt" label="Preview agent prompt">
+              <pre class="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-default bg-muted/30 px-3.5 py-3 font-mono text-xs leading-relaxed text-default" data-testid="indexnow-agent-prompt">{{ verificationAgentPrompt }}</pre>
+            </UiDisclosure>
+          </div>
+
+          <div v-if="setup._tag === 'verification-required' && !editingKey" class="mt-4 border-t border-default pt-4">
+            <IndexNowAutomaticSending
+              :connection="setup"
+              :engine-site-id="engineId"
+              :can-write="canWrite"
+              :prevent-turn-on="Boolean(previewRisk?.risky && !previewConfirmed)"
+              :prevent-turn-on-reason="previewRisk?.risky && !previewConfirmed ? 'Confirm this is a live production Site above before enabling automatic sending.' : null"
+              @updated="connection.data.value = $event"
+            />
+          </div>
+        </UiCard>
+
+        <UiCard title="How it works" size="sm" class="min-w-0" data-testid="indexnow-flow-preview">
+          <div class="divide-y divide-default">
+            <div class="pb-4" data-testid="indexnow-changed-urls-sample">
+              <p class="text-xs font-medium text-muted">
+                Sitemap changes
+              </p>
+              <template v-if="changedUrlSample">
+                <div class="mt-1.5 flex items-baseline gap-2">
+                  <span class="text-2xl font-semibold tabular-nums text-highlighted">
+                    {{ formatGroupedNumber(changedUrlSample.totalChanged) }}
+                  </span>
+                  <span class="text-sm text-muted">
+                    {{ changedUrlSample.totalChanged === 1 ? 'changed URL' : 'changed URLs' }} in {{ changedUrlSample.days }}d
+                  </span>
+                </div>
+                <ul class="mt-3 space-y-1.5">
+                  <li v-for="item in changedUrlSample.items" :key="`${item.kind}:${item.url}`" class="flex items-center justify-between gap-2 text-sm">
+                    <div class="flex min-w-0 flex-1 items-center gap-2">
+                      <span class="w-[4.5rem] shrink-0">
+                        <UiStatusBadge
+                          :status="item.kind === 'added' ? 'success' : 'neutral'"
+                          :label="item.kind === 'added' ? 'Added' : 'Removed'"
+                        />
+                      </span>
+                      <span class="min-w-0 truncate font-mono text-xs text-default" :title="item.url">{{ item.path }}</span>
+                    </div>
+                    <UiRelativeTime :date="item.timestamp" class="shrink-0 text-xs text-muted" />
+                  </li>
+                </ul>
+              </template>
+              <template v-else>
+                <p class="mt-2 font-mono text-sm text-default">
+                  {{ setup.host }}/sitemap.xml
+                </p>
+                <p class="mt-1 text-sm text-muted">
+                  Watched for new and updated URLs.
+                </p>
+              </template>
+            </div>
+
+            <div class="py-4">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-medium text-muted">
+                  Automatic sending
+                </p>
+                <UiStatusBadge
+                  :status="setup._tag === 'verification-required' ? 'warning' : 'neutral'"
+                  :label="setup._tag === 'verification-required' ? 'Unverified' : 'Not set up'"
+                />
+              </div>
+              <p class="mt-2 truncate font-mono text-xs text-default" :title="`https://${setup.host}/<key>.txt`">
+                {{ setup.host }}/&lt;key&gt;.txt
+              </p>
+              <p class="mt-1.5 text-sm text-muted">
+                Once your key file verifies, Request Indexing turns on automatic sending for sitemap updates.
+              </p>
+            </div>
+
+            <div class="pt-4">
+              <p class="text-xs font-medium text-muted">
+                Search engines
+              </p>
+              <ul class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+                <li v-for="engine in INDEXNOW_ENGINES" :key="engine.name" class="inline-flex items-center gap-1.5 text-sm font-medium text-default">
+                  <UiIcon :name="engine.icon" class="size-4 shrink-0" aria-hidden="true" />
+                  <span>{{ engine.name }}</span>
+                </li>
+                <li class="text-sm text-muted">
+                  + Seznam, Yep
+                </li>
+              </ul>
+            </div>
+          </div>
+        </UiCard>
+      </section>
+
+      <!-- Connected state: compact verified summary + optional key rotation + automatic sending -->
+      <UiCard v-else size="sm" class="space-y-4">
+        <p v-if="!canWrite" class="mb-3 text-sm text-muted">
           Your Team role allows viewing only.
         </p>
-        <p class="text-base text-muted">
-          Publish a UTF-8 text file containing only your key at the key location.
-        </p>
-        <p class="mt-2 break-all text-base text-default">
-          {{ setup.host }}
-        </p>
-        <form class="mt-5 space-y-4" @submit.prevent="saveKey">
-          <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <UFormField label="IndexNow key" description="Use 8 to 128 letters, numbers, or hyphens. Generate a key if you do not have one." class="min-w-0">
-              <UiInput :model-value="key" autocomplete="off" class="w-full" :ui="{ base: 'min-h-11 text-base' }" @update:model-value="key = $event ?? ''" />
-            </UFormField>
-            <UFormField label="Key location" hint="Optional" :description="defaultKeyLocation || undefined" class="min-w-0" :ui="{ description: 'text-muted break-all' }">
-              <UiInput :model-value="keyLocation" type="url" class="w-full" :placeholder="defaultKeyLocation || publishedKeyLocation || undefined" :ui="{ base: 'min-h-11 text-base' }" @update:model-value="keyLocation = $event ?? ''" />
+
+        <form v-if="editingKey" class="space-y-5" novalidate @submit.prevent="saveKey">
+          <div v-if="draft._tag === 'ready'" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-muted/30 px-3.5 py-2.5">
+            <div class="min-w-0">
+              <p class="text-xs font-medium text-muted">
+                Your generated key file
+              </p>
+              <p class="truncate font-mono text-sm text-default">
+                {{ draft.file.address }}
+              </p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <UiButton
+                :to="downloadUrl(draft.file)"
+                :download="draft.file.name"
+                purpose="secondary"
+                size="sm"
+                icon="download"
+                external
+              >
+                Download key file
+              </UiButton>
+              <UiButton type="button" purpose="quiet" size="sm" :disabled="!canWrite || busy" @click="generateKey">
+                Regenerate
+              </UiButton>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <UFormField label="IndexNow key" description="Use 8 to 128 letters, numbers, or hyphens. Generate a key if you do not have one." class="min-w-0 flex-1">
+                <UiInput :model-value="key" autocomplete="off" :disabled="!canWrite || busy" class="w-full" :ui="{ base: 'min-h-10 font-mono text-sm' }" @update:model-value="key = $event ?? ''" />
+              </UFormField>
+              <UiButton type="button" purpose="secondary" class="min-h-10 shrink-0" :disabled="!canWrite || busy" @click="generateKey">
+                Generate key
+              </UiButton>
+            </div>
+            <UFormField label="Key location" hint="Optional" :description="defaultKeyLocation || `Must stay on https://${setup.host}/.`" class="min-w-0" :ui="{ description: 'text-muted break-all' }">
+              <UiInput :model-value="keyLocation" type="url" :disabled="!canWrite || busy" class="w-full" :placeholder="defaultKeyLocation || publishedKeyLocation || undefined" :ui="{ base: 'min-h-10 font-mono text-sm' }" @update:model-value="keyLocation = $event ?? ''" />
             </UFormField>
           </div>
-          <div class="flex flex-wrap gap-3">
-            <UiButton purpose="secondary" class="min-h-11" :disabled="!canWrite || busy" @click="generateKey">
-              Generate key
-            </UiButton>
-            <UiButton v-if="downloadableKey" purpose="secondary" class="min-h-11" :to="keyFileUrl" :download="`${downloadableKey}.txt`" external>
-              Download key file
-            </UiButton>
-            <UiButton type="submit" purpose="cta" class="min-h-11" :disabled="!canWrite || busy || !key.trim()" :loading="action._tag === 'busy' && action.action === 'save'">
-              Save key
-            </UiButton>
-            <UiButton purpose="secondary" class="min-h-11" :disabled="!canWrite || busy || !publishedKeyLocation || setupChanged" :loading="action._tag === 'busy' && action.action === 'verify'" @click="verifyKey">
-              Verify key
-            </UiButton>
-            <UBadge v-if="setup._tag === 'connected' && !setupChanged" color="success" variant="subtle">
-              Key verified
-            </UBadge>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 border-t border-default pt-4">
+            <p class="text-sm text-muted">
+              Once deployed, save the key to verify it is live.
+            </p>
+            <div class="flex flex-wrap items-center gap-2">
+              <UiButton type="button" purpose="quiet" class="min-h-11" :disabled="busy" @click="closeKeyEditor">
+                Cancel
+              </UiButton>
+              <UiButton type="submit" purpose="cta" class="min-h-11" :disabled="!canWrite || busy || !key.trim()" :loading="action._tag === 'busy' && action.action === 'save'">
+                Save key
+              </UiButton>
+            </div>
           </div>
         </form>
-        <p v-if="downloadableKey" class="mt-3 text-base text-muted">
-          Download the key file, publish it at the key location, then save and verify the key.
-        </p>
-        <p v-if="publishedKeyLocation" class="mt-4 break-all text-base text-muted">
-          Key location: {{ publishedKeyLocation }}
-        </p>
-        <p v-if="setup._tag === 'verification-required' && setup.reason" class="mt-3 text-base text-error">
-          {{ reasonMessage(setup.reason) }}
-        </p>
-      </UiCard>
-      <p v-if="action._tag === 'error' || action._tag === 'message'" role="status" class="mt-3 text-base" :class="action._tag === 'error' ? 'text-error' : 'text-muted'">
-        {{ action.message }}
-      </p>
-      <UiCard v-if="engineId && setup && setup._tag !== 'disconnected' && !connection.error.value" size="lg" class="mt-4">
-        <IndexNowAutomaticSending
-          :connection="setup"
-          :engine-site-id="engineId"
-          :can-write="canWrite"
-          :prevent-turn-on="Boolean(previewRisk?.risky && !previewConfirmed)"
-          :prevent-turn-on-reason="previewRisk?.risky && !previewConfirmed ? 'Confirm this is a live production Site above before enabling automatic sending.' : null"
-          @updated="connection.data.value = $event"
-        />
+
+        <div v-else class="flex min-w-0 flex-wrap items-center justify-between gap-3">
+          <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <UiStatusBadge status="success" label="Key verified" readable />
+            <a v-if="storedAddress" :href="storedAddress" target="_blank" rel="noopener noreferrer" class="min-w-0 break-all font-mono text-sm text-muted underline underline-offset-2">
+              {{ storedAddress }}
+            </a>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <UiButton
+              purpose="quiet"
+              size="sm"
+              class="min-h-11 sm:min-h-8"
+              :disabled="!canWrite || busy || !publishedKeyLocation || setupChanged"
+              :loading="action._tag === 'busy' && action.action === 'verify'"
+              @click="verifyKey"
+            >
+              Verify key
+            </UiButton>
+            <UiButton
+              v-if="canWrite"
+              purpose="quiet"
+              size="sm"
+              class="min-h-11 sm:min-h-8"
+              :disabled="busy"
+              @click="openKeyEditor"
+            >
+              Change key
+            </UiButton>
+          </div>
+        </div>
+
+        <div v-if="!editingKey" class="border-t border-default pt-4">
+          <IndexNowAutomaticSending
+            :connection="setup"
+            :engine-site-id="engineId"
+            :can-write="canWrite"
+            :prevent-turn-on="Boolean(previewRisk?.risky && !previewConfirmed)"
+            :prevent-turn-on-reason="previewRisk?.risky && !previewConfirmed ? 'Confirm this is a live production Site above before enabling automatic sending.' : null"
+            @updated="connection.data.value = $event"
+          />
+        </div>
       </UiCard>
     </ProPageZone>
 
