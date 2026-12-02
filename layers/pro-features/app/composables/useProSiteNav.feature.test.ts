@@ -23,10 +23,10 @@ function labelsOf(section: { links: Array<{ label: string }> }) {
 }
 
 describe('useProSiteNav', () => {
-  it('groups the site rows under Google Search Console, Indexing and a settings rail', () => {
+  it('groups the site rows under Search Console, Indexing and a settings rail', () => {
     const { sections, footerLinks } = nav()
 
-    expect(sections.value.map(section => section.label)).toEqual(['Google Search Console', 'Indexing'])
+    expect(sections.value.map(section => section.label)).toEqual(['Search Console', 'Indexing'])
     expect(labelsOf(sections.value[0]!)).toEqual(['Overview', 'Queries', 'Pages', 'Countries'])
     expect(labelsOf(sections.value[1]!)).toEqual(['Overview', 'Submissions', 'Recovery', 'Sitemaps', 'URLs', 'Watched URLs'])
     expect(footerLinks.value.map(link => link.label)).toEqual(['Site settings'])
@@ -81,7 +81,7 @@ describe('useProSiteNav', () => {
     const path = `/pro/dashboard/sites/${SITE}/webmaster-tools`
 
     expect(webmasterTools?.to).toBe(path)
-    expect(webmasterTools?.icon).toBe('bing')
+    expect(webmasterTools?.icon).toBe('i-logos-bing')
     expect(webmasterTools?.active?.(`${path}/crawl`)).toBe(true)
     expect(flagged.sections.value.flatMap(labelsOf)).not.toContain('Bing')
   })
