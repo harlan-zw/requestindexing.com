@@ -120,7 +120,7 @@ const sources = computed(() => {
             class="group flex h-full min-h-16 flex-col gap-1 px-2.5 py-2 outline-none transition-colors hover:bg-accented focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
           >
             <span class="flex items-center gap-1.5 text-sm font-medium text-highlighted">
-              <UiSourceLogos :sources="[source]" :dither="true" size="inline" aria-hidden="true" />
+              <UiSourceLogos :sources="[source]" size="inline" aria-hidden="true" />
               {{ source.label }}
             </span>
             <span v-if="source.status" class="text-sm leading-tight" :class="source.class">{{ source.status }}</span>

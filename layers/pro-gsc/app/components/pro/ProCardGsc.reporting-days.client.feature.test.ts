@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, onMounted, ref, useId } from 'vue'
 import ProCardGsc from './ProCardGsc.vue'
 
+vi.mock('nuxt/app', () => ({ tryUseNuxtApp: () => null, useAppConfig: () => ({}) }))
 vi.mock('../../composables/useProGscFilters', async () => {
   const { ref } = await import('vue')
   return { useProGscFilters: () => ({ period: ref('7d'), compareMode: ref('previous'), stableData: ref(false) }) }
@@ -86,7 +87,7 @@ it('keeps seven reporting days aligned across axis, hover, comparison, drag and 
   pointer(window, 'pointermove', 600)
   await new Promise(resolve => requestAnimationFrame(resolve))
   await nextTick()
-  expect(Array.from(host.querySelectorAll('.bg-inverted.rounded-full'), el => el.textContent?.trim())).toEqual(['Nov 15', 'Nov 19'])
+  expect(Array.from(host.querySelectorAll('.bg-inverted.rounded-full'), el => el.textContent?.trim())).toEqual(['Nov 15', 'Nov 19', '5 days'])
   expect(host.textContent).toContain('5 days')
   pointer(window, 'pointerup', 600)
   await nextTick()
