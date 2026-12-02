@@ -1,9 +1,11 @@
 import type { GscdumpV1OperationResponse } from '@gscdump/sdk/v1'
+import type { MaybeRefOrGetter } from 'vue'
 import type {
   GscdumpSitemapChangesResponse,
   GscdumpSitemapsResponse,
 } from '../../../shared/gscdump-api'
 import type { GscdumpQueryOptions } from './_internal'
+import { computed, toValue } from 'vue'
 import { useGscdumpQuery } from './_internal'
 
 export function useProGscdumpSitemapSubmission(siteId: MaybeRefOrGetter<string | undefined>) {
