@@ -5,13 +5,20 @@ import { indexNowConfigureV1Schema, indexNowKeyV1Schema, indexNowSubmitV1Schema 
 import { isGscdumpV1Error } from '@gscdump/sdk/v1'
 import { formatGroupedNumber } from '@nuxtseo/design-system/app/composables/formatting'
 import { assessIndexingSubmissionPreviewRisk } from '@nuxtseo/pro-shell/shared/preview-site'
-import { useClipboard, useMounted } from '@vueuse/core'
+import { useClipboard, useEventListener, useMounted } from '@vueuse/core'
 import { customAlphabet, nanoid } from 'nanoid'
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
 import { useIndexNowConnection } from '#layers/indexing/app/composables/useSiteSubmissions'
 import IndexingChannelsCard from '#layers/indexing/app/internal/components/indexing/IndexingChannelsCard.vue'
 import IndexNowAutomaticSending from '#layers/indexing/app/internal/components/indexing/IndexNowAutomaticSending.vue'
-import { buildIndexNowAgentPrompt, decodeIndexNowKeyFilename, indexNowChangedUrlSample } from '#layers/indexing/shared/indexnow-onboarding'
+import {
+  buildIndexNowAgentPrompt,
+  decodeIndexNowKeyFilename,
+  describeIndexNowVerificationFailure,
+  detectUnsupportedIndexNowHost,
+  extractIndexNowDiagnostic,
+  indexNowChangedUrlSample,
+} from '#layers/indexing/shared/indexnow-onboarding'
 import { shouldTurnOnAutomaticSending } from '#layers/indexing/shared/submissions'
 import { AUTOMATIC_SENDING_COPY, INDEXNOW_RECEIPT_LABELS, SUBMISSIONS_COPY } from '#layers/indexing/shared/submissions-copy'
 import { expandProSiteRoute, proSiteFeatureManifest } from '#layers/pro-features/shared/manifest'
@@ -137,6 +144,21 @@ const draftAgentPrompt = computed(() => {
   })
 })
 
+const unsupportedHostNotice = computed(() =>
+  setup.value && setup.value._tag !== 'connected'
+    ? detectUnsupportedIndexNowHost(setup.value.host)
+    : null,
+)
+const verificationFailure = computed(() => {
+  if (setup.value?._tag !== 'verification-required')
+    return null
+  return describeIndexNowVerificationFailure(
+    setup.value.reason,
+    setup.value.host,
+    extractIndexNowDiagnostic(setup.value),
+  )
+})
+
 const verificationAgentPrompt = computed(() => {
   if (!setup.value || !storedAddress.value)
     return ''
@@ -146,16 +168,19 @@ const verificationAgentPrompt = computed(() => {
     filename: savedDownload.value?.name ?? null,
     key: savedDownload.value?.key ?? null,
     requiresRouteHelp: savedDownload.value?.requiresRouteHelp ?? false,
+    failureReason: setup.value._tag === 'verification-required' ? setup.value.reason : null,
+    diagnostic: setup.value._tag === 'verification-required' ? extractIndexNowDiagnostic(setup.value) : null,
   })
 })
 
 // A repeated attempt for the same batch keeps its key after a network failure.
 // Editing the batch produces a fresh key, so the engine can deduplicate retries.
 let batch: { fingerprint: string, idempotencyKey: string } | undefined
+let lastAutoCheckAt = 0
 
 type ActionState
   = | { _tag: 'idle' }
-    | { _tag: 'busy', action: 'save' | 'verify' | 'submit' }
+    | { _tag: 'busy', action: 'save' | 'verify' | 'submit' | 'switch-host' }
     | { _tag: 'error', message: string }
     | { _tag: 'message', message: string }
 const action = ref<ActionState>({ _tag: 'idle' })
@@ -220,6 +245,13 @@ function closeKeyEditor() {
 
 const reasonMessages: Record<string, string> = {
   'invalid-key-location': 'The key location must use HTTPS on this host. Check its address, then save the key.',
+  'key-file-redirected-www': 'The key file URL redirected to www. Switch IndexNow to the www host or serve the file without redirecting.',
+  'key-file-redirected-apex': 'The key file URL redirected to the apex host. Switch IndexNow to the apex host or serve the file without redirecting.',
+  'key-file-redirected': 'The key file URL redirected. Serve the file directly with HTTP 200 and no redirect, then verify again.',
+  'key-file-not-found': 'The key file returned HTTP 404. Confirm it is deployed at the key location, then verify again.',
+  'key-file-blocked': 'The key file request was blocked (HTTP 401 or 403). Allow public GET access to the key file, then verify again.',
+  'key-file-html': 'The key file URL returned HTML instead of plain text. Serve only your key as text/plain, then verify again.',
+  'key-file-server-error': 'Your site returned a 5xx server error while checking the key file. Retry once the site responds normally.',
   'key-file-unavailable': 'The key file is unavailable. Publish it at the key location, then verify again.',
   'key-file-empty': 'The key file is empty. Add your key to the file, then verify again.',
   'key-file-too-large': 'The key file contains too much data. Keep only your key, then verify again.',
@@ -336,6 +368,57 @@ async function verifyKey() {
   action.value = { _tag: 'message', message: turnedOn.data._tag !== 'disconnected' && turnedOn.data.automaticSending._tag === 'on' ? AUTOMATIC_SENDING_COPY.verifiedTurnedOn : AUTOMATIC_SENDING_COPY.verified }
 }
 
+async function switchToSuggestedHost(targetHost: string) {
+  const siteId = engineId.value
+  if (!siteId || !canWrite.value || busy.value)
+    return
+  const preservedKey = savedDownload.value?.key ?? null
+  const nextKey = preservedKey ?? createKey()
+  const nextLocation = `https://${targetHost}/${nextKey}.txt`
+  action.value = { _tag: 'busy', action: 'switch-host' }
+  const result = await gscdump.configureSiteIndexNowConnection({
+    params: { siteId },
+    body: { key: nextKey, keyLocation: nextLocation },
+  }, true).then(data => ({ _tag: 'ok' as const, data })).catch((error: unknown) => ({ _tag: 'error' as const, error }))
+  if (engineId.value !== siteId)
+    return
+  if (result._tag === 'error') {
+    action.value = { _tag: 'error', message: errorMessage(result.error) }
+    return
+  }
+  savedFile.value = {
+    key: nextKey,
+    address: nextLocation,
+    name: `${nextKey}.txt`,
+    requiresRouteHelp: false,
+  }
+  connection.data.value = result.data
+  key.value = ''
+  keyLocation.value = ''
+  editingKey.value = false
+  customAddressOpen.value = false
+  if (preservedKey) {
+    action.value = { _tag: 'idle' }
+    await verifyKey()
+    return
+  }
+  action.value = { _tag: 'message', message: `Switched IndexNow host to ${targetHost}. Publish the key file at ${nextLocation}, then verify it.` }
+}
+
+if (typeof document !== 'undefined') {
+  useEventListener(document, 'visibilitychange', () => {
+    if (document.visibilityState !== 'visible')
+      return
+    if (!canWrite.value || busy.value || editingKey.value || setupChanged.value || setup.value?._tag !== 'verification-required')
+      return
+    const now = Date.now()
+    if (now - lastAutoCheckAt < 30_000)
+      return
+    lastAutoCheckAt = now
+    void verifyKey()
+  })
+}
+
 const submissionsRoute = computed(() => expandProSiteRoute(proSiteFeatureManifest['indexing.submissions'].route, siteId.value))
 
 async function submitUrls() {
@@ -365,6 +448,7 @@ async function submitUrls() {
   if (urlInput.value === currentDraft)
     urlInput.value = ''
   batch = undefined
+  lastAutoCheckAt = 0
   receiptOffset.value = 0
   await refreshIndexNow()
 }
@@ -382,6 +466,7 @@ watch(engineId, () => {
   urlInput.value = ''
   previewConfirmed.value = false
   batch = undefined
+  lastAutoCheckAt = 0
   receiptOffset.value = 0
   action.value = { _tag: 'idle' }
   ensureInitialKey()
@@ -457,6 +542,15 @@ function formatDate(value: string) {
         class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start"
       >
         <UiCard title="Set up IndexNow" size="sm" class="min-w-0">
+          <UiAlert
+            v-if="unsupportedHostNotice"
+            status="warning"
+            icon="caution"
+            :title="unsupportedHostNotice.title"
+            :description="unsupportedHostNotice.detail"
+            class="mb-4"
+            data-testid="indexnow-unsupported-host"
+          />
           <p class="mb-4 text-sm text-muted">
             Host a one-line text file at <span class="font-mono text-default">https://{{ setup.host }}/&lt;key&gt;.txt</span>, then save and verify it here.
           </p>
@@ -596,11 +690,29 @@ function formatDate(value: string) {
               </a>
             </div>
             <UiAlert
-              v-if="setup._tag === 'verification-required' && setup.reason"
+              v-if="verificationFailure"
               status="warning"
               icon="caution"
-              :title="reasonMessage(setup.reason)"
-            />
+              :title="verificationFailure.title"
+              :description="verificationFailure.detail"
+              data-testid="indexnow-verification-reason"
+            >
+              <p v-if="verificationFailure.observed" class="mt-1.5 font-mono text-xs text-muted">
+                Observed: {{ verificationFailure.observed }}
+              </p>
+              <template v-if="canWrite && verificationFailure.suggestedHost" #action>
+                <UiButton
+                  purpose="secondary"
+                  size="sm"
+                  :disabled="busy"
+                  :loading="action._tag === 'busy' && action.action === 'switch-host'"
+                  data-testid="indexnow-switch-host-button"
+                  @click="switchToSuggestedHost(verificationFailure.suggestedHost)"
+                >
+                  Switch to {{ verificationFailure.suggestedHost }}
+                </UiButton>
+              </template>
+            </UiAlert>
             <p v-else class="text-sm text-muted">
               Publish a UTF-8 text file containing only your key at this URL, then verify it.
             </p>
