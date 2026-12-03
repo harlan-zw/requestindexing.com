@@ -1,5 +1,6 @@
 import { probeCanonicalHostRedirect } from '#layers/pro-saas/server/utils/canonical-host-probe'
 import { defineProApiHandler } from '#layers/pro-saas/server/utils/handler'
+import { connectedSiteDomain } from '#layers/pro-saas/shared/site-url'
 
 /**
  * Advisory probe for whether this Site's registered host permanently redirects
@@ -7,6 +8,6 @@ import { defineProApiHandler } from '#layers/pro-saas/server/utils/handler'
  * IndexNow sending are scoped to the exact registered host.
  */
 export default defineProApiHandler({ site: { ability: 'read-data' } }, async ({ site: access }) => {
-  const host = access.site.domain ?? access.site.property
-  return { hostSuggestion: await probeCanonicalHostRedirect(host) }
+  const host = connectedSiteDomain(access.site)
+  return { hostSuggestion: host ? await probeCanonicalHostRedirect(host) : null }
 })
