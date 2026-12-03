@@ -39,7 +39,7 @@ function extractBlockVars(css: string, selector: string): Record<string, string>
   const vars: Record<string, string> = {}
   for (const m of css.matchAll(re)) {
     for (const line of m[1]!.split('\n')) {
-      const vm = line.match(/^\s*(--[\w-]+)\s*:\s*([^;]+);/)
+      const vm = line.match(/^\s*(--[\w-]+)\s*:\s*([^\s;][^;]*);/)
       if (vm)
         vars[vm[1]!] = vm[2]!.trim()
     }
