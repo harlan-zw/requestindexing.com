@@ -8,6 +8,14 @@ Someone types "request indexing" into Google because a page they published is no
 
 The name is the search intent, verbatim. Nothing else in the family can use it: gscdump sells the data plane to developers and agents, and its own vision says the name "self-selects developers and repels the non-technical SEO buyer, who reaches this data through consumer products built on the protocol." nuxtseo Pro sells the growth team. This is the consumer product that seat implies.
 
+## Value contract
+
+Three bars govern every feature, onboarding step, and retention loop:
+
+- **Agent-native first.** Onboarding leads with 1-click agent setup (Claude, ChatGPT, or a coding agent connected to `gscdump`'s shared MCP server), and key dashboard views hand off cleanly to an agent. Request Indexing builds no duplicate MCP server or CLI of its own; it puts the shared agent surface in front of site owners without query-language friction.
+- **Value in the first 10 minutes.** Within 10 minutes of signup, an owner connects Google and reaches real Google URL Inspection verdicts and plain-English reasons in their First Site report, or a cited answer in their agent, before full sitemap inspection finishes.
+- **Monthly recurring value.** Day 1 answers why a page stopped; every month after earns a subscription through hands-free indexing operations across one or many Sites: automatic IndexNow sending on every sitemap update, scheduled URL Inspections on watched URLs, de-indexing and coverage-drop alerts, and monthly indexing change digests.
+
 ## What it does
 
 - **Indexing status per URL.** What Google has indexed, what it has not, and the stated reason.
@@ -46,11 +54,9 @@ Paid usage past the Free allowance comes later. When it does, Request Indexing c
 
 The person who published a page and wants it found. In practice: non-technical site owners who asked Google to index a page, saw nothing happen, and now want the reason. Most run one Site, often a blog, a small business, or a client's Site, and do not want another dashboard with a query builder in it. Most arrive from Google Search or ChatGPT referrals, and most search clicks come from outside the US. `MARKETING.md` holds the evidence and the test that could change this.
 
-Two tiers: the one-Site owner comes in free, and the operator with several Sites, who wants indexing to run without them, pays later.
+Two tiers: the one-Site owner comes in free, and the operator with several Sites, who wants indexing to run automatically every month, pays past the Free allowance.
 
-The agent operator is served by gscdump directly, through MCP and the CLI. Request Indexing builds no MCP server, CLI, or agent listing of its own.
-
-Onboarding leads with Agent setup, decided 2026-11-24. The site owner picks Claude, ChatGPT, or a coding agent, and connects it to gscdump's MCP server. Skip agent setup continues in the web flow. Every route passes Connect Google. The first result is the selected Site's First Site report, with saved Google verdicts.
+Onboarding leads with Agent setup through `gscdump`'s shared MCP server (Claude, ChatGPT, or a coding agent). Skip agent setup continues in the web flow. Every route passes Connect Google and lands on the First Site report with saved Google verdicts. Request Indexing builds no separate MCP server, CLI, or agent directory listing of its own.
 
 ## Stakes
 
