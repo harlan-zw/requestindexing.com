@@ -451,6 +451,7 @@ export default defineNuxtConfig({
   },
 
   runtimeConfig: {
+    adminApiKey: '', // .env NUXT_ADMIN_API_KEY
     appSecret: '',
     checkinToken: '',
     // Sandbox subscription reconciliation only. Payments remain disabled.

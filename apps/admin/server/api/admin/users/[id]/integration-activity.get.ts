@@ -6,12 +6,12 @@ import { proEvents, users } from '#layers/pro-saas/server/database'
 import { buildAgentUseJourney } from '../../../../../shared/agent-use'
 import { exportAgentUseCsv } from '../../../../../shared/agent-use-export'
 import { funnelTimestamp } from '../../../../../shared/funnel'
-import { requireAdminAuth } from '../../../../utils/admin'
+import { requireAdminOrApiKey } from '../../../../utils/admin'
 
 const userIdSchema = z.string().regex(/^[1-9]\d{0,14}$/).transform(Number)
 
 export default defineEventHandler(async (event) => {
-  await requireAdminAuth(event)
+  await requireAdminOrApiKey(event)
   setHeader(event, 'Cache-Control', 'private, no-store')
   const format = z.enum(['csv']).optional().safeParse(getQuery(event).format)
   if (!format.success)

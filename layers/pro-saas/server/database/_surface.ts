@@ -27,6 +27,7 @@ export {
   sessions,
   siteGroups,
   sites,
+  stripeBillingAccounts,
   teamAuditEvents,
   teamGscCredentials,
   teamInvitations,

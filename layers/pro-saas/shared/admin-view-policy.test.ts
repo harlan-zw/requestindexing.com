@@ -17,40 +17,81 @@ describe('parseAdminView', () => {
     expect(parseAdminView(view, 42, now)).toEqual({ _tag: 'Ok', view })
   })
 
+  it('accepts a valid unexpired API-key-minted operator view matching the session user id', () => {
+    const view = {
+      actor: 'admin-api-key' as const,
+      targetUserId: 42,
+      expiresAt: now + ADMIN_VIEW_LIFETIME_MS,
+    }
+    expect(parseAdminView(view, 42, now)).toEqual({ _tag: 'Ok', view })
+  })
+
   it('rejects expired, mismatched, or malformed admin view payloads', () => {
     const base = { actorEmail: 'harlan@harlanzw.com', targetUserId: 42, expiresAt: now + 1000 }
     expect(parseAdminView({ ...base, expiresAt: now }, 42, now)).toEqual({ _tag: 'Err' })
     expect(parseAdminView(base, 99, now)).toEqual({ _tag: 'Err' })
     expect(parseAdminView({ ...base, actorEmail: 'not-an-email' }, 42, now)).toEqual({ _tag: 'Err' })
+    expect(parseAdminView({ actor: 'other-actor', targetUserId: 42, expiresAt: now + 1000 }, 42, now)).toEqual({ _tag: 'Err' })
     expect(parseAdminView(null, 42, now)).toEqual({ _tag: 'Err' })
   })
 })
 
 describe('isAdminViewRequestAllowed', () => {
-  it('allows reviewed dashboard pages, read APIs, analytics queries, and session exit', () => {
-    expect(isAdminViewRequestAllowed('GET', '/pro/dashboard')).toBe(true)
-    expect(isAdminViewRequestAllowed('GET', '/pro/dashboard/sites/s_123/indexing/urls')).toBe(true)
-    expect(isAdminViewRequestAllowed('GET', '/api/_auth/session')).toBe(true)
-    expect(isAdminViewRequestAllowed('GET', '/api/sites/list')).toBe(true)
-    expect(isAdminViewRequestAllowed('GET', '/api/pro/sites/s_123/indexing/cohorts')).toBe(true)
-    expect(isAdminViewRequestAllowed('GET', '/api/_gscdump/partner/v1/sites/site_1/indexing')).toBe(true)
-    expect(isAdminViewRequestAllowed('POST', '/api/_gscdump/analytics/v1/sites/site_1/rows')).toBe(true)
-    expect(isAdminViewRequestAllowed('POST', '/api/_gscdump/analytics/v1/sites/site_1/reports')).toBe(true)
-    expect(isAdminViewRequestAllowed('POST', '/api/_gscdump/analytics/v1/sites/site_1/reports/detail')).toBe(true)
-    expect(isAdminViewRequestAllowed('DELETE', '/api/_auth/session')).toBe(true)
-    expect(isAdminViewRequestAllowed('GET', '/auth/logout?redirect=%2Fadmin%2Fusers')).toBe(true)
+  it.each([
+    ['GET', '/pro/dashboard'],
+    ['GET', '/pro/dashboard/url-inspection'],
+    ['GET', '/pro/dashboard/sites/s_123/indexing'],
+    ['GET', '/pro/dashboard/sites/s_123/indexing/urls'],
+    ['GET', '/pro/dashboard/sites/s_123/indexing/sitemaps'],
+    ['GET', '/pro/dashboard/sites/s_123/indexing/submissions'],
+    ['GET', '/pro/dashboard/sites/s_123/indexing/watched'],
+    ['GET', '/pro/dashboard/sites/s_123/search-console'],
+    ['GET', '/pro/dashboard/sites/s_123/search-console/queries'],
+    ['GET', '/pro/dashboard/sites/s_123/webmaster-tools'],
+    ['GET', '/pro/dashboard/sites/s_123/webmaster-tools/crawl'],
+    ['GET', '/pro/dashboard/developers'],
+    ['GET', '/pro/dashboard/usage'],
+    ['GET', '/pro/dashboard/sites/s_123/settings'],
+    ['GET', '/api/_auth/session'],
+    ['GET', '/api/sites/list'],
+    ['GET', '/api/pro/sites/s_123'],
+    ['GET', '/api/pro/sites/s_123/indexing/cohorts'],
+    ['GET', '/api/pro/sites/s_123/indexing/cohorts/urls'],
+    ['GET', '/api/pro/sites/s_123/indexing/investigations'],
+    ['GET', '/api/pro/sites/s_123/sitemap-liveness'],
+    ['GET', '/api/sites/s_123/onboarding/page'],
+    ['GET', '/api/pro/developer/api-keys'],
+    ['GET', '/api/pro/usage'],
+    ['GET', '/api/pro/gsc-verification'],
+    ['GET', '/api/pro/public/demo/data'],
+    ['GET', '/api/pro/public/demo/dates'],
+    ['GET', '/api/_gscdump/partner/v1/sites/site_1/indexing'],
+    ['GET', '/api/_gscdump/partner/v1/sites/site_1/bing/data'],
+    ['GET', '/api/_gscdump/partner/v1/sites/site_1/indexing/bing/evidence'],
+    ['POST', '/api/_gscdump/analytics/v1/sites/site_1/rows'],
+    ['POST', '/api/_gscdump/analytics/v1/sites/site_1/reports'],
+    ['POST', '/api/_gscdump/analytics/v1/sites/site_1/reports/detail'],
+    ['DELETE', '/api/_auth/session'],
+    ['GET', '/auth/logout?redirect=%2Fadmin%2Fusers'],
+  ])('allows %s %s during a walkthrough', (method, path) => {
+    expect(isAdminViewRequestAllowed(method, path)).toBe(true)
   })
 
-  it('refuses admin routes, mutations, and unreviewed endpoints', () => {
-    expect(isAdminViewRequestAllowed('GET', '/admin/users')).toBe(false)
-    expect(isAdminViewRequestAllowed('GET', '/api/admin/users')).toBe(false)
-    expect(isAdminViewRequestAllowed('POST', '/api/admin/users/2/view')).toBe(false)
-    expect(isAdminViewRequestAllowed('POST', '/api/_gscdump/partner/v1/sites/site_1/indexing/inspect')).toBe(false)
-    expect(isAdminViewRequestAllowed('POST', '/api/_gscdump/partner/v1/sites/site_1/indexing/indexnow/submissions')).toBe(false)
-    expect(isAdminViewRequestAllowed('PATCH', '/api/_gscdump/partner/v1/sites/site_1/indexing/indexnow/automatic-sending')).toBe(false)
-    expect(isAdminViewRequestAllowed('DELETE', '/api/sites/s_123')).toBe(false)
-    expect(isAdminViewRequestAllowed('POST', '/api/pro/sites')).toBe(false)
-    expect(isAdminViewRequestAllowed('POST', '/api/sites/s_123/onboarding/first-report-view')).toBe(false)
-    expect(isAdminViewRequestAllowed('PUT', '/api/pro/teams/current')).toBe(false)
+  it.each([
+    ['GET', '/admin/users'],
+    ['GET', '/api/admin/users'],
+    ['GET', '/api/admin/users/2/overserve'],
+    ['POST', '/api/admin/users/2/view'],
+    ['POST', '/api/pro/developer/api-keys'],
+    ['DELETE', '/api/pro/developer/api-keys/ak_123'],
+    ['POST', '/api/_gscdump/partner/v1/sites/site_1/indexing/inspect'],
+    ['POST', '/api/_gscdump/partner/v1/sites/site_1/indexing/indexnow/submissions'],
+    ['PATCH', '/api/_gscdump/partner/v1/sites/site_1/indexing/indexnow/automatic-sending'],
+    ['DELETE', '/api/sites/s_123'],
+    ['POST', '/api/pro/sites'],
+    ['POST', '/api/sites/s_123/onboarding/first-report-view'],
+    ['PUT', '/api/pro/teams/current'],
+  ])('refuses %s %s', (method, path) => {
+    expect(isAdminViewRequestAllowed(method, path)).toBe(false)
   })
 })

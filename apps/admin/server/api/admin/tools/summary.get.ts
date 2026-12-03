@@ -1,11 +1,12 @@
 import { desc, gte, like } from 'drizzle-orm'
 import { DEFAULT_DAILY_BUDGET_USD } from '~~/layers/core/server/app/services/dataforseo-spend'
 import { summarizeToolTelemetry } from '../../../../shared/tools-summary'
+import { requireAdminOrApiKey } from '../../../utils/admin'
 
 const ALLOWED_DAYS = new Set([1, 7, 30])
 
 export default defineEventHandler(async (event) => {
-  await requireAdminAuth(event)
+  await requireAdminOrApiKey(event)
 
   const query = getQuery(event)
   const requestedDays = Number(query.days ?? 7)

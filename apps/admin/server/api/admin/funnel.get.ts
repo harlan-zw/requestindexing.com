@@ -2,11 +2,11 @@ import { setHeader } from 'h3'
 import { buildFunnelReport, parseFunnelQuery } from '../../../shared/funnel'
 import { exportFunnelCsv } from '../../../shared/funnel-export'
 import { ADMIN_JOURNEY_COPY } from '../../../shared/journey-evidence'
-import { requireAdminAuth } from '../../utils/admin'
+import { requireAdminOrApiKey } from '../../utils/admin'
 import { readFunnelUsers } from '../../utils/funnel-data'
 
 export default defineEventHandler(async (event) => {
-  await requireAdminAuth(event)
+  await requireAdminOrApiKey(event)
   const raw = getQuery(event)
   let query
   try {
