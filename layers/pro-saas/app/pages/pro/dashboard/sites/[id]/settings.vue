@@ -80,14 +80,17 @@ onMounted(() => {
 })
 
 async function startHostSwitch(targetHost: string) {
-  if (switchingHost.value || !siteId.value)
+  const id = siteId.value
+  if (switchingHost.value || !id)
     return
   switchingHost.value = true
   try {
     const res = await $fetch<{ hostSwitch?: HostSwitchStatus | null }>(
-      `/api/pro/sites/${encodeURIComponent(siteId.value)}/gsc-host-switch`,
+      `/api/pro/sites/${encodeURIComponent(id)}/gsc-host-switch`,
       { method: 'POST', body: { targetHost } },
     )
+    if (siteId.value !== id)
+      return
     if (res.hostSwitch)
       activeHostSwitch.value = res.hostSwitch
     toast.add({
@@ -97,6 +100,8 @@ async function startHostSwitch(targetHost: string) {
     })
   }
   catch (error: unknown) {
+    if (siteId.value !== id)
+      return
     const message = (error as { data?: { message?: string }, message?: string })?.data?.message
       ?? 'Could not start host switch. Try again.'
     toast.add({ title: 'Host switch could not start', description: message, color: 'error' })

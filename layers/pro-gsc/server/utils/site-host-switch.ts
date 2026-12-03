@@ -1,7 +1,8 @@
 import type { SiteVersionIdentity } from '@gscdump/contracts/partner'
 import type { useGscdumpClient } from './gscdump-client'
 import { isGscdumpV1Error } from '@gscdump/sdk/v1'
-import { and, desc, eq, inArray, ne } from 'drizzle-orm'
+import { and, desc, eq, inArray, ne, or } from 'drizzle-orm'
+import { logger } from '~~/shared/server/logger'
 import { registeredHost as extractRegisteredHost } from '#layers/pro-gsc/shared/registered-site-host'
 import { siteHostSwitches, sites } from '#layers/pro-saas/server/database'
 import { connectedSiteDomain } from '#layers/pro-saas/shared/site-url'
@@ -65,6 +66,43 @@ function gscdumpErrorReason(error: unknown): string | null {
   return typeof reason === 'string' && reason.length > 0 ? reason : error.code
 }
 
+function isRemoteAlreadyClosedError(error: unknown): boolean {
+  if (!isGscdumpV1Error(error))
+    return false
+  if (error.status === 404)
+    return true
+  const reason = gscdumpErrorReason(error)
+  return reason === 'identity-changed' || reason === 'candidate-aborted' || reason === 'candidate-failed' || reason === 'site_not_found'
+}
+
+function mapGscdumpBeginError(error: unknown): { _tag: 'Err', statusCode: 409 | 503, reason: string, message: string } | null {
+  if (!isGscdumpV1Error(error))
+    return null
+  if (error.status !== 409 && error.status !== 503 && error.status !== 404)
+    return null
+  const reason = gscdumpErrorReason(error) ?? error.code
+  const statusCode = error.status === 503 ? 503 : 409
+  return {
+    _tag: 'Err',
+    statusCode,
+    reason,
+    message: `Cannot switch host right now (${reason}).`,
+  }
+}
+
+async function hasTeamHostCollision(db: Db, teamId: number, excludeSiteId: string, toHost: string): Promise<boolean> {
+  const collision = await db.select({ id: sites.id })
+    .from(sites)
+    .where(and(
+      eq(sites.teamId, teamId),
+      ne(sites.id, excludeSiteId),
+      or(eq(sites.domain, toHost), eq(sites.gscdumpSiteUrl, toHost)),
+    ))
+    .limit(1)
+    .get()
+  return Boolean(collision)
+}
+
 export type BeginSiteHostSwitchResult
   = | { _tag: 'Ok', hostSwitch: SiteHostSwitchRow, alreadyActive: boolean }
     | { _tag: 'Err', statusCode: 400 | 404 | 409 | 503, reason: string, message: string }
@@ -120,53 +158,54 @@ export async function beginSiteHostSwitch(input: {
     }
   }
 
-  if (site.teamId) {
-    const collision = await db.select({ id: sites.id })
-      .from(sites)
-      .where(and(
-        eq(sites.teamId, site.teamId),
-        ne(sites.id, site.id),
-        eq(sites.domain, sibling.toHost),
-      ))
-      .limit(1)
-      .get()
-    if (collision) {
-      return {
-        _tag: 'Err',
-        statusCode: 409,
-        reason: 'host-already-registered',
-        message: `${sibling.toHost} is already registered as another Site in this Team.`,
-      }
-    }
-  }
-
-  const registration = await client.getRegisteredHostIdentity(site.gscdumpSiteId)
-  const registeredHost = extractRegisteredHost(registration.identity.requestedUrl)
-  if (registeredHost !== sibling.fromHost) {
+  if (await hasTeamHostCollision(db, site.teamId, site.id, sibling.toHost)) {
     return {
       _tag: 'Err',
       statusCode: 409,
-      reason: 'host-mismatch',
-      message: `Search Console currently tracks ${registeredHost ?? 'a different host'} instead of ${sibling.fromHost}.`,
+      reason: 'host-already-registered',
+      message: `${sibling.toHost} is already registered as another Site in this Team.`,
     }
   }
 
-  const preview = await client.previewRegisteredHost(site.gscdumpSiteId, {
-    requestedUrl: `https://${sibling.toHost}/`,
-    catalogSiteId: registration.identity.catalogSiteId,
-    window: defaultHostSwitchReportWindow(now),
-  })
-  if (preview._tag !== 'eligible') {
-    const unavailable = preview.reason === 'catalog-unavailable'
-    return {
-      _tag: 'Err',
-      statusCode: unavailable ? 503 : 409,
-      reason: preview.reason,
-      message: `Cannot switch host right now (${preview.reason}).`,
+  let registration
+  let preview
+  let candidate
+  try {
+    registration = await client.getRegisteredHostIdentity(site.gscdumpSiteId)
+    const registeredHost = extractRegisteredHost(registration.identity.requestedUrl)
+    if (registeredHost !== sibling.fromHost) {
+      return {
+        _tag: 'Err',
+        statusCode: 409,
+        reason: 'host-mismatch',
+        message: `Search Console currently tracks ${registeredHost ?? 'a different host'} instead of ${sibling.fromHost}.`,
+      }
     }
+
+    preview = await client.previewRegisteredHost(site.gscdumpSiteId, {
+      requestedUrl: `https://${sibling.toHost}/`,
+      catalogSiteId: registration.identity.catalogSiteId,
+      window: defaultHostSwitchReportWindow(now),
+    })
+    if (preview._tag !== 'eligible') {
+      const unavailable = preview.reason === 'catalog-unavailable'
+      return {
+        _tag: 'Err',
+        statusCode: unavailable ? 503 : 409,
+        reason: preview.reason,
+        message: `Cannot switch host right now (${preview.reason}).`,
+      }
+    }
+
+    candidate = await client.beginRegisteredHost(site.gscdumpSiteId, { preview })
+  }
+  catch (error: unknown) {
+    const mapped = mapGscdumpBeginError(error)
+    if (mapped)
+      return mapped
+    throw error
   }
 
-  const candidate = await client.beginRegisteredHost(site.gscdumpSiteId, { preview })
   const [inserted] = await db.insert(siteHostSwitches)
     .values({
       siteId: site.id,
@@ -191,14 +230,37 @@ export type AdvanceSiteHostSwitchResult
     | { _tag: 'Completed', hostSwitch: SiteHostSwitchRow }
     | { _tag: 'Terminal', hostSwitch: SiteHostSwitchRow }
 
+async function failBeforePromotion(input: {
+  db: Db
+  client: Pick<GscdumpClient, 'abortRegisteredHost'>
+  switchRow: SiteHostSwitchRow
+  identity: SiteVersionIdentity
+  reason: string
+  now: Date
+}): Promise<AdvanceSiteHostSwitchResult> {
+  const { db, client, switchRow, identity, reason, now } = input
+  await client.abortRegisteredHost(switchRow.gscdumpSiteId, {
+    version: switchRow.candidateVersion,
+    identity,
+  }).catch((error: unknown) => {
+    if (!isRemoteAlreadyClosedError(error))
+      logger.warn('[site-host-switch] pre-promote abort failed:', switchRow.siteId, reason, error)
+  })
+  await db.update(siteHostSwitches)
+    .set({ state: 'failed', lastError: reason, updatedAt: now })
+    .where(eq(siteHostSwitches.id, switchRow.id))
+  return { _tag: 'Terminal', hostSwitch: { ...switchRow, state: 'failed', lastError: reason, updatedAt: now } }
+}
+
 /**
- * Advance one active host switch through verify -> write-ahead `promoting` ->
- * idempotent remote `promote` -> atomic local D1 cutover. Safe to retry after
- * any crash or D1 blip without stranding the Site in `gsc_site_host_mismatch`.
+ * Advance one active host switch through verify -> pre-promote local safety
+ * check -> write-ahead `promoting` -> idempotent remote `promote` -> atomic
+ * local D1 cutover. Safe to retry after any crash or D1 blip without stranding
+ * the Site in `gsc_site_host_mismatch`.
  */
 export async function advanceSiteHostSwitch(input: {
   db: Db
-  client: Pick<GscdumpClient, 'getRegisteredHostIdentity' | 'verifyRegisteredHost' | 'promoteRegisteredHost'>
+  client: Pick<GscdumpClient, 'getRegisteredHostIdentity' | 'verifyRegisteredHost' | 'promoteRegisteredHost' | 'abortRegisteredHost'>
   switchRow: SiteHostSwitchRow
   now?: Date
 }): Promise<AdvanceSiteHostSwitchResult> {
@@ -212,6 +274,15 @@ export async function advanceSiteHostSwitch(input: {
     return { _tag: 'Terminal', hostSwitch: current }
 
   if (current.state === 'pending_collection') {
+    const linkedSite = await db.select({ id: sites.id, teamId: sites.teamId })
+      .from(sites)
+      .where(and(eq(sites.id, current.siteId), eq(sites.gscdumpSiteId, current.gscdumpSiteId)))
+      .get()
+    if (!linkedSite)
+      return await failBeforePromotion({ db, client, switchRow: current, identity, reason: 'site-unlinked', now })
+    if (await hasTeamHostCollision(db, linkedSite.teamId, linkedSite.id, current.toHost))
+      return await failBeforePromotion({ db, client, switchRow: current, identity, reason: 'host-already-registered', now })
+
     try {
       await client.verifyRegisteredHost(current.gscdumpSiteId, {
         version: current.candidateVersion,
@@ -222,12 +293,13 @@ export async function advanceSiteHostSwitch(input: {
       const reason = gscdumpErrorReason(error)
       if (reason === 'coverage-incomplete')
         return { _tag: 'Pending', hostSwitch: current }
-      if (reason === 'candidate-failed' || reason === 'candidate-aborted') {
+      if (isRemoteAlreadyClosedError(error)) {
         const nextState = reason === 'candidate-aborted' ? 'aborted' : 'failed'
+        const terminalReason = reason ?? 'site_not_found'
         await db.update(siteHostSwitches)
-          .set({ state: nextState, lastError: reason, updatedAt: now })
+          .set({ state: nextState, lastError: terminalReason, updatedAt: now })
           .where(eq(siteHostSwitches.id, current.id))
-        return { _tag: 'Terminal', hostSwitch: { ...current, state: nextState, lastError: reason, updatedAt: now } }
+        return { _tag: 'Terminal', hostSwitch: { ...current, state: nextState, lastError: terminalReason, updatedAt: now } }
       }
       throw error
     }
@@ -247,6 +319,13 @@ export async function advanceSiteHostSwitch(input: {
   const liveHost = extractRegisteredHost(freshRegistration.identity.requestedUrl)
   if (liveHost !== current.toHost)
     throw new Error(`gscdump promoted host mismatch: expected ${current.toHost}, got ${liveHost ?? 'unknown'}`)
+
+  const stillLinked = await db.select({ id: sites.id })
+    .from(sites)
+    .where(and(eq(sites.id, current.siteId), eq(sites.gscdumpSiteId, current.gscdumpSiteId)))
+    .get()
+  if (!stillLinked)
+    throw new Error('Site was removed or unlinked before host cutover completed.')
 
   await db.batch([
     db.update(sites)
@@ -273,10 +352,16 @@ export async function abortSiteHostSwitch(input: {
   if (active.state === 'promoting')
     return { _tag: 'Err', statusCode: 409, reason: 'promoting', message: 'Host switch is already promoting and cannot be aborted.' }
 
-  await client.abortRegisteredHost(active.gscdumpSiteId, {
-    version: active.candidateVersion,
-    identity: JSON.parse(active.originalIdentityJson) as SiteVersionIdentity,
-  })
+  try {
+    await client.abortRegisteredHost(active.gscdumpSiteId, {
+      version: active.candidateVersion,
+      identity: JSON.parse(active.originalIdentityJson) as SiteVersionIdentity,
+    })
+  }
+  catch (error: unknown) {
+    if (!isRemoteAlreadyClosedError(error))
+      throw error
+  }
   await db.update(siteHostSwitches)
     .set({ state: 'aborted', lastError: null, updatedAt: now })
     .where(eq(siteHostSwitches.id, active.id))
@@ -293,7 +378,7 @@ export interface ReconcileSiteHostSwitchesSummary {
 
 export async function reconcileActiveSiteHostSwitches(input: {
   db: Db
-  client: Pick<GscdumpClient, 'getRegisteredHostIdentity' | 'verifyRegisteredHost' | 'promoteRegisteredHost'>
+  client: Pick<GscdumpClient, 'getRegisteredHostIdentity' | 'verifyRegisteredHost' | 'promoteRegisteredHost' | 'abortRegisteredHost'>
   now?: Date
 }): Promise<ReconcileSiteHostSwitchesSummary> {
   const { db, client, now = new Date() } = input
