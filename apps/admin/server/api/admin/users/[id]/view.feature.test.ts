@@ -97,7 +97,7 @@ describe('pOST /api/admin/users/[id]/view', () => {
 })
 
 describe('00-admin-view middleware', () => {
-  async function runMiddleware(method: string, url: string, headers: Record<string, string> = {}) {
+  async function runMiddleware(method: string, url: string, headers: Record<string, string> = { cookie: 'nuxt-auth-session=sealed' }) {
     const middleware = (await import('#layers/pro-saas/server/middleware/00-admin-view')).default
     const request = new IncomingMessage(new Socket())
     request.method = method
@@ -107,6 +107,13 @@ describe('00-admin-view middleware', () => {
     await middleware(event)
     return event
   }
+
+  it('skips session unsealing on requests with no session cookie', async () => {
+    const getSession = vi.fn()
+    vi.stubGlobal('getUserSession', getSession)
+    await expect(runMiddleware('GET', '/sitemap.xml', {})).resolves.toBeDefined()
+    expect(getSession).not.toHaveBeenCalled()
+  })
 
   it('marks valid admin views read-only, allows reads, and blocks mutations, admin routes, and extra auth headers', async () => {
     vi.stubGlobal('getUserSession', async () => ({
@@ -120,7 +127,7 @@ describe('00-admin-view middleware', () => {
     await expect(runMiddleware('POST', '/api/_gscdump/analytics/v1/sites/s_1/reports')).resolves.toBeDefined()
     await expect(runMiddleware('POST', '/api/_gscdump/partner/v1/sites/s_1/indexing/inspect')).rejects.toMatchObject({ statusCode: 403 })
     await expect(runMiddleware('GET', '/api/admin/users')).rejects.toMatchObject({ statusCode: 403 })
-    await expect(runMiddleware('GET', '/api/sites/list', { authorization: 'Bearer tok' })).rejects.toMatchObject({ statusCode: 403 })
+    await expect(runMiddleware('GET', '/api/sites/list', { cookie: 'nuxt-auth-session=sealed', authorization: 'Bearer tok' })).rejects.toMatchObject({ statusCode: 403 })
   })
 
   it('blocks expired admin views on reads while still allowing DELETE /api/_auth/session to exit', async () => {

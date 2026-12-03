@@ -1,8 +1,19 @@
-import { createError, getRequestHeader, getRequestURL } from 'h3'
+import { createError, getCookie, getRequestHeader, getRequestURL } from 'h3'
 import { isAdminViewRequestAllowed } from '../../shared/admin-view-policy'
 import { requireAdminViewState } from '../utils/admin-view'
 
+const DEFAULT_SESSION_COOKIE = 'nuxt-auth-session'
+
 export default defineEventHandler(async (event) => {
+  if (import.meta.prerender)
+    return
+
+  const cookieName = typeof useRuntimeConfig === 'function'
+    ? (useRuntimeConfig(event).session?.name || DEFAULT_SESSION_COOKIE)
+    : DEFAULT_SESSION_COOKIE
+  if (!getCookie(event, cookieName))
+    return
+
   const pathname = getRequestURL(event).pathname
   const method = event.method.toUpperCase()
 
