@@ -16,6 +16,7 @@ import type {
   RegisterPartnerUserParams,
   UpdatePartnerUserTokensParams,
 } from '@gscdump/contracts'
+import type { SiteVersionCandidate, SiteVersionIdentity, SiteVersionIdentityResponse, SiteVersionPreview } from '@gscdump/contracts/partner'
 import type { PartnerSiteRegistrationV1Response, PartnerUserEntitlementsV1 } from '@gscdump/contracts/v1'
 import type {
   GscdumpDataDetailResponse,
@@ -240,10 +241,20 @@ export function useGscdumpClient(options: GscdumpClientOptions = {}) {
       }),
     deleteSite: (siteId: string) =>
       client.deleteSite({ params: { siteId } }, deadline()).then(response => response.data).catch(rethrowV1AsH3),
-    getRegisteredHostIdentity: (siteId: string) =>
+    getRegisteredHostIdentity: (siteId: string): Promise<SiteVersionIdentityResponse> =>
       // This proof gates the data read and has no fallback. Use the configured
       // operation budget rather than the short deadline for optional SSR reads.
       client.getRegisteredHostIdentity({ params: { siteId } }, deadline()).then(response => response.data),
+    previewRegisteredHost: (siteId: string, body: { requestedUrl: string, catalogSiteId: number, window: { startDate: string, endDate: string } }): Promise<SiteVersionPreview> =>
+      client.previewRegisteredHost({ params: { siteId }, body }, deadline()).then(response => response.data),
+    beginRegisteredHost: (siteId: string, body: { preview: Extract<SiteVersionPreview, { _tag: 'eligible' }> }): Promise<SiteVersionCandidate> =>
+      client.beginRegisteredHost({ params: { siteId }, body }, deadline()).then(response => response.data),
+    verifyRegisteredHost: (siteId: string, body: { version: number, identity: SiteVersionIdentity }): Promise<SiteVersionCandidate> =>
+      client.verifyRegisteredHost({ params: { siteId }, body }, deadline()).then(response => response.data),
+    promoteRegisteredHost: (siteId: string, body: { version: number, identity: SiteVersionIdentity }): Promise<SiteVersionCandidate> =>
+      client.promoteRegisteredHost({ params: { siteId }, body }, deadline()).then(response => response.data),
+    abortRegisteredHost: (siteId: string, body: { version: number, identity: SiteVersionIdentity }): Promise<SiteVersionCandidate> =>
+      client.abortRegisteredHost({ params: { siteId }, body }, deadline()).then(response => response.data),
     // The IndexNow connection read is the cheapest Site read on the partner
     // surface. Its authorization is the answer; the body is not used.
     readSiteAccess: (siteId: string): Promise<GscdumpSiteAccess> =>

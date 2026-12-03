@@ -26,6 +26,7 @@ export {
   runtimeErrors,
   sessions,
   siteGroups,
+  siteHostSwitches,
   sites,
   stripeBillingAccounts,
   teamAuditEvents,

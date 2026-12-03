@@ -30,29 +30,81 @@ const sitemapsLoading = computed(() =>
   && (sitemapsStatus.value === 'idle' || sitemapsStatus.value === 'pending'),
 )
 
+interface HostSwitchStatus {
+  id: string
+  fromHost: string
+  toHost: string
+  state: 'pending_collection' | 'promoting' | 'completed' | 'failed' | 'aborted'
+  lastError: string | null
+}
+
 const toast = useToast()
 const confirmOpen = ref(false)
 const { removeSite: removeSiteById, removing } = useRemoveSite()
 const hostSuggestion = ref<{ _tag: 'host-redirects', from: string, to: string } | null>(null)
+const activeHostSwitch = ref<HostSwitchStatus | null>(null)
+const switchingHost = ref(false)
 
 onMounted(() => {
   watch(siteId, async (id, _previous, onCleanup) => {
     hostSuggestion.value = null
+    activeHostSwitch.value = null
     if (!id)
       return
     const controller = new AbortController()
     onCleanup(() => controller.abort())
-    const response = await $fetch<{ hostSuggestion?: { _tag: 'host-redirects', from: string, to: string } | null }>(
-      `/api/pro/sites/${encodeURIComponent(id)}/gsc-host-suggestion`,
-      { signal: controller.signal },
-    ).catch(() => {
-      // Advisory host-redirect hint; settings stay usable when the probe fails or aborts.
-      return null
-    })
-    if (!controller.signal.aborted && siteId.value === id && response?.hostSuggestion?._tag === 'host-redirects')
-      hostSuggestion.value = response.hostSuggestion
+    const [suggestionRes, switchRes] = await Promise.all([
+      $fetch<{ hostSuggestion?: { _tag: 'host-redirects', from: string, to: string } | null }>(
+        `/api/pro/sites/${encodeURIComponent(id)}/gsc-host-suggestion`,
+        { signal: controller.signal },
+      ).catch(() => {
+        // Advisory host-redirect hint; settings stay usable when the probe fails or aborts.
+        return null
+      }),
+      $fetch<{ hostSwitch?: HostSwitchStatus | null }>(
+        `/api/pro/sites/${encodeURIComponent(id)}/gsc-host-switch`,
+        { signal: controller.signal },
+      ).catch(() => {
+        // Advisory active-switch status; settings stay usable when the read fails or aborts.
+        return null
+      }),
+    ])
+    if (controller.signal.aborted || siteId.value !== id)
+      return
+    const currentSwitch = switchRes?.hostSwitch ?? null
+    if (currentSwitch && (currentSwitch.state === 'pending_collection' || currentSwitch.state === 'promoting'))
+      activeHostSwitch.value = currentSwitch
+    if (suggestionRes?.hostSuggestion?._tag === 'host-redirects')
+      hostSuggestion.value = suggestionRes.hostSuggestion
   }, { immediate: true })
 })
+
+async function startHostSwitch(targetHost: string) {
+  if (switchingHost.value || !siteId.value)
+    return
+  switchingHost.value = true
+  try {
+    const res = await $fetch<{ hostSwitch?: HostSwitchStatus | null }>(
+      `/api/pro/sites/${encodeURIComponent(siteId.value)}/gsc-host-switch`,
+      { method: 'POST', body: { targetHost } },
+    )
+    if (res.hostSwitch)
+      activeHostSwitch.value = res.hostSwitch
+    toast.add({
+      title: `Switching to ${targetHost}`,
+      description: 'Preparing Search Console data for the canonical host. Current reports stay active until cutover completes.',
+      color: 'success',
+    })
+  }
+  catch (error: unknown) {
+    const message = (error as { data?: { message?: string }, message?: string })?.data?.message
+      ?? 'Could not start host switch. Try again.'
+    toast.add({ title: 'Host switch could not start', description: message, color: 'error' })
+  }
+  finally {
+    switchingHost.value = false
+  }
+}
 
 async function removeSite() {
   const name = siteName.value
@@ -76,19 +128,40 @@ async function removeSite() {
     <div>
       <CardTitle>Site</CardTitle>
       <UAlert
-        v-if="hostSuggestion"
+        v-if="activeHostSwitch"
+        color="info"
+        variant="subtle"
+        icon="i-lucide-refresh-cw"
+        class="mb-4"
+        :title="`Switching registered host from ${activeHostSwitch.fromHost} to ${activeHostSwitch.toHost}`"
+        description="Preparing Search Console data for the canonical host. Current reports stay active until cutover completes."
+        data-testid="site-host-switch-progress"
+      />
+      <UAlert
+        v-else-if="hostSuggestion"
         color="warning"
         variant="subtle"
         icon="i-lucide-corner-up-right"
         class="mb-4"
         :title="`${hostSuggestion.from} redirects to ${hostSuggestion.to}`"
-        :description="`Search Console metrics, sitemaps, and automatic IndexNow sending are scoped to ${hostSuggestion.from}. Connect ${hostSuggestion.to} to track the canonical host.`"
+        :description="`Search Console metrics, sitemaps, and automatic IndexNow sending are scoped to ${hostSuggestion.from}. Switch this Site to ${hostSuggestion.to} to track the canonical host.`"
         data-testid="site-host-redirect-warning"
       >
         <template #actions>
-          <UButton size="xs" color="neutral" variant="outline" :to="CONNECT_SITE_ROUTE">
-            Connect {{ hostSuggestion.to }}
-          </UButton>
+          <div class="flex flex-wrap items-center gap-2">
+            <UButton
+              v-if="gscdumpSiteId"
+              size="xs"
+              color="primary"
+              :loading="switchingHost"
+              @click="startHostSwitch(hostSuggestion.to)"
+            >
+              Switch to {{ hostSuggestion.to }}
+            </UButton>
+            <UButton size="xs" color="neutral" variant="outline" :to="CONNECT_SITE_ROUTE">
+              Connect {{ hostSuggestion.to }}
+            </UButton>
+          </div>
         </template>
       </UAlert>
       <UCard>
