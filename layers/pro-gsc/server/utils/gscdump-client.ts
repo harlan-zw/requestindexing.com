@@ -86,6 +86,13 @@ export function lifecycleSiteToSyncStatus(site: PartnerLifecycleSite): ReturnTyp
 export const DEFAULT_PARTNER_TIMEOUT_MS = 20_000
 
 /**
+ * Ceiling for `verifyRegisteredHost` and `promoteRegisteredHost`, which run
+ * full Iceberg wave coverage proofs on gscdump (45 to 90 s on a 56-day wave;
+ * server budget is 10 min).
+ */
+export const REGISTERED_HOST_PROOF_TIMEOUT_MS = 300_000
+
+/**
  * The deadline for a gscdump read that a signed-in page waits on before it
  * renders. Each such read already has a fallback when gscdump does not answer,
  * so a slow answer costs the page this much at most. The lifecycle read took
@@ -105,9 +112,16 @@ export interface GscdumpClientOptions {
 export function useGscdumpClient(options: GscdumpClientOptions = {}) {
   const client = createGscdumpPublicV1Client(undefined, options)
   const timeoutMs = options.timeoutMs ?? DEFAULT_PARTNER_TIMEOUT_MS
+  const proofTimeoutMs = options.timeoutMs ?? REGISTERED_HOST_PROOF_TIMEOUT_MS
+  let proofClient: ReturnType<typeof createGscdumpPublicV1Client> | undefined
+  const getProofClient = () => proofClient ??= createGscdumpPublicV1Client(undefined, {
+    ...options,
+    attempts: options.attempts ?? 1,
+  })
   // A fresh signal per call, so a client reused across calls never shares a
   // spent deadline. The SDK stops retrying once the signal aborts.
   const deadline = () => ({ signal: AbortSignal.timeout(timeoutMs) })
+  const proofDeadline = () => ({ signal: AbortSignal.timeout(proofTimeoutMs) })
 
   function rethrowV1AsH3(err: unknown): never {
     if (isGscdumpV1Error(err)) {
@@ -250,9 +264,9 @@ export function useGscdumpClient(options: GscdumpClientOptions = {}) {
     beginRegisteredHost: (siteId: string, body: { preview: Extract<SiteVersionPreview, { _tag: 'eligible' }> }): Promise<SiteVersionCandidate> =>
       client.beginRegisteredHost({ params: { siteId }, body }, deadline()).then(response => response.data),
     verifyRegisteredHost: (siteId: string, body: { version: number, identity: SiteVersionIdentity }): Promise<SiteVersionCandidate> =>
-      client.verifyRegisteredHost({ params: { siteId }, body }, deadline()).then(response => response.data),
+      getProofClient().verifyRegisteredHost({ params: { siteId }, body }, proofDeadline()).then(response => response.data),
     promoteRegisteredHost: (siteId: string, body: { version: number, identity: SiteVersionIdentity }): Promise<SiteVersionCandidate> =>
-      client.promoteRegisteredHost({ params: { siteId }, body }, deadline()).then(response => response.data),
+      getProofClient().promoteRegisteredHost({ params: { siteId }, body }, proofDeadline()).then(response => response.data),
     abortRegisteredHost: (siteId: string, body: { version: number, identity: SiteVersionIdentity }): Promise<SiteVersionCandidate> =>
       client.abortRegisteredHost({ params: { siteId }, body }, deadline()).then(response => response.data),
     // The IndexNow connection read is the cheapest Site read on the partner

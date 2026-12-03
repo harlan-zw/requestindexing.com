@@ -6,10 +6,14 @@ const v1Client = vi.hoisted(() => ({
   getUserLifecycle: vi.fn(),
   createSite: vi.fn(),
   getRegisteredHostIdentity: vi.fn(),
+  verifyRegisteredHost: vi.fn(),
+  promoteRegisteredHost: vi.fn(),
 }))
 
+const createPublicV1Client = vi.hoisted(() => vi.fn(() => v1Client))
+
 vi.mock('./gscdump-origin', () => ({
-  createGscdumpPublicV1Client: () => v1Client,
+  createGscdumpPublicV1Client: createPublicV1Client,
 }))
 
 describe('useGscdumpClient', () => {
@@ -102,5 +106,33 @@ describe('useGscdumpClient', () => {
       'site.lifecycle.changed',
       'user.lifecycle.changed',
     ])
+  })
+
+  it('uses a long proof deadline and single attempt for verifyRegisteredHost and promoteRegisteredHost', async () => {
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout')
+    createPublicV1Client.mockClear()
+    v1Client.verifyRegisteredHost.mockResolvedValueOnce({ data: { version: 2, state: 'verified' } })
+    v1Client.promoteRegisteredHost.mockResolvedValueOnce({ data: { version: 2, state: 'active' } })
+
+    const identity = {
+      siteId: 's_1',
+      userId: 'u_1',
+      teamId: 't_1',
+      requestedUrl: 'https://example.com/',
+      catalogSiteId: 1,
+      warehouse: 'w',
+      namespace: 'ns',
+      version: 1,
+      revision: 1,
+      catalogRevision: 0,
+      dataVersion: 1,
+    }
+    const client = useGscdumpClient()
+    await client.verifyRegisteredHost('s_1', { version: 2, identity })
+    await client.promoteRegisteredHost('s_1', { version: 2, identity })
+
+    expect(timeoutSpy).toHaveBeenCalledWith(300_000)
+    expect(createPublicV1Client).toHaveBeenCalledWith(undefined, expect.objectContaining({ attempts: 1 }))
+    timeoutSpy.mockRestore()
   })
 })
