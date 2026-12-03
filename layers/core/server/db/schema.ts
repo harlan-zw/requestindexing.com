@@ -3,7 +3,7 @@ import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type { RequiredNonNullable } from '~~/layers/core/app/types/util'
 import type { GoogleOAuthUser } from '~~/layers/core/server/app/utils/auth'
 import { relations, sql } from 'drizzle-orm'
-import { index, integer, primaryKey, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core'
+import { index, integer, primaryKey, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { customAlphabet } from 'nanoid'
 // TODO(v1): google-auth-library not directly installed; using inline minimal types.
 interface TokenInfo { scopes?: string[], expiry_date?: number }
@@ -719,6 +719,30 @@ export const indexingInvestigations = sqliteTable('indexing_investigations', {
 }, t => ({
   siteUrlIssueUnq: unique('indexing_investigations_site_url_issue_unique').on(t.siteId, t.url, t.issueType),
   siteIdx: index('indexing_investigations_site_idx').on(t.siteId),
+}))
+
+export type SiteHostSwitchState = 'pending_collection' | 'promoting' | 'completed' | 'failed' | 'aborted'
+
+// Durable lockstep coordination state for switching a Site's registered host
+// with gscdump's registered-host candidate lifecycle. Writing `promoting` before
+// remote `promote` lets retries complete the local D1 cutover without stranding
+// the Site in `gsc_site_host_mismatch`.
+export const siteHostSwitches = sqliteTable('site_host_switches', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  siteId: text('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
+  teamId: integer('team_id').notNull(),
+  gscdumpSiteId: text('gscdump_site_id').notNull(),
+  fromHost: text('from_host').notNull(),
+  toHost: text('to_host').notNull(),
+  candidateVersion: integer('candidate_version').notNull(),
+  originalIdentityJson: text('original_identity_json').notNull(),
+  state: text('state').$type<SiteHostSwitchState>().notNull(),
+  lastError: text('last_error'),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(() => new Date()),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(() => new Date()),
+}, t => ({
+  activeSiteUnq: uniqueIndex('site_host_switches_active_site_unique').on(t.siteId).where(sql`${t.state} IN ('pending_collection', 'promoting')`),
+  stateIdx: index('site_host_switches_state_idx').on(t.state),
 }))
 
 // ─── Relations (pro-saas + V1) ───────────────────────────────────────────────
