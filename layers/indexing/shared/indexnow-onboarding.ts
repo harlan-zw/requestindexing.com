@@ -1,10 +1,7 @@
 import type { GscdumpSitemapChangesResponse } from '@gscdump/contracts'
+import type { IndexNowVerificationDiagnosticV1 } from '@gscdump/contracts/v1'
 
-export interface IndexNowVerificationDiagnostic {
-  readonly httpStatus: number | null
-  readonly redirectTo: string | null
-  readonly contentType: string | null
-}
+export type IndexNowVerificationDiagnostic = IndexNowVerificationDiagnosticV1
 
 export interface IndexNowUnsupportedHostNotice {
   readonly title: string
@@ -29,20 +26,6 @@ export function detectUnsupportedIndexNowHost(host: string): IndexNowUnsupported
     }
   }
   return null
-}
-
-export function extractIndexNowDiagnostic(connection: unknown): IndexNowVerificationDiagnostic | null {
-  if (!connection || typeof connection !== 'object' || !('diagnostic' in connection))
-    return null
-  const raw = (connection as { diagnostic?: unknown }).diagnostic
-  if (!raw || typeof raw !== 'object')
-    return null
-  const obj = raw as Record<string, unknown>
-  return {
-    httpStatus: typeof obj.httpStatus === 'number' ? obj.httpStatus : null,
-    redirectTo: typeof obj.redirectTo === 'string' ? obj.redirectTo : null,
-    contentType: typeof obj.contentType === 'string' ? obj.contentType : null,
-  }
 }
 
 export function formatIndexNowDiagnostic(diagnostic: IndexNowVerificationDiagnostic | null | undefined): string | null {
