@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import type { SiteFleetRow, SitesFleetResponse } from '~~/layers/core/app/types'
+import type { SiteFleetRow } from '~~/layers/core/app/types'
 import type { LiveWork, LiveWorkLoad } from '#layers/pro-saas/shared/live-work'
 import { useDocumentVisibility, useEventBus, useIntervalFn, watchThrottled } from '@vueuse/core'
 import { computed, defineAsyncComponent, ref, shallowRef, watch } from 'vue'
-import { SITES_DATA_KEY } from '~~/layers/core/shared/utils/sites-cache'
+import { SITES_DATA_KEY } from '~~/layers/core/app/composables/fetch'
+import { refreshNuxtData, useNuxtApp, useNuxtData } from '#imports'
 import { holdLiveWork, liveWorkRefreshMs, readLiveWork, resolveLiveWorkSurface, SITE_ACTIVITY_EVENT, summarizeLiveWork } from '#layers/pro-saas/shared/live-work'
 
 const { siteRef = null, inHeader = false } = defineProps<{
@@ -16,7 +17,7 @@ const { siteRef = null, inHeader = false } = defineProps<{
 const LiveWorkDetailsModal = defineAsyncComponent(() => import('./ProLiveWorkDetailsModal.vue'))
 
 const nuxtApp = useNuxtApp()
-const { data: roster } = useNuxtData<SitesFleetResponse>(SITES_DATA_KEY)
+const { data: roster } = useNuxtData<{ sites: SiteFleetRow[], activityUnavailable?: boolean }>(SITES_DATA_KEY)
 
 const reading = computed(() => readLiveWork(roster.value?.sites, !!nuxtApp.payload._errors[SITES_DATA_KEY] || !!roster.value?.activityUnavailable, siteRef))
 const load = shallowRef<LiveWorkLoad<SiteFleetRow>>(reading.value)

@@ -997,19 +997,18 @@ Onboarding Step words, under `proShell.copy.onboarding.steps`:
 
 **Claim an invitation email only when Postmark accepted it.** The server returns the delivery with the invitation. The toast stays neutral, and the Pending invitations row says which one happened.
 
-## Live work bar assets
+## Live work chip assets
 
-The bar shows the selected Site’s first Search Console sync, sitemap activity and URL Inspection. All Sites groups work by Site. Each source opens that Site’s report. The monthly Free allowance belongs to the account.
+The header chip shows the selected Site’s first Search Console sync, sitemap activity, and URL Inspection. All Sites groups work by Site. Clicking the chip opens a focused popover; **See full details** opens `ProLiveWorkDetailsModal`. The monthly Free allowance belongs to the account.
 
 | Asset | String | Where it goes |
 | --- | --- | --- |
-| Syncing count | {count} syncing | Bar and header control summary, first syncs that are running |
-| Waiting count | {count} waiting to sync | Bar and header control summary, first syncs that have not started |
+| Syncing count | {count} syncing | Header chip and multi-Site popover summary, first syncs that are running |
+| Waiting count | {count} waiting to sync | Header chip and multi-Site popover summary, first syncs that have not started |
 | Sitemaps | Finding sitemaps · Syncing sitemaps | Phase reported by the engine |
 | URL Inspection | Waiting for sitemaps · Finding URLs to inspect · Inspecting URLs | Phase reported by the engine |
 | URL Inspection limits | Daily URL Inspection quota reached · Monthly URL Inspection allowance reached · URL Inspection limit reached | Use the named limit only when the engine identifies it |
-| Close label | Hide progress | Accessible label of the bar's close button, which moves activity to the header |
-| Restore action | Show at top | Header control, while the bar is closed and work runs |
+| Details trigger | See full details | Popover footer button: closes the popover and opens `ProLiveWorkDetailsModal` |
 
 ## IndexNow setup email assets
 
