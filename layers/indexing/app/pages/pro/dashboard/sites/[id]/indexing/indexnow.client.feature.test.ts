@@ -167,6 +167,7 @@ async function flush() {
   await nextTick()
 }
 beforeEach(() => {
+  localStorage.clear()
   engineSiteId.value = 's_engine'
   vi.clearAllMocks()
   fixture.canWrite = true
@@ -224,6 +225,45 @@ describe('indexNow page', () => {
     await nextTick()
     expect(host.textContent).toContain(`public/${key}.txt`)
     expect(host.textContent).toContain(`curl -fsSL https://example.com/${key}.txt`)
+  })
+
+  it('persists the unsaved draft key across reloads until regenerated or saved', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'example.com' }
+    const first = mount()
+    await nextTick()
+    const initialKey = first.querySelector('input')!.value
+    expect(indexNowKeyV1Schema.safeParse(initialKey).success).toBe(true)
+
+    // Unmount and remount to simulate leaving the page and coming back before saving.
+    apps.pop()!.unmount()
+    document.body.innerHTML = ''
+    const revisited = mount()
+    await nextTick()
+    expect(revisited.querySelector('input')!.value).toBe(initialKey)
+
+    // Explicit Regenerate replaces and persists the new draft key.
+    button(revisited, 'Regenerate').click()
+    await nextTick()
+    const regeneratedKey = revisited.querySelector('input')!.value
+    expect(regeneratedKey).not.toBe(initialKey)
+
+    apps.pop()!.unmount()
+    document.body.innerHTML = ''
+    const afterRegenerate = mount()
+    await nextTick()
+    expect(afterRegenerate.querySelector('input')!.value).toBe(regeneratedKey)
+
+    // Saving clears the stored draft so a later disconnect starts fresh.
+    fixture.configure.mockResolvedValueOnce({ _tag: 'verification-required', host: 'example.com', keyLocation: `https://example.com/${regeneratedKey}.txt`, reason: null })
+    button(afterRegenerate, 'Save key').click()
+    await flush()
+
+    apps.pop()!.unmount()
+    document.body.innerHTML = ''
+    connectionData.value = { _tag: 'disconnected', host: 'example.com' }
+    const afterDisconnect = mount()
+    await nextTick()
+    expect(afterDisconnect.querySelector('input')!.value).not.toBe(regeneratedKey)
   })
 
   it('generates a valid key and keeps its download after saving', async () => {

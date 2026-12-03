@@ -80,4 +80,18 @@ describe('clusterRejectedUrls', () => {
       'https://example.com/tag/3',
     ])
   })
+
+  it('surfaces single refused URLs when no route meets minClusterSize', () => {
+    const report = clusterRejectedUrls([
+      row('/ccw/orange-16-hour', 'crawled_not_indexed'),
+      row('/about', 'soft_404'),
+    ])
+
+    expect(report.clusters).toEqual([])
+    expect(report.rejectedTotal).toBe(2)
+    expect(report.unclusteredUrls).toEqual([
+      { url: 'https://example.com/about', pathname: '/about', issueType: 'soft_404' },
+      { url: 'https://example.com/ccw/orange-16-hour', pathname: '/ccw/orange-16-hour', issueType: 'crawled_not_indexed' },
+    ])
+  })
 })

@@ -12,6 +12,12 @@ import { useIndexNowConnection } from '#layers/indexing/app/composables/useSiteS
 import IndexingChannelsCard from '#layers/indexing/app/internal/components/indexing/IndexingChannelsCard.vue'
 import IndexNowAutomaticSending from '#layers/indexing/app/internal/components/indexing/IndexNowAutomaticSending.vue'
 import {
+  clearIndexNowDraftKey,
+  resolveBrowserDraftKeyStorage,
+  resolveIndexNowDraftKey,
+  writeIndexNowDraftKey,
+} from '#layers/indexing/app/utils/indexnow-draft-key'
+import {
   buildIndexNowAgentPrompt,
   decodeIndexNowKeyFilename,
   describeIndexNowVerificationFailure,
@@ -191,34 +197,57 @@ function downloadUrl(file: KeyFile) {
 }
 
 function ensureInitialKey() {
-  if (!canWrite.value || busy.value || editingKey.value || setup.value?._tag !== 'disconnected' || key.value.trim())
+  const siteId = engineId.value
+  if (!siteId || !canWrite.value || busy.value || editingKey.value || setup.value?._tag !== 'disconnected' || key.value.trim())
     return
-  key.value = createKey()
+  key.value = resolveIndexNowDraftKey(siteId, createKey, resolveBrowserDraftKeyStorage())
 }
 
 onMounted(() => {
+  const siteId = engineId.value
+  if (siteId && setup.value && setup.value._tag !== 'disconnected')
+    clearIndexNowDraftKey(siteId, resolveBrowserDraftKeyStorage())
   ensureInitialKey()
 })
 
 watch(() => setup.value?._tag, (tag) => {
+  const siteId = engineId.value
   if (tag === 'disconnected')
     ensureInitialKey()
+  else if (tag && siteId)
+    clearIndexNowDraftKey(siteId, resolveBrowserDraftKeyStorage())
   if (tag !== 'verification-required' || storedAddress.value !== savedFile.value?.address)
     savedFile.value = null
+})
+
+watch(key, (next) => {
+  const siteId = engineId.value
+  if (!siteId || editingKey.value || setup.value?._tag !== 'disconnected')
+    return
+  const trimmed = next.trim()
+  if (trimmed)
+    writeIndexNowDraftKey(siteId, trimmed, resolveBrowserDraftKeyStorage())
 })
 
 function generateKey() {
   if (!canWrite.value || busy.value)
     return
-  key.value = createKey()
+  const next = createKey()
+  key.value = next
+  if (engineId.value && !editingKey.value && setup.value?._tag === 'disconnected')
+    writeIndexNowDraftKey(engineId.value, next, resolveBrowserDraftKeyStorage())
   action.value = { _tag: 'idle' }
 }
 
 function generateAndCopyPrompt() {
   if (!canWrite.value || busy.value)
     return
-  if (draft.value._tag !== 'ready')
-    key.value = createKey()
+  if (draft.value._tag !== 'ready') {
+    const next = createKey()
+    key.value = next
+    if (engineId.value && !editingKey.value && setup.value?._tag === 'disconnected')
+      writeIndexNowDraftKey(engineId.value, next, resolveBrowserDraftKeyStorage())
+  }
   void nextTick(() => {
     if (draftAgentPrompt.value)
       void copyPrompt(draftAgentPrompt.value)
@@ -313,6 +342,7 @@ async function saveKey() {
     action.value = { _tag: 'error', message: errorMessage(result.error) }
     return
   }
+  clearIndexNowDraftKey(siteId, resolveBrowserDraftKeyStorage())
   savedFile.value = pendingFile
   connection.data.value = result.data
   if (key.value === currentDraft.key && keyLocation.value === currentDraft.keyLocation) {
@@ -386,6 +416,7 @@ async function switchToSuggestedHost(targetHost: string) {
     action.value = { _tag: 'error', message: errorMessage(result.error) }
     return
   }
+  clearIndexNowDraftKey(siteId, resolveBrowserDraftKeyStorage())
   savedFile.value = {
     key: nextKey,
     address: nextLocation,

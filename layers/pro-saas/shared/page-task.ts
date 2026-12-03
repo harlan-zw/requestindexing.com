@@ -34,6 +34,7 @@ export const PAGE_SETUP_COPY = {
   notReported: 'Not reported by Google',
   coverage: 'Google coverage state',
   details: 'View inspection details',
+  openIndexing: 'Open Indexing',
   pending: 'This Site is being connected to Search Console. Refresh its status in a moment.',
   readAccess: GSC_CONNECT_COPY.readAccess,
   retry: 'Retry',

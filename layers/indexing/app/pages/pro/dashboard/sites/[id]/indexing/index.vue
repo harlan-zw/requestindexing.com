@@ -598,7 +598,7 @@ const overviewErrorDescription = computed(() => {
            here, so this is where it meets them. They sit above the data in
            every state, so a Site in its first sync shows them too. -->
       <ProSiteSetupOffers :site-id="siteId" :gscdump-site-id="gscdumpSiteId ?? null" />
-      <ProFirstSiteReport v-if="gscdumpSiteId" :site-id="siteId" class="mb-6" />
+      <ProFirstSiteReport v-if="gscdumpSiteId && !overviewLoading && overviewModel?._tag !== 'diagnosis'" :site-id="siteId" class="mb-6" />
       <div v-if="overviewError && overviewModel" class="mb-6">
         <UiAlert
           status="warning"

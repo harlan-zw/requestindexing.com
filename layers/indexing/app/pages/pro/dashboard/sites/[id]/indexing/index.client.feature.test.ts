@@ -57,7 +57,7 @@ vi.mock('#components', () => ({
 }))
 
 vi.mock('../../../../../../components/ProFirstSiteReport.vue', () => ({
-  default: defineComponent({ render: () => null }),
+  default: defineComponent({ render: () => h('div', { 'data-testid': 'first-site-report' }) }),
 }))
 
 // The offers read their own completion. The page only places them and passes
@@ -269,4 +269,19 @@ it('keeps a sitemap transport failure visible without retained sitemap evidence'
   expect(html).toContain('Required indexing evidence could not be loaded')
   expect(html).toContain('Retry loading')
   expect(html).not.toContain('Latest sitemap collection failed')
+})
+
+it('hides the 5-URL First Site sample once full indexing diagnosis data is ready', async () => {
+  // While waiting for first collection, the First Site report stays visible.
+  expect(await render()).toContain('data-testid="first-site-report"')
+
+  // Once bulk inspection diagnosis is ready, the diagnosis leads without the redundant 5-URL sample.
+  fixture.lifecyclePhase = 'ready'
+  fixture.sitemapPhase = 'ready'
+  fixture.indexingStatus = 'partial'
+  fixture.diagnostics = { summary: { totalUrls: 252, indexed: 77, indexedPercent: 31 }, issues: [{ type: 'unknown_to_google', count: 174 }], meta: { indexingStatus: 'partial' } }
+  fixture.sitemaps = { sitemaps: [{ path: 'https://example.com/sitemap.xml', urlCount: 320, lastDownloaded: new Date().toISOString(), isIndex: false, errors: 0, warnings: 0 }], history: [] }
+  const html = await render()
+  expect(html).toContain('77 of 252 inspected URLs indexed site-wide.')
+  expect(html).not.toContain('data-testid="first-site-report"')
 })

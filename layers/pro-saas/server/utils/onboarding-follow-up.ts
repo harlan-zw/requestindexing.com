@@ -11,10 +11,15 @@ export async function readOnboardingFollowUp(
   deps: { db: ReturnType<typeof useDrizzle>, now: Date, readLifecycle: (id: string) => Promise<PartnerLifecycleResponse>, readTask: (userId: number) => Promise<unknown> },
   userId: number,
 ): Promise<FollowUpRead> {
-  const user = await deps.db.select({ teamId: users.currentTeamId, gscdumpUserId: users.gscdumpUserId, hasKey: users.gscdumpApiKey }).from(users).where(eq(users.userId, userId)).get()
+  const user = await deps.db.select({
+    teamId: users.currentTeamId,
+    gscdumpUserId: users.gscdumpUserId,
+    hasKey: users.gscdumpApiKey,
+    onboardingCompletedAt: users.onboardingCompletedAt,
+  }).from(users).where(eq(users.userId, userId)).get()
   const rawTask = await deps.readTask(userId)
   const task = readPageTask(rawTask, userId, deps.now.getTime())
-  const resumePage = task._tag === 'Available'
+  const resumePage = task._tag === 'Available' && task.task.evidenceViewedAt === null && user?.onboardingCompletedAt == null
   if (!user?.gscdumpUserId || !user.hasKey)
     return { progress: 'google-missing', resumePage }
   const lifecycle = await deps.readLifecycle(user.gscdumpUserId).catch(() => {

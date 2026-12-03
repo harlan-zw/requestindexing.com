@@ -29,8 +29,16 @@ export interface RejectionCluster {
   sampleUrls: string[]
 }
 
+export interface UnclusteredRejectedUrl {
+  readonly url: string
+  readonly pathname: string
+  readonly issueType: string
+}
+
 export interface RejectionClusterReport {
   clusters: RejectionCluster[]
+  /** Refused URLs from routes below `minClusterSize`, sorted by path and capped at `limit`. */
+  unclusteredUrls: UnclusteredRejectedUrl[]
   /** Every refused URL in the sample. */
   rejectedTotal: number
   /** Refused URLs that landed in a returned cluster. */
@@ -68,7 +76,7 @@ export function clusterRejectedUrls(
   const limit = options.limit ?? 8
   const wanted = new Set(options.issueTypes ?? REJECTION_ISSUE_TYPES)
 
-  const byPattern = new Map<string, { count: number, sampleUrls: string[] }>()
+  const byPattern = new Map<string, { count: number, sampleUrls: string[], items: UnclusteredRejectedUrl[] }>()
   let rejectedTotal = 0
 
   for (const row of rows) {
@@ -77,11 +85,13 @@ export function clusterRejectedUrls(
     if (!URL.canParse(row.url))
       continue
     rejectedTotal++
-    const pattern = pathPatternFor(new URL(row.url).pathname)
-    const bucket = byPattern.get(pattern) ?? { count: 0, sampleUrls: [] }
+    const parsed = new URL(row.url)
+    const pattern = pathPatternFor(parsed.pathname)
+    const bucket = byPattern.get(pattern) ?? { count: 0, sampleUrls: [], items: [] }
     bucket.count++
     if (bucket.sampleUrls.length < 3)
       bucket.sampleUrls.push(row.url)
+    bucket.items.push({ url: row.url, pathname: `${parsed.pathname || '/'}${parsed.search}`, issueType: row.issueType })
     byPattern.set(pattern, bucket)
   }
 
@@ -98,8 +108,15 @@ export function clusterRejectedUrls(
       sampleUrls: bucket.sampleUrls,
     }))
 
+  const unclusteredUrls = [...byPattern.values()]
+    .filter(bucket => bucket.count < minClusterSize)
+    .flatMap(bucket => bucket.items)
+    .sort((left, right) => left.pathname.localeCompare(right.pathname) || left.url.localeCompare(right.url))
+    .slice(0, limit)
+
   return {
     clusters,
+    unclusteredUrls,
     rejectedTotal,
     clusteredTotal: clusters.reduce((total, cluster) => total + cluster.count, 0),
   }
