@@ -263,6 +263,7 @@ function onPageError(error: unknown) {
       <!-- With no header on screen, a phone has no other way to the drawer. -->
       <ProShellMobileNavTrigger v-if="!headerTitle" class="mb-4" />
 
+      <ProAdminViewBanner class="mb-6" />
       <ProGscScopeMissingAlert v-if="gscScopeMissing" :retry-to="gscRetryTo" class="mb-6" />
       <ProGscConnectReturnAlert v-else-if="gscConnectReturn" :result="gscConnectReturn" :retry-to="gscRetryTo" class="mb-6" />
 

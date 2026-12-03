@@ -61,8 +61,11 @@ module '#auth-utils' {
       name: string
       personalTeam: boolean
     } | null
+    /** True while an operator is inspecting a user account in read-only admin view. */
+    readOnly?: boolean
   }
   export interface SecureSessionData {
+    adminView?: import('./layers/pro-saas/shared/admin-view-policy').AdminView
     pageTask?: import('./layers/pro-saas/shared/page-task').PageTask
     googleOauthState?: string
     googleOauthReturnTo?: string

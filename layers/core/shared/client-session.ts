@@ -53,6 +53,7 @@ const SESSION_FIELDS = {
   gscdumpUserId: nullableString,
   gscdumpConnected: boolean,
   gscdumpAccountStatus: value => value === null || accountStatuses.has(value) ? value : undefined,
+  readOnly: boolean,
 } satisfies Record<string, Parse>
 
 /** Browser-visible fields only. Credentials and OAuth state never leave the server. */

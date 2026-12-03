@@ -11,6 +11,7 @@ import { desc, eq } from 'drizzle-orm'
 import { logger } from '~~/shared/server/logger'
 import { ProError } from '../../shared/errors'
 import { teamMemberships, teams, userIdentities, users } from '../database'
+import { isAdminView } from './admin-view'
 import { rememberCallerRows } from './caller-rows'
 
 const CACHE_KEY = '__caller' as const
@@ -231,7 +232,15 @@ export async function getCaller(event: H3Event): Promise<Caller | null> {
   const { primary, providers } = buildPrimaryIdentity(read.rows.identities)
   const memberships = buildMemberships(read.rows.owned, read.rows.memberOf)
   rememberCallerRows(event, { user, teams: teamsById(read.rows) })
-  const caller = buildCaller(event, db, user, primary, providers, memberships, isAdminEmail(session.user.email ?? null))
+  const caller = buildCaller(
+    event,
+    db,
+    user,
+    primary,
+    providers,
+    memberships,
+    !isAdminView(event) && session.secure?.adminView === undefined && isAdminEmail(session.user.email ?? null),
+  )
   ctx[CACHE_KEY] = caller
   return caller
 }
