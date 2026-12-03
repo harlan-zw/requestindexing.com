@@ -5,6 +5,7 @@ import type { SearchConsolePropertyRead, SiteAddress, SitePropertyMatch, SitePro
 import type { CanonicalHostSuggestion } from './canonical-host-probe'
 import type { CurrentTeamContext } from './require-current-team'
 import { and, eq, isNull, or } from 'drizzle-orm'
+import { matchGscSite } from 'gscdump'
 import { dispatchEvent } from '#domain-events/server'
 import { decideSiteConnect } from '#layers/pro-gsc/shared/free-allowance'
 import { isStalePropertyRefusal, matchSiteProperty, sitePropertyRefusalMessage } from '#layers/pro-gsc/shared/site-property'
@@ -109,7 +110,7 @@ export async function registerSite(
   let target = parsed
   if (deps.probeCanonicalHost && !input.pageUrl && match.property.siteUrl.startsWith('sc-domain:')) {
     const redirect = await deps.probeCanonicalHost(parsed.domain)
-    if (redirect && redirect.to !== parsed.domain) {
+    if (redirect && redirect.to !== parsed.domain && matchGscSite(`https://${redirect.to}`, match.property.siteUrl)) {
       target = { _tag: 'Ok', domain: redirect.to, origin: `https://${redirect.to}` }
       const targetCandidates = await db.select()
         .from(sites)

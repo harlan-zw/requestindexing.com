@@ -14,10 +14,16 @@ export interface CanonicalHostSuggestion {
 }
 
 function normalizeHost(raw: string): string | null {
-  const trimmed = raw.trim().toLowerCase().replace(/\.$/, '')
-  if (!trimmed)
+  const stripped = raw
+    .trim()
+    .replace(/^sc-domain:/i, '')
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/.*$/, '')
+    .toLowerCase()
+    .replace(/\.$/, '')
+  if (!stripped)
     return null
-  const parsed = URL.parse(`https://${trimmed}/`)
+  const parsed = URL.parse(`https://${stripped}/`)
   if (!parsed || parsed.port || parsed.username || parsed.password)
     return null
   return parsed.hostname.toLowerCase()
@@ -73,7 +79,8 @@ export async function probeCanonicalHostRedirect(
       await cancelBody(res)
       const location = PERMANENT_REDIRECTS.has(res.status) ? res.headers.get('location') : null
       if (!location) {
-        resolved = current.hostname.toLowerCase()
+        if (res.status >= 200 && res.status < 300)
+          resolved = current.hostname.toLowerCase()
         break
       }
       const next = URL.parse(location, current)

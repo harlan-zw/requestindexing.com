@@ -8,7 +8,11 @@ const KEPT = { siteId: 'ri_kept', domain: 'kept.dev', property: 'sc-domain:kept.
 // dashboard layout reads the roster from `sites` and the Site from its lookup
 // key, so these two entries are what the next page renders from.
 const nuxtData = vi.hoisted(() => new Map<string, { value: unknown }>())
-const server = vi.hoisted(() => ({ sites: [] as unknown[], deleted: [] as string[] }))
+const server = vi.hoisted(() => ({
+  sites: [] as unknown[],
+  deleted: [] as string[],
+  hostSuggestion: null as { _tag: 'host-redirects', from: string, to: string } | null,
+}))
 const navigateTo = vi.fn()
 
 vi.mock('#layers/pro-gsc/app/composables/useProGscdump', () => ({
@@ -30,7 +34,9 @@ Object.assign(globalThis, {
     siteName: ref('example.com'),
     gscdumpSiteId: ref(null),
   }),
-  $fetch: vi.fn(async (url: string, options: { method?: string }) => {
+  $fetch: vi.fn(async (url: string, options?: { method?: string }) => {
+    if (url.endsWith('/gsc-host-suggestion'))
+      return { hostSuggestion: server.hostSuggestion }
     if (options?.method === 'DELETE') {
       const id = decodeURIComponent(url.split('/').pop()!)
       server.deleted.push(id)
@@ -55,6 +61,10 @@ function mount() {
   const app = createApp(SettingsPage)
   for (const name of ['CardTitle', 'UCard'])
     app.component(name, defineComponent({ setup: (_p, { slots }) => () => h('div', slots.default?.()) }))
+  app.component('UAlert', defineComponent({
+    props: ['title', 'description'],
+    setup: (props, { slots }) => () => h('div', { role: 'alert' }, [props.title, props.description, slots.actions?.()]),
+  }))
   app.component('UModal', defineComponent({
     props: ['open', 'title', 'description'],
     setup: (props, { slots }) => () => props.open ? h('div', { role: 'dialog' }, [slots.body?.(), slots.footer?.({ close: () => {} })]) : null,
@@ -84,6 +94,7 @@ beforeEach(() => {
   nuxtData.clear()
   server.sites = [REMOVED, KEPT]
   server.deleted = []
+  server.hostSuggestion = null
   entry('sites').value = { sites: [REMOVED, KEPT] }
   entry(`pro-saas:site:${REMOVED.siteId}`).value = { _tag: 'Found', site: { publicId: REMOVED.siteId } }
   navigateTo.mockClear()
@@ -109,5 +120,15 @@ describe('site settings, Remove Site', () => {
     expect(navigateTo).toHaveBeenCalledWith('/pro/dashboard/sites', { replace: true })
     expect(entry('sites').value).toEqual({ sites: [KEPT] })
     expect(entry(`pro-saas:site:${REMOVED.siteId}`).value).toBeUndefined()
+  })
+
+  it('shows the host redirect warning when host-check detects a canonical redirect', async () => {
+    server.hostSuggestion = { _tag: 'host-redirects', from: 'example.com', to: 'www.example.com' }
+    const host = mount()
+    await flush()
+
+    const alert = host.querySelector('[data-testid="site-host-redirect-warning"]')
+    expect(alert).not.toBeNull()
+    expect(alert?.textContent).toContain('example.com redirects to www.example.com')
   })
 })

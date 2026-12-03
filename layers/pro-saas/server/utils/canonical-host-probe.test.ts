@@ -36,12 +36,17 @@ describe('probeCanonicalHostRedirect', () => {
     })
   })
 
-  it('ignores temporary redirects, cross-domain redirects, private hosts, and network errors', async () => {
+  it('ignores temporary redirects, cross-domain redirects, broken 4xx/5xx targets, private hosts, and network errors', async () => {
     const tempFetch = vi.fn(async () => response(302, { location: 'https://www.example.com/' }))
     expect(await probeCanonicalHostRedirect('example.com', { fetch: tempFetch })).toBeNull()
 
     const crossFetch = vi.fn(async () => response(301, { location: 'https://other.org/' }))
     expect(await probeCanonicalHostRedirect('example.com', { fetch: crossFetch })).toBeNull()
+
+    const brokenFetch = vi.fn(async (url: string) =>
+      url === 'https://example.com/' ? response(308, { location: 'https://www.example.com/' }) : response(500),
+    )
+    expect(await probeCanonicalHostRedirect('example.com', { fetch: brokenFetch })).toBeNull()
 
     const errFetch = vi.fn(async () => {
       throw new TypeError('dns failed')
@@ -49,5 +54,21 @@ describe('probeCanonicalHostRedirect', () => {
     expect(await probeCanonicalHostRedirect('127.0.0.1', { fetch: errFetch })).toBeNull()
     expect(errFetch).not.toHaveBeenCalled()
     expect(await probeCanonicalHostRedirect('example.com', { fetch: errFetch })).toBeNull()
+  })
+
+  it('normalizes URL-prefixed and sc-domain inputs for legacy imported sites', async () => {
+    const redirectFetch = vi.fn(async (url: string) =>
+      url === 'https://freebench.org/' ? response(308, { location: 'https://www.freebench.org/' }) : response(200),
+    )
+    expect(await probeCanonicalHostRedirect('https://freebench.org/', { fetch: redirectFetch })).toEqual({
+      _tag: 'host-redirects',
+      from: 'freebench.org',
+      to: 'www.freebench.org',
+    })
+    expect(await probeCanonicalHostRedirect('sc-domain:freebench.org', { fetch: redirectFetch })).toEqual({
+      _tag: 'host-redirects',
+      from: 'freebench.org',
+      to: 'www.freebench.org',
+    })
   })
 })

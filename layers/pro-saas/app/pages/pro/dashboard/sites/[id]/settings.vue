@@ -1,6 +1,8 @@
 <script lang="ts" setup>
+import { onMounted } from 'vue'
 import { useProGscdumpSitemaps } from '#layers/pro-gsc/app/composables/useProGscdump'
 import { useRemoveSite } from '#layers/pro-saas/app/composables/useRemoveSite'
+import { CONNECT_SITE_ROUTE } from '#layers/pro-saas/shared/onboarding'
 import { MISSING_SITE_PATH } from '#layers/pro-saas/shared/site-lookup'
 
 definePageMeta({
@@ -33,19 +35,24 @@ const confirmOpen = ref(false)
 const { removeSite: removeSiteById, removing } = useRemoveSite()
 const hostSuggestion = ref<{ _tag: 'host-redirects', from: string, to: string } | null>(null)
 
-watch(siteId, async (id) => {
-  hostSuggestion.value = null
-  if (!import.meta.client || !id)
-    return
-  const response = await $fetch<{ hostSuggestion?: { _tag: 'host-redirects', from: string, to: string } | null }>(
-    `/api/pro/sites/${encodeURIComponent(id)}/gsc-host-suggestion`,
-  ).catch(() => {
-    // Advisory host-redirect hint; settings stay usable when the probe fails.
-    return null
-  })
-  if (siteId.value === id && response?.hostSuggestion?._tag === 'host-redirects')
-    hostSuggestion.value = response.hostSuggestion
-}, { immediate: true })
+onMounted(() => {
+  watch(siteId, async (id, _previous, onCleanup) => {
+    hostSuggestion.value = null
+    if (!id)
+      return
+    const controller = new AbortController()
+    onCleanup(() => controller.abort())
+    const response = await $fetch<{ hostSuggestion?: { _tag: 'host-redirects', from: string, to: string } | null }>(
+      `/api/pro/sites/${encodeURIComponent(id)}/gsc-host-suggestion`,
+      { signal: controller.signal },
+    ).catch(() => {
+      // Advisory host-redirect hint; settings stay usable when the probe fails or aborts.
+      return null
+    })
+    if (!controller.signal.aborted && siteId.value === id && response?.hostSuggestion?._tag === 'host-redirects')
+      hostSuggestion.value = response.hostSuggestion
+  }, { immediate: true })
+})
 
 async function removeSite() {
   const name = siteName.value
@@ -79,7 +86,7 @@ async function removeSite() {
         data-testid="site-host-redirect-warning"
       >
         <template #actions>
-          <UButton size="xs" color="neutral" variant="outline" to="/pro/dashboard/sites">
+          <UButton size="xs" color="neutral" variant="outline" :to="CONNECT_SITE_ROUTE">
             Connect {{ hostSuggestion.to }}
           </UButton>
         </template>
