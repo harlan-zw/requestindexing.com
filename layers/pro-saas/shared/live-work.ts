@@ -150,17 +150,10 @@ export function liveWorkRefreshMs(load: LiveWorkLoad): number | null {
   return load.work.some(work => work.phase === 'running') ? 30_000 : 300_000
 }
 
-export type LiveWorkSurface = 'none' | 'bar' | 'pill'
+/** Which global surface shows live work. Always the compact header chip, never a full-width top bar. */
+export type LiveWorkSurface = 'none' | 'pill'
 
-/** A closed bar becomes the pill. A sync that has not started never opens the bar: it may never start. */
-export function resolveLiveWorkSurface(load: LiveWorkLoad, dismissed: boolean): LiveWorkSurface {
-  if (load._tag !== 'live')
-    return 'none'
-  const holdsBar = load.work.some(work => work.phase === 'running')
-  return holdsBar && !dismissed ? 'bar' : 'pill'
-}
-
-/** A closed bar stays closed until a loaded roster finds no live work. */
-export function nextLiveWorkDismissed(dismissed: boolean, load: LiveWorkLoad): boolean {
-  return load._tag === 'idle' ? false : dismissed
+/** Live work always renders as the compact header chip when work is active. */
+export function resolveLiveWorkSurface(load: LiveWorkLoad): LiveWorkSurface {
+  return load._tag === 'live' ? 'pill' : 'none'
 }
