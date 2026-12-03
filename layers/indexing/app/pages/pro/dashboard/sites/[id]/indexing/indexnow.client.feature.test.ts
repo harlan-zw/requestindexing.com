@@ -8,6 +8,7 @@ const fixture = vi.hoisted(() => ({
   canWrite: true,
   configure: vi.fn(),
   verify: vi.fn(),
+  switchHost: vi.fn(),
   submit: vi.fn(),
   update: vi.fn(),
   refresh: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock('#layers/pro-gsc/app/composables/useProGscdump/useProGscdump', () => ({
     return {
       configureSiteIndexNowConnection: parsed(fixture.configure),
       verifySiteIndexNowConnection: parsed(fixture.verify),
+      switchSiteIndexNowHost: parsed(fixture.switchHost),
       submitSiteIndexNow: fixture.submit,
       updateSiteIndexNowAutomaticSending: parsed(fixture.update),
       getSiteSitemapChanges: vi.fn(),
@@ -181,6 +183,7 @@ beforeEach(() => {
   fixture.refreshConnection.mockResolvedValue(undefined)
   fixture.configure.mockResolvedValue({ _tag: 'verification-required', host: 'example.com', keyLocation: 'https://example.com/newkey12.txt', reason: null })
   fixture.verify.mockResolvedValue(fixture.connected)
+  fixture.switchHost.mockResolvedValue(fixture.connected)
   fixture.submit.mockResolvedValue({ submissionReceipt: { _tag: 'queued' } })
   fixture.update.mockImplementation(async ({ body }: { body: { automaticSending: 'on' | 'off' } }) => ({
     ...fixture.connected,
@@ -538,11 +541,11 @@ describe('indexNow page', () => {
       reason: 'key-file-redirected-www',
       diagnostic: { httpStatus: 308, redirectTo: 'https://www.freebench.org/abc12345.txt', contentType: 'text/plain' },
     }
-    fixture.configure.mockResolvedValueOnce({
-      _tag: 'verification-required',
+    fixture.switchHost.mockResolvedValueOnce({
+      _tag: 'connected',
       host: 'www.freebench.org',
-      keyLocation: 'https://www.freebench.org/newkey12.txt',
-      reason: null,
+      keyLocation: 'https://www.freebench.org/abc12345.txt',
+      verifiedAt: '2026-09-30T12:00:00.000Z',
     })
     const host = mount()
     expect(host.textContent).toContain('This URL redirects to www.freebench.org')
@@ -551,13 +554,12 @@ describe('indexNow page', () => {
 
     button(host, 'Switch to www.freebench.org').click()
     await flush()
-    expect(fixture.configure).toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: { siteId: 's_engine' },
-        body: expect.objectContaining({ keyLocation: expect.stringMatching(/^https:\/\/www\.freebench\.org\/[a-f0-9]{32}\.txt$/) }),
-      }),
+    expect(fixture.switchHost).toHaveBeenCalledWith(
+      { params: { siteId: 's_engine' }, body: { host: 'www.freebench.org' } },
       true,
     )
+    expect(fixture.configure).not.toHaveBeenCalled()
+    expect(fixture.update).toHaveBeenCalledWith({ params: { siteId: 's_engine' }, body: { automaticSending: 'on' } }, true)
   })
 
   it('shows accepted receipts as notifications with their URL list', () => {
