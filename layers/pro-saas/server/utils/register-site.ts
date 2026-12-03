@@ -2,8 +2,10 @@ import type { H3Event } from 'h3'
 import type { SiteSelect } from '~~/layers/core/server/db/schema'
 import type { SiteAllowance, SiteAllowanceRefusal } from '#layers/pro-gsc/shared/free-allowance'
 import type { SearchConsolePropertyRead, SiteAddress, SitePropertyMatch, SitePropertyRefusal } from '#layers/pro-gsc/shared/site-property'
+import type { CanonicalHostSuggestion } from './canonical-host-probe'
 import type { CurrentTeamContext } from './require-current-team'
 import { and, eq, isNull, or } from 'drizzle-orm'
+import { matchGscSite } from 'gscdump'
 import { dispatchEvent } from '#domain-events/server'
 import { decideSiteConnect } from '#layers/pro-gsc/shared/free-allowance'
 import { isStalePropertyRefusal, matchSiteProperty, sitePropertyRefusalMessage } from '#layers/pro-gsc/shared/site-property'
@@ -33,6 +35,13 @@ export interface RegisterSiteDeps {
    * copy of the list.
    */
   readSearchConsoleProperties: (options: { refresh: boolean }) => Promise<SearchConsolePropertyRead>
+  /**
+   * Optional canonical host redirect probe. When a `sc-domain:` property is
+   * matched without a pinned page URL, permanent apex <-> `www.` redirects
+   * promote the Site target before insert so Request Indexing and gscdump
+   * register the canonical host in lockstep.
+   */
+  probeCanonicalHost?: (host: string) => Promise<CanonicalHostSuggestion | null>
 }
 
 export type RegisterSiteResult
@@ -98,6 +107,21 @@ export async function registerSite(
   if (match._tag === 'Refused')
     return { _tag: 'PropertyRefused', refusal: match.refusal }
 
+  let target = parsed
+  if (deps.probeCanonicalHost && !input.pageUrl && match.property.siteUrl.startsWith('sc-domain:')) {
+    const redirect = await deps.probeCanonicalHost(parsed.domain)
+    if (redirect && redirect.to !== parsed.domain && matchGscSite(`https://${redirect.to}`, match.property.siteUrl)) {
+      target = { _tag: 'Ok', domain: redirect.to, origin: `https://${redirect.to}` }
+      const targetCandidates = await db.select()
+        .from(sites)
+        .where(and(eq(sites.teamId, team.teamId), or(eq(sites.domain, target.domain), isNull(sites.domain))))
+        .all()
+      const existingTarget = targetCandidates.find(site => connectedSiteDomain(site) === target.domain)
+      if (existingTarget)
+        return { _tag: 'AlreadyConnected', site: existingTarget }
+    }
+  }
+
   // nuxtseo.com checks its site cap before the insert, and so does this. A
   // full Free allowance refuses here, before a local row exists that gscdump
   // would refuse to link. gscdump refuses again at registration, so an
@@ -116,15 +140,15 @@ export async function registerSite(
     // `property` is the Search Console identifier once a property is linked. It
     // starts as the address so the column is never null for a Site whose
     // property has not been matched yet.
-    property: parsed.origin,
-    domain: parsed.domain,
+    property: target.origin,
+    domain: target.domain,
     active: true,
   }).onConflictDoNothing().returning()
 
   if (!site) {
     const raced = await db.select()
       .from(sites)
-      .where(and(eq(sites.teamId, team.teamId), eq(sites.domain, parsed.domain)))
+      .where(and(eq(sites.teamId, team.teamId), eq(sites.domain, target.domain)))
       .get()
     if (raced)
       return { _tag: 'AlreadyConnected', site: raced }
@@ -134,7 +158,7 @@ export async function registerSite(
   // Record the funnel milestone. The Site row is committed here, and an
   // `AlreadyConnected` or a failure returned before this point. `emitFirstProEvent`
   // never throws, so registration keeps its own failure modes.
-  await emitFirstProEvent(db, caller.user.id, 'site_added', { domain: parsed.domain })
+  await emitFirstProEvent(db, caller.user.id, 'site_added', { domain: target.domain })
 
   // Fan out so Search Console links the property matched above. The listener
   // is isolated, so a gscdump failure leaves the Site connected and unlinked,
@@ -143,7 +167,7 @@ export async function registerSite(
     event,
     siteId: site.id,
     teamId: team.teamId,
-    url: parsed.origin,
+    url: target.origin,
     userId: caller.user.id,
     isNew: true,
     gscProperty: {

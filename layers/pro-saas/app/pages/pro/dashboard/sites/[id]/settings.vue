@@ -1,6 +1,8 @@
 <script lang="ts" setup>
+import { onMounted } from 'vue'
 import { useProGscdumpSitemaps } from '#layers/pro-gsc/app/composables/useProGscdump'
 import { useRemoveSite } from '#layers/pro-saas/app/composables/useRemoveSite'
+import { CONNECT_SITE_ROUTE } from '#layers/pro-saas/shared/onboarding'
 import { MISSING_SITE_PATH } from '#layers/pro-saas/shared/site-lookup'
 
 definePageMeta({
@@ -31,6 +33,26 @@ const sitemapsLoading = computed(() =>
 const toast = useToast()
 const confirmOpen = ref(false)
 const { removeSite: removeSiteById, removing } = useRemoveSite()
+const hostSuggestion = ref<{ _tag: 'host-redirects', from: string, to: string } | null>(null)
+
+onMounted(() => {
+  watch(siteId, async (id, _previous, onCleanup) => {
+    hostSuggestion.value = null
+    if (!id)
+      return
+    const controller = new AbortController()
+    onCleanup(() => controller.abort())
+    const response = await $fetch<{ hostSuggestion?: { _tag: 'host-redirects', from: string, to: string } | null }>(
+      `/api/pro/sites/${encodeURIComponent(id)}/gsc-host-suggestion`,
+      { signal: controller.signal },
+    ).catch(() => {
+      // Advisory host-redirect hint; settings stay usable when the probe fails or aborts.
+      return null
+    })
+    if (!controller.signal.aborted && siteId.value === id && response?.hostSuggestion?._tag === 'host-redirects')
+      hostSuggestion.value = response.hostSuggestion
+  }, { immediate: true })
+})
 
 async function removeSite() {
   const name = siteName.value
@@ -53,6 +75,22 @@ async function removeSite() {
   <div class="max-w-2xl space-y-7">
     <div>
       <CardTitle>Site</CardTitle>
+      <UAlert
+        v-if="hostSuggestion"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-corner-up-right"
+        class="mb-4"
+        :title="`${hostSuggestion.from} redirects to ${hostSuggestion.to}`"
+        :description="`Search Console metrics, sitemaps, and automatic IndexNow sending are scoped to ${hostSuggestion.from}. Connect ${hostSuggestion.to} to track the canonical host.`"
+        data-testid="site-host-redirect-warning"
+      >
+        <template #actions>
+          <UButton size="xs" color="neutral" variant="outline" :to="CONNECT_SITE_ROUTE">
+            Connect {{ hostSuggestion.to }}
+          </UButton>
+        </template>
+      </UAlert>
       <UCard>
         <dl class="space-y-4 text-sm">
           <div>

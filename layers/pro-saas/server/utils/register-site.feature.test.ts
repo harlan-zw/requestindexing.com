@@ -260,4 +260,25 @@ describe('registerSite and Search Console ownership', () => {
     expect(result._tag).toBe('Ok')
     expect(dispatchEvent).toHaveBeenCalledWith('pro:site:added', expect.objectContaining({ gscProperty: expect.objectContaining({ siteUrl: propertyUrl }) }))
   })
+
+  it('promotes a sc-domain apex registration to www when the canonical host redirects to www', async () => {
+    const probeCanonicalHost = vi.fn(async (host: string) =>
+      host === 'example.com' ? { _tag: 'host-redirects' as const, from: 'example.com', to: 'www.example.com' } : null,
+    )
+    const result = await registerSite({} as H3Event, ctx, { url: 'sc-domain:example.com' }, {
+      readSiteAllowance: async () => ({ _tag: 'Uncapped' }),
+      readSearchConsoleProperties: owns(property('sc-domain:example.com')),
+      probeCanonicalHost,
+    })
+
+    expect(result._tag).toBe('Ok')
+    if (result._tag === 'Ok') {
+      expect(result.site.domain).toBe('www.example.com')
+      expect(result.site.property).toBe('https://www.example.com')
+    }
+    expect(dispatchEvent).toHaveBeenCalledWith('pro:site:added', expect.objectContaining({
+      url: 'https://www.example.com',
+      gscProperty: expect.objectContaining({ siteUrl: 'sc-domain:example.com' }),
+    }))
+  })
 })
