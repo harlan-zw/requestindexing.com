@@ -10,7 +10,7 @@ export const tables = schema
 
 let _db: ReturnType<typeof drizzle<typeof schema>> | null = null
 
-export function useDrizzle(event?: H3Event) {
+export function useDrizzle(event?: H3Event | Request) {
   if (_db)
     return _db
 

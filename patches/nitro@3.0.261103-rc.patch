@@ -1,11 +1,28 @@
 diff --git a/dist/presets/cloudflare/runtime/_durable.mjs b/dist/presets/cloudflare/runtime/_durable.mjs
 --- a/dist/presets/cloudflare/runtime/_durable.mjs
 +++ b/dist/presets/cloudflare/runtime/_durable.mjs
-@@ -30,6 +30,21 @@
+@@ -16,28 +16,49 @@ const ws = import.meta._websocket ? wsAdapter({
+ var $DurableObject = class extends DurableObject {
+ 	constructor(state, env) {
+ 		super(state, env);
++		globalThis.__env__ = env;
+ 		state.waitUntil(afterNitroReady(nitroApp, () => nitroHooks.callHook("cloudflare:durable:init", this, {
+ 			state,
+ 			env
+ 		})) || Promise.resolve());
+ 		if (import.meta._websocket) ws.handleDurableInit(this, state, env);
+ 	}
+ 	fetch(request) {
++		globalThis.__env__ = this.env;
+ 		augmentReq(request, {
+ 			env: this.env,
+ 			context: this.ctx
+ 		});
  		if (import.meta._websocket && request.headers.get("upgrade") === "websocket") return ws.handleDurableUpgrade(this, request);
  		return nitroApp.fetch(request);
  	}
 +	publish(topic, data) {
++		globalThis.__env__ = this.env;
 +		if (!ws) throw new Error("WebSocket not available");
 +		// CrossWS restores topic subscriptions from socket attachments after hibernation.
 +		for (const socket of this.ctx.getWebSockets()) {
@@ -21,5 +38,16 @@ diff --git a/dist/presets/cloudflare/runtime/_durable.mjs b/dist/presets/cloudfl
 +		}
 +	}
  	alarm() {
++		globalThis.__env__ = this.env;
  		this.ctx.waitUntil(afterNitroReady(nitroApp, () => nitroHooks.callHook("cloudflare:durable:alarm", this)) || Promise.resolve());
  	}
+ 	async webSocketMessage(client, message) {
++		globalThis.__env__ = this.env;
+ 		if (import.meta._websocket) return ws.handleDurableMessage(this, client, message);
+ 	}
+ 	async webSocketClose(client, code, reason, wasClean) {
++		globalThis.__env__ = this.env;
+ 		if (import.meta._websocket) return ws.handleDurableClose(this, client, code, reason, wasClean);
+ 	}
+ };
+ export { $DurableObject, ws };

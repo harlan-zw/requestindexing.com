@@ -1,12 +1,13 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { createRequire, registerHooks } from 'node:module'
 import { dirname, join } from 'node:path'
-import { parse } from 'devalue'
+import { resolveCloudflareBindings, setCloudflareBindings } from '@harlan-zw/nuxt-cloudflare/bindings'
+import { parse, stringify } from 'devalue'
 import { mockEvent } from 'nitro/h3'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 // eslint-disable-next-line antfu/no-import-dist, antfu/no-import-node-modules-by-path -- auth-utils exports its Nuxt module only
 import { getUserSession, setUserSession, USER_SESSION_COOKIE_NAME } from '../node_modules/nuxt-auth-utils/dist/runtime/server/utils/session.js'
-import { migratedSqlite, proDatabase, seedUser } from './utils/pro-database'
+import { d1Binding, migratedSqlite, seedUser } from './utils/pro-database'
 
 // `/_ws` pushes a user's Site sync events. Its sockets live in Nitro's one
 // Durable Object, which hibernates when idle: the sockets stay open, and the
@@ -16,11 +17,8 @@ import { migratedSqlite, proDatabase, seedUser } from './utils/pro-database'
 
 const NITRO = dirname(createRequire(import.meta.url).resolve('nitro/package.json'))
 
-const h = vi.hoisted(() => ({ db: null as unknown }))
-
 vi.mock('nuxt/internal/server-runtime-config', () => ({ useRuntimeConfig: () => ({ appSecret: 'websocket-test-secret-32-characters-long' }) }))
 vi.stubGlobal('getUserSession', getUserSession)
-vi.stubGlobal('useDrizzle', () => h.db)
 
 const nativeHooks = registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -79,11 +77,17 @@ function socketOf(connection: Connection): Socket {
 interface Durable {
   fetch: (request: Request) => Promise<Response>
   publish: (topic: string, data: string) => void
+  alarm: () => void
+  webSocketMessage: (client: Socket, message: string) => Promise<void>
+  webSocketClose: (client: Socket, code: number, reason: string, wasClean: boolean) => Promise<void>
 }
 
+let sqlite: DatabaseSync
+
 // The runtime side of the Durable Object. A wake builds a new isolate: fresh
-// modules, a fresh Durable Object, and new socket objects over the same open
-// connections, as Cloudflare hands back after hibernation.
+// modules, cleared global bindings, a fresh Durable Object, and new socket
+// objects over the same open connections, as Cloudflare hands back after
+// hibernation.
 function runtime() {
   const connections: Connection[] = []
   let awake: Socket[] = []
@@ -99,7 +103,10 @@ function runtime() {
 
   async function wake(): Promise<Durable> {
     vi.resetModules()
+    setCloudflareBindings(undefined)
     awake = connections.map(socketOf)
+    const { useDrizzle } = await import('../layers/core/server/utils/drizzle')
+    vi.stubGlobal('useDrizzle', useDrizzle)
     const { default: socketHandler } = await import('../layers/core/server/routes/_ws')
     vi.doMock(join(NITRO, 'dist/runtime/internal/app.mjs'), () => ({
       useNitroApp: () => ({ fetch: () => new Response(null, { status: 404 }) }),
@@ -115,7 +122,7 @@ function runtime() {
       acceptWebSocket: (socket: Socket) => awake.push(socket),
       getWebSockets: () => awake,
     }
-    return new $DurableObject(state, {}) as Durable
+    return new $DurableObject(state, { DB: d1Binding(sqlite) }) as Durable
   }
 
   return { connections, wake }
@@ -150,12 +157,10 @@ async function broadcast(durable: Durable, userPublicId: string, event: Record<s
 
 const SYNC_FINISHED = { name: 'sites/sync-finished', entityId: 's_1', entityType: 'site', payload: { siteId: 's_1' } }
 
-let sqlite: DatabaseSync
 let signedIn: string
 
 beforeEach(async () => {
   sqlite = migratedSqlite()
-  h.db = proDatabase(sqlite)
   seedUser(sqlite, 1)
   seedUser(sqlite, 2)
   signedIn = await cookieFor({ user: { id: 1 } })
@@ -225,5 +230,45 @@ describe('the /_ws websocket', () => {
     await broadcast(woken, 'u_1', SYNC_FINISHED)
 
     expect(connections.map(connection => connection.received)).toEqual([[SYNC_FINISHED]])
+  })
+
+  it('populates global Cloudflare bindings across Durable Object lifecycle handlers', async () => {
+    const { wake } = runtime()
+    const durable = await wake()
+    expect(resolveCloudflareBindings<{ DB?: D1Database }>()?.DB).toBeDefined()
+
+    setCloudflareBindings(undefined)
+    expect((await durable.fetch(upgradeRequest('/_ws', signedIn))).status).toBe(101)
+    expect(resolveCloudflareBindings<{ DB?: D1Database }>()?.DB).toBeDefined()
+
+    setCloudflareBindings(undefined)
+    durable.publish('user:u_1', stringify(SYNC_FINISHED))
+    expect(resolveCloudflareBindings<{ DB?: D1Database }>()?.DB).toBeDefined()
+
+    setCloudflareBindings(undefined)
+    durable.alarm()
+    expect(resolveCloudflareBindings<{ DB?: D1Database }>()?.DB).toBeDefined()
+
+    const socket = socketOf({ attachment: { n: '/_ws', i: 's1', u: 'https://requestindexing.com/_ws' }, received: [] })
+    setCloudflareBindings(undefined)
+    await durable.webSocketMessage(socket, 'ping')
+    expect(resolveCloudflareBindings<{ DB?: D1Database }>()?.DB).toBeDefined()
+
+    setCloudflareBindings(undefined)
+    await durable.webSocketClose(socket, 1000, 'done', true)
+    expect(resolveCloudflareBindings<{ DB?: D1Database }>()?.DB).toBeDefined()
+  })
+
+  it('resolves D1 directly from a WebSocket upgrade Request without global bindings', async () => {
+    vi.resetModules()
+    setCloudflareBindings(undefined)
+    const { useDrizzle } = await import('../layers/core/server/utils/drizzle')
+    const request = upgradeRequest('/_ws', signedIn) as Request & {
+      runtime?: { cloudflare?: { env: { DB: D1Database } } }
+    }
+    request.runtime = { cloudflare: { env: { DB: d1Binding(sqlite) } } }
+
+    const row = await useDrizzle(request).query.users.findFirst()
+    expect(row?.publicId).toBe('u_1')
   })
 })

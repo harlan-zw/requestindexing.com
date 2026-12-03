@@ -15,7 +15,7 @@ export default defineWebSocketHandler({
     // and it is ignored: trusting it let anyone read another user's events.
     const session = await getUserSession(peer)
     const user = session.user
-      ? await useDrizzle().query.users.findFirst({ where: eq(users.userId, session.user.id) })
+      ? await useDrizzle(peer.request).query.users.findFirst({ where: eq(users.userId, session.user.id) })
       : undefined
     if (!user) {
       peer.close(4401, 'Unauthorized')

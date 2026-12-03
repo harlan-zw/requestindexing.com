@@ -66,7 +66,7 @@ export interface D1DatabaseOptions {
   unavailable?: boolean
 }
 
-export function d1Database(sqlite: DatabaseSync, options: D1DatabaseOptions = {}): ProDatabase {
+export function d1Binding(sqlite: DatabaseSync, options: D1DatabaseOptions = {}): D1Database {
   const unavailable = () => Promise.reject(new Error('D1_ERROR: database unavailable'))
   function roundTrip<T>(read: () => T): Promise<T> {
     options.onRoundTrip?.('statement')
@@ -104,7 +104,11 @@ export function d1Database(sqlite: DatabaseSync, options: D1DatabaseOptions = {}
       throw new Error('D1_ERROR: batch failed')
     return statements.map(statement => statement.results())
   }
-  return d1Drizzle({ prepare, batch } as never, { schema }) as unknown as ProDatabase
+  return { prepare, batch } as unknown as D1Database
+}
+
+export function d1Database(sqlite: DatabaseSync, options: D1DatabaseOptions = {}): ProDatabase {
+  return d1Drizzle(d1Binding(sqlite, options), { schema }) as unknown as ProDatabase
 }
 
 /** A user who owns a personal team with the same id. */
