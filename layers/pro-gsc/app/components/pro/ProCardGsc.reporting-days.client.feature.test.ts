@@ -80,8 +80,9 @@ it('keeps seven reporting days aligned across axis, hover, comparison, drag and 
   expect(host.querySelector('[data-axis]')?.textContent).toContain('19 Thu')
   pointer(chart, 'mousemove', 600)
   await nextTick()
-  expect(host.querySelector('.ui-popover-content')?.textContent).toContain('Thu, Nov 19')
-  expect(host.textContent).toContain('Thu, Nov 12, 2026')
+  const tooltip = document.body.querySelector('.ui-popover-content')?.textContent ?? ''
+  expect(tooltip).toContain('Thu, Nov 19')
+  expect(tooltip).toContain('Thu, Nov 12, 2026')
   expect(host.textContent).toContain('Nov 13 → Nov 19')
   pointer(chart, 'pointerdown', 200)
   pointer(window, 'pointermove', 600)
