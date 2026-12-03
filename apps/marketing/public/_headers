@@ -1,0 +1,9 @@
+# Cloudflare static asset headers. Nitro's cloudflare-module preset picks this
+# file up at build time; @harlan-zw/nuxt-cloudflare checks the rule count.
+
+# Versioned, fingerprinted assets that never change once published.
+/images/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/icons/*
+  Cache-Control: public, max-age=31536000, immutable
