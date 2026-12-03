@@ -138,6 +138,7 @@ export default defineNuxtConfig({
       '/_ipx/**',
       '/_nuxt/**',
       '/api/_nuxt_icon/**',
+      '/_ws',
     ],
   },
 
