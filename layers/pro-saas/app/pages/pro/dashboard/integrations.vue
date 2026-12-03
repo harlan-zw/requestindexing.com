@@ -165,7 +165,7 @@ const bingActionLoading = computed(() => !!bingCard.value
 
     <section id="search-engines" class="mt-6">
       <UiSectionHeader title="Search engines" />
-      <div class="mt-3 divide-y divide-default overflow-hidden rounded-xl border border-default bg-elevated/40">
+      <div class="mt-3 divide-y divide-default overflow-hidden rounded-xl border border-default bg-elevated">
         <IntegrationRow
           name="Google Search Console"
           logo="i-logos-google-icon"

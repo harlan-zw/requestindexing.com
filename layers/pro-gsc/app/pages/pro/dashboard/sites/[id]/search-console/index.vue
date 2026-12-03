@@ -540,7 +540,7 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
             <UiStats :data="demoHeroStats" variant="cards" />
             <div class="h-48 rounded-lg bg-elevated border border-default" />
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div class="rounded-xl border border-default overflow-hidden">
+              <div class="rounded-xl border border-default bg-elevated overflow-hidden">
                 <div class="px-4 py-2.5 border-b border-default">
                   <ProSectionHeader title="Top Keywords" class="!mb-0" />
                 </div>
@@ -556,7 +556,7 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
                   </div>
                 </div>
               </div>
-              <div class="rounded-xl border border-default overflow-hidden">
+              <div class="rounded-xl border border-default bg-elevated overflow-hidden">
                 <div class="px-4 py-2.5 border-b border-default">
                   <ProSectionHeader title="Top Pages" class="!mb-0" />
                 </div>
@@ -602,7 +602,7 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
           <div class="h-48 rounded-lg bg-elevated border border-default" />
           <!-- Live demo tables -->
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div class="rounded-xl border border-default overflow-hidden">
+            <div class="rounded-xl border border-default bg-elevated overflow-hidden">
               <div class="px-4 py-2.5 border-b border-default">
                 <ProSectionHeader title="Top Keywords" class="!mb-0" />
               </div>
@@ -618,7 +618,7 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
                 </div>
               </div>
             </div>
-            <div class="rounded-xl border border-default overflow-hidden">
+            <div class="rounded-xl border border-default bg-elevated overflow-hidden">
               <div class="px-4 py-2.5 border-b border-default">
                 <ProSectionHeader title="Top Pages" class="!mb-0" />
               </div>

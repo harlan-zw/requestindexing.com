@@ -71,7 +71,7 @@ function devicePct(value: string): number {
           class="w-full"
         />
         <template #fallback>
-          <div class="w-full h-6 rounded-md border border-default bg-elevated/50" />
+          <div class="w-full h-6 rounded-md border border-default bg-muted" />
         </template>
       </ClientOnly>
       <UiButton

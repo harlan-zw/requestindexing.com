@@ -26,7 +26,7 @@ const colors = computed(() => {
   if (color === 'info') {
     return {
       ...semanticColors.info,
-      bg: 'bg-elevated/50',
+      bg: 'bg-elevated',
       border: 'border-default',
     }
   }

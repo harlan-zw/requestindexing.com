@@ -168,7 +168,7 @@ onMounted(() => {
     <section
       v-if="promptGate._tag === 'SearchConsoleRequired'"
       aria-labelledby="developers-first-step"
-      class="flex flex-col items-start gap-3 rounded-(--ui-radius) border border-default bg-[color-mix(in_oklab,var(--ui-bg-elevated)_35%,var(--ui-bg))] p-4 shadow-(--elevation-raised) sm:flex-row sm:items-center sm:justify-between sm:gap-6 dark:border-accented"
+      class="flex flex-col items-start gap-3 rounded-(--ui-radius) border border-default bg-elevated p-4 shadow-(--elevation-raised) sm:flex-row sm:items-center sm:justify-between sm:gap-6 dark:border-accented"
     >
       <div class="min-w-0 space-y-0.5">
         <h2 id="developers-first-step" class="text-sm font-medium text-highlighted">
@@ -183,14 +183,14 @@ onMounted(() => {
     <section
       v-else-if="noProperty"
       aria-label="No Search Console property"
-      class="rounded-(--ui-radius) border border-default bg-[color-mix(in_oklab,var(--ui-bg-elevated)_35%,var(--ui-bg))] p-4 shadow-(--elevation-raised) dark:border-accented"
+      class="rounded-(--ui-radius) border border-default bg-elevated p-4 shadow-(--elevation-raised) dark:border-accented"
     >
       <ProNoPropertyNotice :email="session?.gscEmail ?? null" gsc-return-to="/pro/dashboard/developers" heading-tag="h2" />
     </section>
     <section
       v-else-if="promptGate._tag === 'SiteRequired'"
       aria-labelledby="developers-first-step"
-      class="flex flex-col items-start gap-3 rounded-(--ui-radius) border border-default bg-[color-mix(in_oklab,var(--ui-bg-elevated)_35%,var(--ui-bg))] p-4 shadow-(--elevation-raised) sm:flex-row sm:items-center sm:justify-between sm:gap-6 dark:border-accented"
+      class="flex flex-col items-start gap-3 rounded-(--ui-radius) border border-default bg-elevated p-4 shadow-(--elevation-raised) sm:flex-row sm:items-center sm:justify-between sm:gap-6 dark:border-accented"
     >
       <div class="min-w-0 space-y-0.5">
         <h2 id="developers-first-step" class="text-sm font-medium text-highlighted">
@@ -213,7 +213,7 @@ onMounted(() => {
           <h2 id="agents-heading" class="sr-only">
             {{ copy.agentsHeading }}
           </h2>
-          <p class="rounded-(--ui-radius) border border-default bg-muted/60 px-4 py-2.5 text-sm text-muted dark:border-accented">
+          <p class="rounded-(--ui-radius) border border-default bg-elevated px-4 py-2.5 text-sm text-muted dark:border-accented">
             {{ copy.lead }}
           </p>
           <ProAgentSetupPanel place="developers" :route="openRoute" @choose="toggleRow">
@@ -274,7 +274,7 @@ onMounted(() => {
                then the HTTP example, split by hairlines with no box inside. -->
           <div
             v-else-if="keysState?._tag === 'Ready'"
-            class="divide-y divide-default overflow-hidden rounded-(--ui-radius) border border-default bg-[color-mix(in_oklab,var(--ui-bg-elevated)_35%,var(--ui-bg))] shadow-(--elevation-raised) dark:divide-accented dark:border-accented"
+            class="divide-y divide-default overflow-hidden rounded-(--ui-radius) border border-default bg-elevated shadow-(--elevation-raised) dark:divide-accented dark:border-accented"
           >
             <form class="p-4" @submit.prevent="createKey()">
               <UFormField label="Key name" :error="createError || undefined" help="Use a name that tells you where the key is used.">
@@ -368,7 +368,7 @@ onMounted(() => {
                 </p>
                 <!-- `contain: inline-size` keeps the command from widening
                      the panel on a phone. It scrolls beside the copy button. -->
-                <div class="flex items-start rounded-lg border border-default bg-muted [contain:inline-size] dark:border-accented">
+                <div data-surface="well" class="flex items-start rounded-lg border border-default bg-muted [contain:inline-size] dark:border-accented">
                   <pre class="min-w-0 flex-1 overflow-x-auto py-2.5 pl-3 pr-2 font-mono text-sm leading-6 text-default"><code>{{ apiExample.display }}</code></pre>
                   <div class="shrink-0 p-1">
                     <UiCopyButton :text="apiExample.copy" aria-label="Copy HTTP example" purpose="quiet" size="xs" />

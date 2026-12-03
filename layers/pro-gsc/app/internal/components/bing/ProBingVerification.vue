@@ -89,7 +89,7 @@ function checkVerification() {
       <p class="text-sm font-medium text-highlighted">
         1. Add this CNAME record at your DNS provider
       </p>
-      <div class="divide-y divide-default rounded-lg border border-default bg-muted text-sm">
+      <div data-surface="well" class="divide-y divide-default rounded-lg border border-default bg-muted text-sm">
         <div class="flex items-center justify-between gap-3 p-3">
           <span class="shrink-0 text-dimmed">Type</span>
           <span class="font-mono text-default">CNAME</span>

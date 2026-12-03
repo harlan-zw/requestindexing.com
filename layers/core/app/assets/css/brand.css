@@ -84,6 +84,56 @@
   --ui-dashboard-dark-text-muted: var(--color-olive-400);
 }
 
+/* ═══ Surface ladder (canvas vs card) ════════════════════════════════════
+   DESIGN.md pairs warm olive paper (`#f7f7eb`, olive-50) with pure white
+   cards (`#ffffff`). Keep the warm paper strictly on `--ui-bg-canvas`
+   (page backdrop, `.dashboard-theme`, `.bg-verdant`, `.divider-tilt`), while
+   `--ui-bg` (`bg-default`) and `--ui-bg-elevated` (`bg-elevated`) stay crisp
+   white in light mode and cleanly lifted dark olive in dark mode. That way
+   cards, inputs, modals, and `UiCard`/`ProCard` never bleed the canvas into
+   muddy olive boxes. */
+:root {
+  --ui-bg-canvas: var(--color-olive-50);
+  --ui-bg: #fff;
+  --ui-bg-sunken: var(--color-olive-100);
+  --ui-bg-muted: var(--color-olive-100);
+  --ui-bg-elevated: #fff;
+  --ui-bg-accented: var(--color-olive-200);
+  --ui-border-control: var(--color-olive-500);
+  --ui-card-bg: var(--ui-bg-elevated);
+  --ui-card-bg-subtle: var(--ui-bg-elevated);
+  --ui-card-bg-emphasis: var(--ui-bg-elevated);
+  --ui-card-shadow: var(--elevation-raised);
+  --ui-datalist-bg: var(--ui-bg-elevated);
+  --ui-datalist-shadow: var(--elevation-raised);
+  --ui-stat-card-bg: var(--ui-bg-elevated);
+  --ui-stat-card-shadow: var(--elevation-raised);
+  --ui-stat-legible-bg: var(--ui-bg-elevated);
+  --ui-strip-bg: var(--ui-bg-elevated);
+  --ui-doorway-bg: var(--ui-bg-elevated);
+  --ui-empty-bg: var(--ui-bg-elevated);
+  --ui-segmented-track-bg: var(--ui-bg-sunken);
+  --ui-segmented-active-bg: var(--ui-bg-elevated);
+  --ui-dashboard-elevation-raised: var(--elevation-raised);
+}
+
+.dark {
+  --ui-bg-canvas: var(--color-olive-950);
+  --ui-bg: oklch(18% 0.032 105);
+  --ui-bg-sunken: oklch(16% 0.030 105);
+  --ui-bg-muted: oklch(16% 0.030 105);
+  --ui-bg-elevated: oklch(21% 0.034 105);
+  --ui-bg-accented: var(--color-olive-800);
+  --ui-border-control: var(--color-olive-500);
+  --ui-segmented-track-bg: oklch(12% 0.024 105);
+  --ui-segmented-active-bg: var(--ui-bg-elevated);
+}
+
+body,
+.dashboard-theme {
+  background-color: var(--ui-bg-canvas);
+}
+
 /* ═══ Primary text ═══════════════════════════════════════════════════════
    Stock emerald 500 measures 2.5:1 on white, so primary text steps down to
    the 700 stop (5.4:1). Dark mode keeps the 400 shade, which passes. */
@@ -175,14 +225,14 @@
   background:
     radial-gradient(70% 80% at 85% 0%, color-mix(in oklab, var(--ui-primary) 18%, transparent), transparent 65%),
     radial-gradient(55% 70% at 0% 100%, color-mix(in oklab, var(--ui-primary) 10%, transparent), transparent 60%),
-    var(--ui-bg-muted);
+    var(--ui-bg-canvas);
 }
 
 .dark .bg-verdant {
   background:
     radial-gradient(70% 80% at 85% 0%, color-mix(in oklab, var(--ui-primary) 14%, transparent), transparent 65%),
     radial-gradient(55% 70% at 0% 100%, color-mix(in oklab, var(--ui-primary) 8%, transparent), transparent 60%),
-    var(--ui-bg);
+    var(--ui-bg-canvas);
 }
 
 /* Section divider: a tilted slice that lets a hero band bleed into the next
@@ -197,7 +247,7 @@
   position: absolute;
   inset: auto -10px -70px -10px;
   height: 140px;
-  background-color: var(--ui-bg);
+  background-color: var(--ui-bg-canvas);
   transform: rotate(-2deg);
   z-index: 5;
 }

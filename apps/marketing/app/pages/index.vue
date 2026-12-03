@@ -312,7 +312,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
       </UContainer>
     </div>
 
-    <div class="bg-default pt-20">
+    <div class="bg-(--ui-bg-canvas) pt-20">
       <!-- Where Google's own button is -->
       <section class="max-w-7xl mx-auto px-6 lg:px-8 py-16 sm:py-24">
         <div class="grid lg:grid-cols-12 gap-8 lg:gap-16 items-start">
@@ -365,7 +365,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
 
         <div class="rounded-2xl border border-default bg-elevated overflow-hidden">
           <table class="w-full text-left">
-            <thead class="hidden sm:table-header-group bg-muted/60 border-b border-default">
+            <thead class="hidden sm:table-header-group bg-muted border-b border-default">
               <tr>
                 <th scope="col" class="px-6 py-3 text-xs font-semibold uppercase tracking-[0.15em] text-muted w-2/5">
                   Reason
@@ -463,7 +463,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
               <div class="lg:col-span-7 min-w-0" :class="[i % 2 === 1 ? 'lg:order-1' : '']">
                 <!-- Step 1: Google sign-in -->
                 <div v-if="i === 0" class="rounded-xl border border-default bg-elevated shadow-lg overflow-hidden">
-                  <div class="flex items-center gap-2 px-5 py-3 border-b border-default bg-muted/60">
+                  <div class="flex items-center gap-2 px-5 py-3 border-b border-default bg-muted">
                     <div class="flex gap-1.5">
                       <span class="size-2.5 rounded-full bg-red-400" />
                       <span class="size-2.5 rounded-full bg-amber-400" />
@@ -531,7 +531,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
                 </div>
                 <!-- Step 3: the IndexNow protocol request -->
                 <div v-else-if="i === 2" class="rounded-xl border border-default bg-elevated shadow-lg overflow-hidden">
-                  <div class="flex items-center gap-2 px-5 py-3 border-b border-default bg-muted/60">
+                  <div class="flex items-center gap-2 px-5 py-3 border-b border-default bg-muted">
                     <UIcon name="i-heroicons-command-line" class="size-4 text-muted" />
                     <span class="text-xs font-mono text-muted truncate">POST api.indexnow.org/indexnow</span>
                     <UBadge color="neutral" variant="subtle" size="xs" class="ml-auto">
@@ -581,7 +581,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
                       </UBadge>
                     </div>
                   </div>
-                  <div class="px-5 py-3 bg-muted/60 border-t border-default">
+                  <div class="px-5 py-3 bg-muted border-t border-default">
                     <span class="text-xs text-muted">Illustrative example. Each row is a change in Google's URL Inspection result.</span>
                   </div>
                 </div>

@@ -102,7 +102,7 @@ const secondaryLinks: NavigationMenuItem[] = [{
     <!-- Admin layout -->
     <div v-else class="flex min-h-screen">
       <!-- Fixed Sidebar -->
-      <aside class="hidden lg:flex flex-col w-64 shrink-0 fixed top-0 bottom-0 left-0 border-r border-[var(--ui-border)] bg-[var(--ui-bg)]">
+      <aside class="hidden lg:flex flex-col w-64 shrink-0 fixed top-0 bottom-0 left-0 border-r border-[var(--ui-border)] bg-(--ui-bg-canvas)">
         <div class="flex-1 overflow-y-auto p-4 space-y-6">
           <!-- Logo -->
           <NuxtLink to="/admin" class="flex items-center gap-2">

@@ -19,7 +19,7 @@ const agent = defineModel<AgentSetupRoute | null>('agent', { default: null })
     <!-- Skip leads the step on its own quiet line, as on gscdump.com, so a
          reader without an agent finds the web steps before the choices. It
          stacks on a phone. -->
-    <div class="flex flex-col gap-1 rounded-(--ui-radius) border border-default bg-muted/60 px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+    <div class="flex flex-col gap-1 rounded-(--ui-radius) border border-default bg-elevated px-4 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <p class="text-sm text-muted">
         {{ copy.skipLead }}
       </p>

@@ -338,7 +338,7 @@ const submissionsRoute = computed(() => expandProSiteRoute(proSiteFeatureManifes
         </UiAlert>
         <div
           v-else-if="engineId && canWrite"
-          class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-default bg-muted/60 px-3.5 py-2.5"
+          class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-default bg-elevated px-3.5 py-2.5"
           data-testid="daily-submission-quota"
         >
           <div class="flex flex-wrap items-center gap-2.5">

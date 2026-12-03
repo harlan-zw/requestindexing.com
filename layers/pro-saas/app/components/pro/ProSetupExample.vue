@@ -19,7 +19,7 @@ function opened(event: Event) {
 <template>
   <div
     v-if="layout === 'panel'"
-    class="overflow-hidden rounded-(--ui-radius) border border-default bg-[color-mix(in_oklab,var(--ui-bg-elevated)_35%,var(--ui-bg))] shadow-(--elevation-raised) dark:border-accented"
+    class="overflow-hidden rounded-(--ui-radius) border border-default bg-elevated shadow-(--elevation-raised) dark:border-accented"
     data-testid="setup-example"
   >
     <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-default px-4 py-2.5 text-sm dark:border-accented">

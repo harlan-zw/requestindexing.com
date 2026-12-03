@@ -598,7 +598,7 @@ function formatDate(value: string) {
           </p>
 
           <form v-if="showKeyForm" class="space-y-5" novalidate @submit.prevent="saveKey">
-            <div v-if="draft._tag === 'ready'" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-muted/30 px-3.5 py-2.5">
+            <div v-if="draft._tag === 'ready'" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-elevated px-3.5 py-2.5">
               <div class="min-w-0">
                 <p class="text-xs font-medium text-muted">
                   Your generated key file
@@ -653,7 +653,7 @@ function formatDate(value: string) {
               </button>
             </div>
 
-            <div v-if="draft._tag === 'ready' && setupMethod === 'agent'" class="space-y-3 rounded-lg border border-default p-4">
+            <div v-if="draft._tag === 'ready' && setupMethod === 'agent'" class="space-y-3 rounded-lg border border-default bg-elevated p-4">
               <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
                   <span v-for="mark in CODING_AGENT_MARKS" :key="mark.label" class="inline-flex items-center gap-1">
@@ -678,7 +678,7 @@ function formatDate(value: string) {
               </p>
             </div>
 
-            <div v-else-if="draft._tag === 'ready'" class="space-y-3 rounded-lg border border-default p-4">
+            <div v-else-if="draft._tag === 'ready'" class="space-y-3 rounded-lg border border-default bg-elevated p-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="font-mono text-xs text-muted">{{ draft.file.requiresRouteHelp ? draft.file.address : `public/${draft.file.name}` }}</span>
                 <span class="text-xs text-muted">{{ draft.file.requiresRouteHelp ? 'Serve this exact key as UTF-8 plain text at that URL.' : 'Publish the file at your site root so HTTPS returns only the key.' }}</span>
@@ -890,7 +890,7 @@ function formatDate(value: string) {
         </p>
 
         <form v-if="editingKey" class="space-y-5" novalidate @submit.prevent="saveKey">
-          <div v-if="draft._tag === 'ready'" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-muted/30 px-3.5 py-2.5">
+          <div v-if="draft._tag === 'ready'" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-elevated px-3.5 py-2.5">
             <div class="min-w-0">
               <p class="text-xs font-medium text-muted">
                 Your generated key file

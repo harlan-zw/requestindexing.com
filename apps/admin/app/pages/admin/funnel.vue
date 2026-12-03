@@ -120,7 +120,7 @@ function inspectStage(key: string) {
         {{ report.period.from }} to {{ report.period.to }}, inclusive · UTC · Updated {{ timestamp(report.capturedAt) }}
       </p>
       <dl class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div class="rounded-lg border border-default p-5">
+        <div class="rounded-lg border border-default bg-elevated p-5">
           <dt class="text-sm text-muted">
             Signups
           </dt>
@@ -128,7 +128,7 @@ function inspectStage(key: string) {
             {{ report.total }}
           </dd>
         </div>
-        <div class="rounded-lg border border-default p-5">
+        <div class="rounded-lg border border-default bg-elevated p-5">
           <dt class="text-sm text-muted">
             Finished setup
           </dt>
@@ -136,7 +136,7 @@ function inspectStage(key: string) {
             {{ report.setupCompleted }}
           </dd>
         </div>
-        <div class="rounded-lg border border-default p-5">
+        <div class="rounded-lg border border-default bg-elevated p-5">
           <dt class="text-sm text-muted">
             Setup unfinished
           </dt>
@@ -161,7 +161,7 @@ function inspectStage(key: string) {
         <p class="text-sm text-muted">
           {{ copy.timingHelp }}
         </p>
-        <div class="overflow-x-auto rounded-lg border border-default">
+        <div class="overflow-x-auto rounded-lg border border-default bg-elevated">
           <table class="w-full min-w-2xl text-left text-sm tabular-nums">
             <thead>
               <tr>
@@ -268,14 +268,14 @@ function inspectStage(key: string) {
         </p>
       </section>
 
-      <p v-if="!report.total" class="rounded-lg border border-default p-6 text-muted">
+      <p v-if="!report.total" class="rounded-lg border border-default bg-elevated p-6 text-muted">
         No signups match this period and source. Choose another date range or source.
       </p>
       <section aria-labelledby="signup-trend-heading" class="space-y-3">
         <h2 id="signup-trend-heading" class="text-lg font-semibold">
           Signups by day
         </h2>
-        <div class="overflow-x-auto rounded-lg border border-default p-4">
+        <div class="overflow-x-auto rounded-lg border border-default bg-elevated p-4">
           <div class="flex h-36 items-end gap-1" :style="{ minWidth: `${report.days.length * 9}px` }" role="img" :aria-label="`${report.total} signups from ${report.period.from} to ${report.period.to}. Exact daily counts are in the table below.`">
             <div v-for="day in report.days" :key="day.date" class="flex-1 h-full flex items-end" :title="`${day.date}: ${day.count} signups`">
               <div class="w-full bg-info rounded-sm" :style="{ height: `${day.count / maxSignups * 100}%` }" />
@@ -324,7 +324,7 @@ function inspectStage(key: string) {
         <p class="text-sm text-muted">
           Each funnel row requires all preceding milestones. Progress after the signup period is included. Missing evidence is not proof of abandonment.
         </p>
-        <div class="overflow-x-auto rounded-lg border border-default">
+        <div class="overflow-x-auto rounded-lg border border-default bg-elevated">
           <table class="w-full text-left text-sm tabular-nums">
             <caption class="sr-only">
               Signup cohort conversion through recorded onboarding milestones
@@ -383,7 +383,7 @@ function inspectStage(key: string) {
         <p class="text-sm text-muted">
           Each signup without Google counts once, at its latest connect record. A signup from before connect attempts were recorded shows No connect attempt recorded.
         </p>
-        <div class="overflow-x-auto rounded-lg border border-default">
+        <div class="overflow-x-auto rounded-lg border border-default bg-elevated">
           <table class="w-full text-left text-sm tabular-nums">
             <caption class="sr-only">
               Signups without Google, by their latest connect record
@@ -422,7 +422,7 @@ function inspectStage(key: string) {
             Filter users
           </UButton>
         </form>
-        <div class="overflow-x-auto rounded-lg border border-default">
+        <div class="overflow-x-auto rounded-lg border border-default bg-elevated">
           <table class="w-full text-left text-sm">
             <thead class="bg-muted">
               <tr>

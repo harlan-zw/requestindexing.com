@@ -30,7 +30,7 @@ const sections = [
 </script>
 
 <template>
-  <div class="min-h-screen bg-default text-default">
+  <div class="min-h-screen bg-(--ui-bg-canvas) text-default">
     <div class="max-w-7xl mx-auto px-6 py-8 grid grid-cols-1 lg:grid-cols-[220px_1fr] gap-10">
       <aside class="lg:sticky lg:top-6 self-start space-y-6">
         <div class="space-y-1">
