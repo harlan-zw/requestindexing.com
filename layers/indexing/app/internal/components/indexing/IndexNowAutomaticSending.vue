@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import type { IndexNowConnectionV1 } from '@gscdump/contracts/v1'
+import type { GscdumpV1OperationResponse } from '@gscdump/sdk/v1'
 import { computed, ref } from 'vue'
 import { viewAutomaticSending } from '#layers/indexing/shared/submissions'
 import { AUTOMATIC_SENDING_COPY, describeAutomaticSending } from '#layers/indexing/shared/submissions-copy'
 import { useProGscdump } from '#layers/pro-gsc/app/composables/useProGscdump/useProGscdump'
+
+type IndexNowConnectionResponse = GscdumpV1OperationResponse<'partner.sites.indexing.indexnow.connection.get'>['data']
 
 // The automatic sending switch (gscdump.com ADR-0031). gscdump owns the state;
 // this reads it from the connection and writes it with one PATCH. The verify
@@ -24,7 +27,7 @@ const { connection, engineSiteId, canWrite, bare = false, preventTurnOn = false,
   preventTurnOnReason?: string | null
 }>()
 
-const emit = defineEmits<{ updated: [connection: IndexNowConnectionV1] }>()
+const emit = defineEmits<{ updated: [connection: IndexNowConnectionResponse] }>()
 
 const gscdump = useProGscdump()
 const busy = ref(false)

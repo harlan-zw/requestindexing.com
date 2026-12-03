@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { IndexNowConnectionV1 } from '@gscdump/contracts/v1'
+import type { GscdumpV1OperationResponse } from '@gscdump/sdk/v1'
 import type { IndexingSite } from '@nuxtseo/pro-indexing/shared/source'
 import IndexingSubmissionsCard from '@nuxtseo/pro-indexing/app/components/IndexingSubmissionsCard.vue'
 import { detectPreviewSiteSignals } from '@nuxtseo/pro-shell/shared/preview-site'
@@ -57,7 +57,7 @@ const indexNowKey = computed(() => {
 
 // The switch writes the connection; the card's summary reads it through the
 // Site's receipt window, so that read refreshes too.
-async function onAutomaticChanged(connection: IndexNowConnectionV1) {
+async function onAutomaticChanged(connection: GscdumpV1OperationResponse<'partner.sites.indexing.indexnow.connection.get'>['data']) {
   indexNowConnection.data.value = connection
   await refreshSubmissionWindow()
 }

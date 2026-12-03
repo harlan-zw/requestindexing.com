@@ -22,7 +22,6 @@ import {
   decodeIndexNowKeyFilename,
   describeIndexNowVerificationFailure,
   detectUnsupportedIndexNowHost,
-  extractIndexNowDiagnostic,
   indexNowChangedUrlSample,
 } from '#layers/indexing/shared/indexnow-onboarding'
 import { shouldTurnOnAutomaticSending } from '#layers/indexing/shared/submissions'
@@ -161,7 +160,7 @@ const verificationFailure = computed(() => {
   return describeIndexNowVerificationFailure(
     setup.value.reason,
     setup.value.host,
-    extractIndexNowDiagnostic(setup.value),
+    setup.value.diagnostic ?? null,
   )
 })
 
@@ -175,7 +174,7 @@ const verificationAgentPrompt = computed(() => {
     key: savedDownload.value?.key ?? null,
     requiresRouteHelp: savedDownload.value?.requiresRouteHelp ?? false,
     failureReason: setup.value._tag === 'verification-required' ? setup.value.reason : null,
-    diagnostic: setup.value._tag === 'verification-required' ? extractIndexNowDiagnostic(setup.value) : null,
+    diagnostic: setup.value._tag === 'verification-required' ? (setup.value.diagnostic ?? null) : null,
   })
 })
 
