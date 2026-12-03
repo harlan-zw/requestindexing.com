@@ -38,6 +38,10 @@ function clusterTo(pathPattern: string): string {
   // The URLs page searches on a substring, so send the prefix without the wildcard.
   return withQuery(urlsRoute, { search: pathPattern.replace(/\/\*$/, '/'), status: 'not_indexed' })
 }
+
+function urlTo(url: string): string {
+  return withQuery(urlsRoute, { search: url, status: 'not_indexed' })
+}
 </script>
 
 <template>
@@ -81,6 +85,27 @@ function clusterTo(pathPattern: string): string {
       </ul>
       <p v-if="unclustered > 0" class="mt-2 text-mini text-dimmed">
         {{ unclustered.toLocaleString() }} more refused URLs sit in routes with one URL each.
+      </p>
+      <p v-if="partial" class="mt-1 text-mini text-dimmed">
+        Grouped from {{ report.rejectedTotal.toLocaleString() }} of {{ refusedTotal.toLocaleString() }} refused URLs.
+      </p>
+    </template>
+
+    <template v-else-if="report.unclusteredUrls.length">
+      <ul class="space-y-1">
+        <li v-for="item in report.unclusteredUrls" :key="item.url">
+          <NuxtLink
+            :to="urlTo(item.url)"
+            class="flex min-h-11 items-center gap-2.5 rounded-md px-2 py-1 transition-colors hover:bg-elevated/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:min-h-0"
+          >
+            <span class="size-1.5 shrink-0 rounded-full bg-(--ui-border-accented)" />
+            <span class="min-w-0 flex-1 truncate font-mono text-xs text-default" :title="item.url">{{ item.pathname }}</span>
+            <span class="shrink-0 text-xs font-semibold numerals-display text-default">1</span>
+          </NuxtLink>
+        </li>
+      </ul>
+      <p v-if="report.rejectedTotal > report.unclusteredUrls.length" class="mt-2 text-mini text-dimmed">
+        Showing {{ report.unclusteredUrls.length.toLocaleString() }} of {{ report.rejectedTotal.toLocaleString() }} refused URLs on single routes.
       </p>
       <p v-if="partial" class="mt-1 text-mini text-dimmed">
         Grouped from {{ report.rejectedTotal.toLocaleString() }} of {{ refusedTotal.toLocaleString() }} refused URLs.

@@ -529,6 +529,7 @@ Keep the exact URL and host through sign-in, consent, connection, and recovery.
 | Saved-page missing inspection field | Not reported by Google |
 | Saved-page coverage label | Google coverage state |
 | Saved-page details action | View inspection details |
+| Saved-page open indexing | Open Indexing |
 | Saved-page account pending | This Site is being connected to Search Console. Refresh its status in a moment. |
 | Saved-page read access | the Search Console read access string in Connect Google assets, verbatim |
 | Saved-page retry | Retry |
@@ -1051,6 +1052,9 @@ The fleet Indexing tabs (Overview, Issues, Changes) and the per-Site indexing se
 | Site breakdown, no coverage yet | Google has not reported coverage for this Site yet. The breakdown appears after the first Search Console sync. | Site is capitalised (GLOSSARY.md) |
 | Site breakdown, all indexed | Every inspected URL is indexed, so there is nothing to break down. | The counts are URL Inspection results |
 | Diagnosis site-wide line | {indexed} URLs indexed site-wide. | The section default draws no scope line. The headline names one part of the Site, so this line gives the whole |
+| Cohort comparison, grouped | {count} inspected URLs compared across {groups} groups | Request Indexing compares URL Inspection results, not crawled pages |
+| Cohort comparison, single | {count} inspected URLs compared | Request Indexing compares URL Inspection results, not crawled pages |
+| Cohort row detail | {notIndexed} of {total} URLs not indexed · {rest} across the rest | Clarifies that the cohort percentage is the not-indexed share |
 | URL row, Search Console link | Inspect in Search Console | The product names the tool in full |
 | Fleet tabs | Overview, Issues, Changes | Fleet page tab strip |
 | Copy export | Copy as Markdown | Fleet Overview toolbar |

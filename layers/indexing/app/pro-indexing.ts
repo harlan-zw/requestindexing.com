@@ -30,6 +30,11 @@ export const PRO_INDEXING_COPY_OVERRIDES = {
   diagnosis: {
     scope: '{indexed} URLs indexed site-wide.',
   },
+  cohorts: {
+    comparedGroups: '{count} inspected URLs compared across {groups} groups',
+    compared: '{count} inspected URLs compared',
+    cellDetail: '{notIndexed} of {total} URLs not indexed · {rest} across the rest',
+  },
   urls: {
     inspectInGsc: 'Inspect in Search Console',
   },
