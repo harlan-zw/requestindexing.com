@@ -550,7 +550,8 @@ function onApplySavedFilter(id: string) {
              and its chrome while a later surface fills it. -->
         <div
           v-if="$slots.annotations"
-          class="flex items-center gap-0.5 p-[3px] rounded-lg bg-[var(--ui-bg-elevated)]/60 border border-default"
+          data-surface="well"
+          class="flex items-center gap-0.5 p-[3px] rounded-lg bg-muted border border-default"
           role="group"
           aria-label="Chart annotations"
         >

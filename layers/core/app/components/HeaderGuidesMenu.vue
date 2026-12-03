@@ -31,7 +31,7 @@ const categories = GUIDE_NAV_CATEGORIES
       </div>
     </div>
 
-    <div class="col-span-2 border-t border-default bg-[var(--ui-bg-elevated)]/50">
+    <div class="col-span-2 border-t border-default bg-muted">
       <NuxtLink
         to="/guides"
         class="flex items-center justify-center gap-2 px-4 py-2 text-[13px] text-muted hover:text-default transition-colors group"

@@ -30,7 +30,8 @@ const { gridLayout, setGridLayout, gridExpanded, showLayoutControls } = useFleet
       role="group"
       aria-label="Layout"
       :class="gridLayout ? '' : 'ml-auto'"
-      class="flex items-center gap-0.5 p-[3px] rounded-lg bg-[var(--ui-bg-elevated)]/60 ring-1 ring-inset ring-default/80 dark:ring-default"
+      data-surface="well"
+      class="flex items-center gap-0.5 p-[3px] rounded-lg bg-muted ring-1 ring-inset ring-default/80 dark:ring-default"
     >
       <button
         v-for="opt in LAYOUT_OPTIONS"

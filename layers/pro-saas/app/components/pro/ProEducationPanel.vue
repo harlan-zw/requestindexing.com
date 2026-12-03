@@ -14,7 +14,7 @@ const open = ref(defaultOpen)
 </script>
 
 <template>
-  <div class="rounded-lg border border-default overflow-hidden">
+  <div class="rounded-lg border border-default bg-elevated overflow-hidden">
     <UiButton
       type="button"
       purpose="quiet"

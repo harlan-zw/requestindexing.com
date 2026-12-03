@@ -110,7 +110,7 @@ const scrollBody = { padding: 0, margin: 0 } as const
           </UiEmptyState>
         </NuxtLayout>
 
-        <div v-else class="flex min-h-dvh flex-col bg-default">
+        <div v-else class="flex min-h-dvh flex-col bg-(--ui-bg-canvas)">
           <Header />
 
           <main class="flex flex-1 items-center justify-center px-4 py-16">

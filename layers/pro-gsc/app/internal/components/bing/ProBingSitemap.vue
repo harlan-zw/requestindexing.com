@@ -58,7 +58,7 @@ function sitemapPath(url: string): string {
     </UiAlert>
 
     <template v-else-if="sitemap">
-      <div v-if="sitemap._tag === 'missing'" class="mt-3 flex flex-col gap-3 rounded-lg border border-default p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div v-if="sitemap._tag === 'missing'" class="mt-3 flex flex-col gap-3 rounded-lg border border-default bg-elevated p-4 sm:flex-row sm:items-center sm:justify-between">
         <p class="text-sm text-muted">
           Bing lists no sitemap for this Site. Submit one so Bing finds your new pages.
         </p>

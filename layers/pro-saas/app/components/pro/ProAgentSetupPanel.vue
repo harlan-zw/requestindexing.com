@@ -45,8 +45,7 @@ const primaryStep = computed(() => steps.value.find(step => step.action)?.key ??
   <div
     role="group"
     :aria-label="copy.groupLabel"
-    class="@container divide-y divide-default overflow-hidden rounded-(--ui-radius) border border-default shadow-(--elevation-raised) dark:divide-accented dark:border-accented"
-    :class="place === 'developers' ? 'bg-[color-mix(in_oklab,var(--ui-bg-elevated)_35%,var(--ui-bg))]' : 'bg-elevated'"
+    class="@container divide-y divide-default overflow-hidden rounded-(--ui-radius) border border-default bg-elevated shadow-(--elevation-raised) dark:divide-accented dark:border-accented"
   >
     <div
       v-for="option in AGENT_SETUP_OPTIONS"
@@ -151,7 +150,7 @@ const primaryStep = computed(() => steps.value.find(step => step.action)?.key ??
           <!-- `contain: inline-size` keeps a long command from widening the
                panel, which would clip it and the copy button on a phone.
                The commands scroll beside the copy button instead. -->
-          <div class="flex items-start rounded-lg border border-default bg-muted [contain:inline-size]">
+          <div data-surface="well" class="flex items-start rounded-lg border border-default bg-muted [contain:inline-size]">
             <pre class="min-w-0 flex-1 overflow-x-auto py-2.5 pl-3 pr-2 font-mono text-sm leading-6 text-default"><code>{{ CODING_AGENT_COMMANDS }}</code></pre>
             <div class="shrink-0 p-1">
               <UiCopyButton :text="CODING_AGENT_COMMANDS" :aria-label="copy.copyCommands" purpose="quiet" size="xs" />

@@ -308,7 +308,7 @@ watch([() => siteId, () => session.value?.team?.teamId], () => {
           </p>
         </li>
       </ul>
-      <p v-if="rows.length" class="bg-muted/60 px-4 py-2.5 text-sm text-muted">
+      <p v-if="rows.length" class="bg-muted px-4 py-2.5 text-sm text-muted">
         {{ copy.sampleLimit }}
       </p>
     </div>

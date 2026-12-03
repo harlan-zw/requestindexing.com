@@ -229,7 +229,7 @@ async function removeSite() {
     </UiEmptyState>
 
     <div v-else-if="rows.length" class="overflow-hidden rounded-xl border border-default bg-default">
-      <div class="flex min-h-16 flex-wrap items-center gap-3 border-b border-default bg-elevated/60 px-5 py-3.5">
+      <div class="flex min-h-16 flex-wrap items-center gap-3 border-b border-default bg-muted px-5 py-3.5">
         <span class="text-base font-semibold text-highlighted">All Sites</span>
         <NuxtLink
           v-if="siteAllowance"

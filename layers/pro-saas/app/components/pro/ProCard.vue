@@ -50,10 +50,7 @@ const titleClass = {
 <template>
   <div class="flex flex-col">
     <div
-      class="relative overflow-hidden rounded-xl border border-default flex flex-col flex-1"
-      :class="[
-        variant === 'subtle' ? 'bg-[var(--ui-bg-elevated)]/5' : 'bg-[var(--ui-bg-elevated)]/35',
-      ]"
+      class="relative overflow-hidden rounded-xl border border-default bg-elevated shadow-(--ui-card-shadow) flex flex-col flex-1"
     >
       <!-- Header slot -->
       <div v-if="slots.header" class="relative border-b border-default shrink-0" :class="headerClass">

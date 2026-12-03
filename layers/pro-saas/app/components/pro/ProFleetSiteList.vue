@@ -141,7 +141,7 @@ const gridStyle = computed(() => gridCols ? { gridTemplateColumns: gridCols } : 
          would repeat its own row. Its cells line up under the metric columns. -->
     <div
       v-if="isTableLike && sites.length > 1 && $slots['aggregate-row'] && !gridLayout"
-      class="hidden md:grid items-center gap-3 px-3 border-b border-default bg-elevated/30"
+      class="hidden md:grid items-center gap-3 px-3 border-b border-default bg-muted"
       :class="view === 'graph-per-site' ? 'py-2' : 'py-3'"
       :style="gridStyle"
     >
@@ -170,7 +170,7 @@ const gridStyle = computed(() => gridCols ? { gridTemplateColumns: gridCols } : 
          per-Site cards below it. -->
     <div
       v-if="isTableLike && sites.length > 1 && $slots['aggregate-row-mobile'] && !gridLayout"
-      class="md:hidden flex items-center justify-between gap-3 px-3 py-2.5 border-b border-default bg-elevated/30"
+      class="md:hidden flex items-center justify-between gap-3 px-3 py-2.5 border-b border-default bg-muted"
     >
       <div class="flex items-baseline gap-2 min-w-0">
         <button
@@ -195,7 +195,7 @@ const gridStyle = computed(() => gridCols ? { gridTemplateColumns: gridCols } : 
     <!-- The summed chart under the All sites row (graph-per-site). -->
     <div
       v-if="view === 'graph-per-site' && sites.length > 1 && $slots['aggregate-detail'] && aggregateExpanded && !gridLayout"
-      class="px-4 pt-1 pb-2 border-b border-default bg-elevated/20"
+      class="px-4 pt-1 pb-2 border-b border-default bg-muted"
     >
       <slot name="aggregate-detail" />
     </div>
@@ -206,7 +206,7 @@ const gridStyle = computed(() => gridCols ? { gridTemplateColumns: gridCols } : 
          full-width card rather than half a grid next to an empty slot. -->
     <div v-if="gridLayout" class="grid grid-cols-1 gap-5 items-start" :class="renderSites.length === 1 ? '' : 'sm:grid-cols-2'">
       <div v-for="site in renderSites" :key="site.id" class="group/card space-y-2 min-w-0">
-        <div class="border border-default rounded-xl px-3 py-1.5 bg-elevated/20 hover:bg-elevated/40 transition-colors flex items-center gap-3 min-h-11">
+        <div class="border border-default rounded-xl px-3 py-1.5 bg-elevated hover:bg-muted transition-colors flex items-center gap-3 min-h-11">
           <ProSiteIdentity
             :url="site.domain"
             :name="site.name"

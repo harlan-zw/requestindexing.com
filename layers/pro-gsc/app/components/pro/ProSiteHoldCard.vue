@@ -60,7 +60,7 @@ const isUnknown = computed(() => hold === 'size_unknown')
     <!-- Capacity bar for size_limit and sitemap_limit (neutral surface, emerald-to-soft-amber plain fill) -->
     <div
       v-if="isLimitHold"
-      class="mt-4 rounded-lg border border-default bg-muted/60 px-3.5 py-3 text-left"
+      class="mt-4 rounded-lg border border-default bg-elevated px-3.5 py-3 text-left"
     >
       <div class="flex flex-wrap items-baseline justify-between gap-2 text-xs">
         <span class="text-muted">

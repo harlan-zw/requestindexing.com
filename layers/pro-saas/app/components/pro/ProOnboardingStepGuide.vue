@@ -22,7 +22,7 @@ const headingId = computed(() => `step-guide-${name}-title`)
   <aside
     :aria-labelledby="headingId"
     :data-step-guide="name"
-    class="space-y-4 rounded-(--ui-radius) border border-default bg-[color-mix(in_oklab,var(--ui-bg-elevated)_35%,var(--ui-bg))] p-5 shadow-(--elevation-raised) dark:border-accented"
+    class="space-y-4 rounded-(--ui-radius) border border-default bg-elevated p-5 shadow-(--elevation-raised) dark:border-accented"
   >
     <div class="space-y-1.5">
       <h2 :id="headingId" class="text-base font-medium text-highlighted">
@@ -47,7 +47,7 @@ const headingId = computed(() => `step-guide-${name}-title`)
 
     <!-- The rows match the First Site report's: the URL in mono, then an
          amber dot with Google's coverage state, because none is indexed. -->
-    <div v-if="guide.example" class="rounded-md border border-default bg-default/60 px-3 py-2.5 dark:border-accented">
+    <div v-if="guide.example" class="rounded-md border border-default bg-default px-3 py-2.5 dark:border-accented">
       <p class="text-sm font-medium text-muted">
         {{ guide.example.label }}
       </p>

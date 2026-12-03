@@ -212,7 +212,7 @@ const columns = computed<UiTableColumn<CountryTableRow>[]>(() => {
     @sort-column="toggleSort"
   >
     <template #skeleton>
-      <div class="bg-[var(--ui-bg-elevated)]/50 px-5 py-3 border-b border-default">
+      <div class="bg-muted px-5 py-3 border-b border-default">
         <div class="flex gap-8">
           <UiSkeleton class="h-3" :index="0" :base="80" :range="20" />
           <UiSkeleton class="h-3" :index="1" :base="48" :range="16" />

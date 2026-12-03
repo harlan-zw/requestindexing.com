@@ -205,7 +205,7 @@ useSeoMeta({ title: 'Set up Request Indexing' })
         <ProGscScopeMissingAlert v-if="gsc._tag === 'ScopeMissing'" />
         <ProGscConnectReturnAlert v-else-if="gscReturn" :result="gscReturn" />
 
-        <div v-if="gscConnected" class="flex items-center gap-2 rounded-lg border border-default bg-elevated/40 px-3 py-3">
+        <div v-if="gscConnected" class="flex items-center gap-2 rounded-lg border border-default bg-elevated px-3 py-3">
           <UIcon name="i-heroicons-check-circle" class="size-5 shrink-0 text-primary" aria-hidden="true" />
           <div class="min-w-0">
             <p class="text-sm font-medium text-highlighted">

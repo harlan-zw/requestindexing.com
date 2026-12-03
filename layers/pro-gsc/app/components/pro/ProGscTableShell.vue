@@ -364,9 +364,9 @@ function onApplySaved(id: string) {
     </div>
 
     <!-- Loading skeleton (cold-load only; in-place refetches keep loaded rows visible and dimmed) -->
-    <div v-if="isLoading && !isLoadingMore && !rows.length" class="rounded-xl border border-default overflow-hidden">
+    <div v-if="isLoading && !isLoadingMore && !rows.length" class="rounded-xl border border-default bg-elevated overflow-hidden">
       <slot name="skeleton">
-        <div class="bg-[var(--ui-bg-elevated)]/50 px-5 py-3 border-b border-default">
+        <div class="bg-muted px-5 py-3 border-b border-default">
           <div class="flex gap-8">
             <UiSkeleton class="h-3" :index="0" :base="64" :range="20" />
             <UiSkeleton class="h-3" :index="1" :base="48" :range="16" />
@@ -390,12 +390,12 @@ function onApplySaved(id: string) {
     </div>
 
     <!-- Error state -->
-    <div v-else-if="blockingError" class="rounded-xl border border-dashed border-default bg-[var(--ui-bg-elevated)]/5">
+    <div v-else-if="blockingError" class="rounded-xl border border-dashed border-default bg-elevated">
       <ProGscdumpError :error="blockingError" @retry="$emit('retry')" />
     </div>
 
     <!-- Empty state -->
-    <div v-else-if="!rows.length && !isLoading" data-testid="table-empty-state" class="rounded-xl border border-dashed border-default bg-[var(--ui-bg-elevated)]/5 py-16">
+    <div v-else-if="!rows.length && !isLoading" data-testid="table-empty-state" class="rounded-xl border border-dashed border-default bg-elevated py-16">
       <div class="text-center max-w-sm mx-auto">
         <div class="inline-flex items-center justify-center size-14 rounded-2xl bg-accented mb-4">
           <UiIcon :name="emptyIcon" class="size-7 text-dimmed" />

@@ -298,7 +298,7 @@ async function connect(value: string, source: 'field' | 'list') {
           <li
             v-for="site in connectedSites"
             :key="site.siteId"
-            class="flex items-center gap-2 rounded-lg border border-default bg-elevated/40 px-3 py-2"
+            class="flex items-center gap-2 rounded-lg border border-default bg-elevated px-3 py-2"
           >
             <UIcon name="i-heroicons-check-circle" class="size-5 shrink-0 text-primary" aria-hidden="true" />
             <span class="truncate text-sm text-highlighted">{{ site.domain || site.property }}</span>
@@ -313,7 +313,7 @@ async function connect(value: string, source: 'field' | 'list') {
           <li
             v-for="site in connectedSites"
             :key="site.siteId"
-            class="flex items-center gap-2 rounded-lg border border-default bg-elevated/40 px-3 py-2"
+            class="flex items-center gap-2 rounded-lg border border-default bg-elevated px-3 py-2"
           >
             <UIcon name="i-heroicons-check-circle" class="size-5 shrink-0 text-primary" aria-hidden="true" />
             <span class="truncate text-sm text-highlighted">{{ site.domain || site.property }}</span>
@@ -460,7 +460,7 @@ async function connect(value: string, source: 'field' | 'list') {
           <li
             v-for="property in filteredProperties"
             :key="property.siteUrl"
-            class="flex items-center gap-3 rounded-lg border border-default px-3 py-2"
+            class="flex items-center gap-3 rounded-lg border border-default bg-elevated px-3 py-2"
             data-testid="gsc-property"
           >
             <div class="min-w-0 flex-1">

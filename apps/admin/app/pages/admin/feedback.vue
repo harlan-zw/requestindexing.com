@@ -316,7 +316,7 @@ const columns: TableColumn<Row>[] = [
       <template #body>
         <form v-if="editing" class="space-y-4" @submit.prevent="saveReview">
           <!-- Original submission context so the reviewer sees what they are resolving -->
-          <div class="rounded-lg bg-elevated/50 px-3 py-2.5 space-y-1">
+          <div class="rounded-lg bg-elevated px-3 py-2.5 space-y-1">
             <p class="text-sm text-default whitespace-pre-wrap break-words">
               {{ editing.comment || 'No comment' }}
             </p>
@@ -340,7 +340,7 @@ const columns: TableColumn<Row>[] = [
                 @keydown="onSaveShortcut"
               />
             </UFormField>
-            <div class="rounded-lg bg-elevated/40 px-3 py-2 space-y-1">
+            <div class="rounded-lg bg-elevated px-3 py-2 space-y-1">
               <div class="flex items-center justify-between gap-2 text-xs text-muted">
                 <span>Reporter sees</span>
                 <UBadge variant="subtle" :color="resolutionBadgeColor(reporterResolution)">
@@ -354,7 +354,7 @@ const columns: TableColumn<Row>[] = [
                 {{ draft.status === 'fixed' || draft.status === 'replied' ? 'No note yet. Add a short note so the user knows what changed.' : 'Status badge only until you add a resolution note.' }}
               </p>
             </div>
-            <div class="rounded-lg border border-default px-3 py-2.5">
+            <div class="rounded-lg border border-default bg-elevated px-3 py-2.5">
               <UCheckbox
                 :model-value="draft.notifyReporter"
                 :disabled="!canNotifyReporter"

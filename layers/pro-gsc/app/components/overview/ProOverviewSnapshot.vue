@@ -44,7 +44,7 @@ function signed(value: number, digits = 0): string {
       <span class="text-xs text-dimmed">Last 28 days, against the 28 days before</span>
     </div>
 
-    <div v-if="blocking" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-default bg-elevated/20 p-4">
+    <div v-if="blocking" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-default bg-elevated p-4">
       <p class="text-sm text-muted">
         Search Console totals did not load. Retry to read them again.
       </p>
@@ -55,7 +55,7 @@ function signed(value: number, digits = 0): string {
       <span v-if="pendingKeys.length" class="sr-only" role="status" aria-live="polite">Loading Search Console totals</span>
       <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <template v-for="slot in slots" :key="slot.key">
-          <div v-if="!slot.cards.length" aria-hidden="true" aria-busy="true" class="min-h-28 rounded-xl border border-default bg-elevated/20 p-3">
+          <div v-if="!slot.cards.length" aria-hidden="true" aria-busy="true" class="min-h-28 rounded-xl border border-default bg-elevated p-3">
             <p class="text-xs text-dimmed">
               {{ OVERVIEW_SNAPSHOT_META[slot.key].label }}
             </p>

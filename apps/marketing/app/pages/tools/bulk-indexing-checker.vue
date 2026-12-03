@@ -220,7 +220,7 @@ onMounted(() => {
         <!-- Mode Toggle -->
         <div class="flex items-center gap-2">
           <span class="text-xs text-muted font-medium">Input:</span>
-          <div class="inline-flex rounded-lg border border-default p-0.5 bg-muted">
+          <div data-surface="well" class="inline-flex rounded-lg border border-default p-0.5 bg-muted">
             <button
               type="button"
               class="min-h-9 sm:min-h-0 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"

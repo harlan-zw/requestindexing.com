@@ -24,7 +24,7 @@ const googleUser = computed(() => {
 <template>
   <div
     data-testid="gsc-consent-preview"
-    class="rounded-(--ui-radius) border border-default bg-[color-mix(in_oklab,var(--ui-bg-elevated)_35%,var(--ui-bg))] p-4 shadow-(--elevation-raised) dark:border-accented"
+    class="rounded-(--ui-radius) border border-default bg-elevated p-4 shadow-(--elevation-raised) dark:border-accented"
   >
     <p class="text-sm text-muted">
       {{ copy.consent.ask }}

@@ -337,7 +337,7 @@ function reset() {
               <p class="text-sm font-medium text-highlighted">
                 {{ ADD_VERIFY_DNS_STEP }}
               </p>
-              <dl class="divide-y divide-default rounded-lg border border-default bg-muted text-xs">
+              <dl data-surface="well" class="divide-y divide-default rounded-lg border border-default bg-muted text-xs">
                 <div class="flex items-center justify-between gap-2 p-2.5">
                   <dt class="text-dimmed">
                     {{ ADD_VERIFY_DNS_FIELDS.type }}
@@ -381,7 +381,7 @@ function reset() {
               <p class="text-sm font-medium text-highlighted">
                 {{ ADD_VERIFY_META_STEP }}
               </p>
-              <div class="flex items-center gap-2 rounded-lg border border-default bg-muted p-2.5 text-xs">
+              <div data-surface="well" class="flex items-center gap-2 rounded-lg border border-default bg-muted p-2.5 text-xs">
                 <code class="min-w-0 flex-1 break-all font-mono" data-testid="gsc-verify-record">{{ metaTag }}</code>
                 <UiButton
                   size="xs"

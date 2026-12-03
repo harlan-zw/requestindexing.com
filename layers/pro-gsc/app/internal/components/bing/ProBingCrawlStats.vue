@@ -50,7 +50,7 @@ const series = computed(() => [{ key: metric.value, label: metricLabels[metric.v
         Collected <UiRelativeTime :date="lastCollection" />
       </div>
     </div>
-    <div v-if="latest" class="flex flex-wrap gap-x-6 gap-y-3 rounded-xl border border-default bg-elevated/30 px-4 py-3">
+    <div v-if="latest" class="flex flex-wrap gap-x-6 gap-y-3 rounded-xl border border-default bg-elevated px-4 py-3">
       <UiMetricStat :value="formatBingNumber(latest.crawledPages)" label="crawled Pages" />
       <UiMetricStat :value="formatBingNumber(latest.inIndex)" label="in index" />
       <UiMetricStat :value="formatBingNumber(latest.inLinks)" label="links" />
