@@ -69,7 +69,7 @@ function handleSubmit() {
         v-for="item in history.slice(0, 5)"
         :key="item.id"
         type="button"
-        class="inline-flex max-w-56 items-center truncate rounded-md border border-default bg-muted/60 px-2 py-1 font-mono text-xs text-muted hover:border-accented hover:text-highlighted transition-colors"
+        class="inline-flex max-w-56 items-center truncate rounded-md border border-default bg-elevated px-2 py-1 font-mono text-xs text-muted hover:border-accented hover:text-highlighted transition-colors"
         :title="item.query"
         @click="emit('selectHistory', item.query)"
       >
