@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { IndexNowSubmissionReceiptV1 } from '@gscdump/contracts/v1/http'
+import type { IndexNowConnectionV1, IndexNowSubmissionReceiptV1 } from '@gscdump/contracts/v1/http'
 import type { GscdumpV1OperationResponse } from '@gscdump/sdk/v1'
 import { indexNowConfigureV1Schema, indexNowKeyV1Schema, indexNowSubmitV1Schema } from '@gscdump/contracts/v1/http'
 import { isGscdumpV1Error } from '@gscdump/sdk/v1'
@@ -353,6 +353,35 @@ async function saveKey() {
   action.value = { _tag: 'message', message: 'Key saved. Publish the key file, then verify it.' }
 }
 
+async function completeVerification(
+  siteId: string,
+  before: IndexNowConnectionV1 | undefined,
+  verified: Extract<IndexNowConnectionV1, { _tag: 'connected' }>,
+) {
+  if (previewRisk.value?.risky && !previewConfirmed.value) {
+    action.value = { _tag: 'message', message: 'Key verified. Automatic sending stayed off because this looks like a staging or preview URL.' }
+    return
+  }
+  if (!shouldTurnOnAutomaticSending(before, verified)) {
+    action.value = { _tag: 'message', message: AUTOMATIC_SENDING_COPY.verified }
+    return
+  }
+  // gscdump leaves automatic sending off; Request Indexing turns it on once a
+  // key verifies (gscdump.com ADR-0031, section 2.3). A failure here never
+  // undoes the verification: the switch below stays off and says so.
+  const turnedOn = await gscdump.updateSiteIndexNowAutomaticSending({ params: { siteId }, body: { automaticSending: 'on' } }, true)
+    .then(data => ({ _tag: 'ok' as const, data }))
+    .catch((error: unknown) => ({ _tag: 'error' as const, error }))
+  if (engineId.value !== siteId)
+    return
+  if (turnedOn._tag === 'error') {
+    action.value = { _tag: 'message', message: AUTOMATIC_SENDING_COPY.verifiedTurnOnFailed }
+    return
+  }
+  connection.data.value = turnedOn.data
+  action.value = { _tag: 'message', message: turnedOn.data._tag !== 'disconnected' && turnedOn.data.automaticSending._tag === 'on' ? AUTOMATIC_SENDING_COPY.verifiedTurnedOn : AUTOMATIC_SENDING_COPY.verified }
+}
+
 async function verifyKey() {
   const siteId = engineId.value
   if (!siteId || !canWrite.value || busy.value || !publishedKeyLocation.value || setupChanged.value)
@@ -373,41 +402,18 @@ async function verifyKey() {
     action.value = { _tag: 'error', message: result.data._tag === 'verification-required' && result.data.reason ? reasonMessage(result.data.reason) : 'Key verification failed. Check the published file, then verify it again.' }
     return
   }
-  if (previewRisk.value?.risky && !previewConfirmed.value) {
-    action.value = { _tag: 'message', message: 'Key verified. Automatic sending stayed off because this looks like a staging or preview URL.' }
-    return
-  }
-  if (!shouldTurnOnAutomaticSending(before, result.data)) {
-    action.value = { _tag: 'message', message: AUTOMATIC_SENDING_COPY.verified }
-    return
-  }
-  // gscdump leaves automatic sending off; Request Indexing turns it on once a
-  // key verifies (gscdump.com ADR-0031, section 2.3). A failure here never
-  // undoes the verification: the switch below stays off and says so.
-  const turnedOn = await gscdump.updateSiteIndexNowAutomaticSending({ params: { siteId }, body: { automaticSending: 'on' } }, true)
-    .then(data => ({ _tag: 'ok' as const, data }))
-    .catch((error: unknown) => ({ _tag: 'error' as const, error }))
-  if (engineId.value !== siteId)
-    return
-  if (turnedOn._tag === 'error') {
-    action.value = { _tag: 'message', message: AUTOMATIC_SENDING_COPY.verifiedTurnOnFailed }
-    return
-  }
-  connection.data.value = turnedOn.data
-  action.value = { _tag: 'message', message: turnedOn.data._tag !== 'disconnected' && turnedOn.data.automaticSending._tag === 'on' ? AUTOMATIC_SENDING_COPY.verifiedTurnedOn : AUTOMATIC_SENDING_COPY.verified }
+  await completeVerification(siteId, before, result.data)
 }
 
 async function switchToSuggestedHost(targetHost: string) {
   const siteId = engineId.value
   if (!siteId || !canWrite.value || busy.value)
     return
-  const preservedKey = savedDownload.value?.key ?? null
-  const nextKey = preservedKey ?? createKey()
-  const nextLocation = `https://${targetHost}/${nextKey}.txt`
+  const before = connection.data.value
   action.value = { _tag: 'busy', action: 'switch-host' }
-  const result = await gscdump.configureSiteIndexNowConnection({
+  const result = await gscdump.switchSiteIndexNowHost({
     params: { siteId },
-    body: { key: nextKey, keyLocation: nextLocation },
+    body: { host: targetHost },
   }, true).then(data => ({ _tag: 'ok' as const, data })).catch((error: unknown) => ({ _tag: 'error' as const, error }))
   if (engineId.value !== siteId)
     return
@@ -416,23 +422,26 @@ async function switchToSuggestedHost(targetHost: string) {
     return
   }
   clearIndexNowDraftKey(siteId, resolveBrowserDraftKeyStorage())
-  savedFile.value = {
-    key: nextKey,
-    address: nextLocation,
-    name: `${nextKey}.txt`,
-    requiresRouteHelp: false,
+  if (savedFile.value && result.data._tag !== 'disconnected') {
+    savedFile.value = {
+      ...savedFile.value,
+      address: result.data.keyLocation,
+    }
   }
   connection.data.value = result.data
   key.value = ''
   keyLocation.value = ''
   editingKey.value = false
   customAddressOpen.value = false
-  if (preservedKey) {
-    action.value = { _tag: 'idle' }
-    await verifyKey()
+  if (result.data._tag === 'connected') {
+    await completeVerification(siteId, before, result.data)
     return
   }
-  action.value = { _tag: 'message', message: `Switched IndexNow host to ${targetHost}. Publish the key file at ${nextLocation}, then verify it.` }
+  if (result.data._tag === 'verification-required' && result.data.reason) {
+    action.value = { _tag: 'error', message: reasonMessage(result.data.reason) }
+    return
+  }
+  action.value = { _tag: 'message', message: `Switched IndexNow host to ${targetHost}. Publish the key file, then verify it.` }
 }
 
 if (typeof document !== 'undefined') {

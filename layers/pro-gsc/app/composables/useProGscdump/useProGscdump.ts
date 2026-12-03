@@ -188,6 +188,13 @@ export function useProGscdump() {
     )
   }
 
+  function switchSiteIndexNowHost(input: GscdumpV1OperationInput<'partner.sites.indexing.indexnow.connection.switch_host'>, silent = false) {
+    return runV1<GscdumpV1OperationResponse<'partner.sites.indexing.indexnow.connection.switch_host'>['data']>(
+      () => createV1Client().switchSiteIndexNowHost(input),
+      silent,
+    )
+  }
+
   function submitSiteIndexNow(input: GscdumpV1OperationInput<'partner.sites.indexing.indexnow.submissions.create'>, silent = false) {
     return runV1<GscdumpV1OperationResponse<'partner.sites.indexing.indexnow.submissions.create'>['data']>(
       () => createV1Client().submitSiteIndexNow(input),
@@ -229,6 +236,7 @@ export function useProGscdump() {
     getSiteIndexNowConnection,
     configureSiteIndexNowConnection,
     verifySiteIndexNowConnection,
+    switchSiteIndexNowHost,
     submitSiteIndexNow,
     listSiteIndexNowSubmissionReceipts,
     updateSiteIndexNowAutomaticSending,
