@@ -3,6 +3,7 @@ import type { PageEvidenceRead, PageInspectionResult } from '#layers/indexing/sh
 import { useClipboard } from '@vueuse/core'
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
 import ProFirstSiteReport from '~~/layers/indexing/app/components/ProFirstSiteReport.vue'
+import { formatReportDate } from '#layers/indexing/shared/first-report'
 import { parseGscConnectReturn } from '#layers/pro-gsc/shared/gsc-grant'
 import ProSiteAddForm from '#layers/pro-saas/app/components/pro/ProSiteAddForm.vue'
 import { readProErrorMessage } from '#layers/pro-saas/shared/errors'
@@ -222,13 +223,19 @@ const failure = computed(() => {
         <dl class="grid gap-x-5 gap-y-2 text-sm sm:grid-cols-[auto_1fr]" data-testid="page-inspection-evidence">
           <dt>Source</dt><dd>{{ copy.source }}</dd>
           <dt>{{ copy.coverage }}</dt><dd>{{ evidence.coverage ?? evidence.verdict ?? 'Unavailable right now' }}</dd>
-          <dt>{{ copy.captured }}</dt><dd><time :datetime="evidence.capturedAt">{{ evidence.capturedAt }}</time></dd>
+          <dt>{{ copy.captured }}</dt><dd><time :datetime="evidence.capturedAt">{{ formatReportDate(evidence.capturedAt) }}</time></dd>
         </dl>
         <UButton v-if="!showDetails" :label="copy.details" :loading="finishing" color="primary" class="min-h-11" @click="finish()" />
         <div v-if="showDetails" class="space-y-4" aria-live="polite" data-testid="page-inspection-details">
           <ProFirstSiteReport v-if="siteId" :site-id="siteId" />
           <dl class="grid gap-x-5 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
-            <dt>Last crawl</dt><dd>{{ evidence.lastCrawlAt ?? copy.notReported }}</dd>
+            <dt>Last crawl</dt>
+            <dd>
+              <time v-if="evidence.lastCrawlAt" :datetime="evidence.lastCrawlAt">{{ formatReportDate(evidence.lastCrawlAt) }}</time>
+              <template v-else>
+                {{ copy.notReported }}
+              </template>
+            </dd>
             <dt>Google canonical</dt><dd class="break-all">
               {{ evidence.googleCanonical ?? copy.notReported }}
             </dd>
@@ -237,6 +244,7 @@ const failure = computed(() => {
             </dd>
           </dl>
           <div class="flex flex-wrap gap-3">
+            <UButton :to="`/pro/dashboard/sites/${siteId}/indexing`" color="primary" :label="copy.openIndexing" class="min-h-11" />
             <UButton :to="`/pro/dashboard/sites/${siteId}/indexing/sitemaps`" color="neutral" variant="outline" label="Sitemaps" class="min-h-11" />
             <UButton :to="`/pro/dashboard/sites/${siteId}/indexing/submit`" color="neutral" variant="outline" label="Submit to Google" class="min-h-11" />
           </div>

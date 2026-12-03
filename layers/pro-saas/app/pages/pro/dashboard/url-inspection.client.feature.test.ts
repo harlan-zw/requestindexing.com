@@ -129,6 +129,31 @@ it('requires an explicit inspection and keeps the original URL when details fini
   expect(navigate).not.toHaveBeenCalled()
 })
 
+it('formats inspection timestamps cleanly and links to the Site Indexing overview from details', async () => {
+  read = {
+    _tag: 'Evidence',
+    evidence: {
+      ...example,
+      capturedAt: '2026-12-02T23:03:53.000Z',
+      lastCrawlAt: '2026-12-01T14:20:00.000Z',
+    },
+  }
+  await mount()
+  const evidence = host.querySelector('[data-testid="page-inspection-evidence"]')!
+  expect(evidence.textContent).toContain('Dec 2, 2026')
+  expect(evidence.textContent).not.toContain('2026-12-02T23:03:53.000Z')
+  expect(evidence.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-02T23:03:53.000Z')
+
+  button('View inspection details').click()
+  await flush()
+  const details = host.querySelector('[data-testid="page-inspection-details"]')!
+  expect(details.textContent).toContain('Dec 1, 2026')
+  expect(details.textContent).not.toContain('2026-12-01T14:20:00.000Z')
+  const overviewLink = [...details.querySelectorAll('a')].find(link => link.getAttribute('href') === '/pro/dashboard/sites/s_example/indexing')
+  expect(overviewLink).toBeDefined()
+  expect(overviewLink?.textContent).toBe('Open Indexing')
+})
+
 it.each([
   [{ _tag: 'DailyQuota', retryAfterSeconds: 3600 }, 'daily URL Inspection quota'],
   [{ _tag: 'Refused', reason: 'inspection_allowance', message: 'Your Free allowance is full.' }, 'Your Free allowance is full.'],
