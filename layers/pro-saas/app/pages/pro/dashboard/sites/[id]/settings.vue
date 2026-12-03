@@ -31,6 +31,21 @@ const sitemapsLoading = computed(() =>
 const toast = useToast()
 const confirmOpen = ref(false)
 const { removeSite: removeSiteById, removing } = useRemoveSite()
+const hostSuggestion = ref<{ _tag: 'host-redirects', from: string, to: string } | null>(null)
+
+watch(siteId, async (id) => {
+  hostSuggestion.value = null
+  if (!import.meta.client || !id)
+    return
+  const response = await $fetch<{ hostSuggestion?: { _tag: 'host-redirects', from: string, to: string } | null }>(
+    `/api/pro/sites/${encodeURIComponent(id)}/gsc-host-suggestion`,
+  ).catch(() => {
+    // Advisory host-redirect hint; settings stay usable when the probe fails.
+    return null
+  })
+  if (siteId.value === id && response?.hostSuggestion?._tag === 'host-redirects')
+    hostSuggestion.value = response.hostSuggestion
+}, { immediate: true })
 
 async function removeSite() {
   const name = siteName.value
@@ -53,6 +68,22 @@ async function removeSite() {
   <div class="max-w-2xl space-y-7">
     <div>
       <CardTitle>Site</CardTitle>
+      <UAlert
+        v-if="hostSuggestion"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-corner-up-right"
+        class="mb-4"
+        :title="`${hostSuggestion.from} redirects to ${hostSuggestion.to}`"
+        :description="`Search Console metrics, sitemaps, and automatic IndexNow sending are scoped to ${hostSuggestion.from}. Connect ${hostSuggestion.to} to track the canonical host.`"
+        data-testid="site-host-redirect-warning"
+      >
+        <template #actions>
+          <UButton size="xs" color="neutral" variant="outline" to="/pro/dashboard/sites">
+            Connect {{ hostSuggestion.to }}
+          </UButton>
+        </template>
+      </UAlert>
       <UCard>
         <dl class="space-y-4 text-sm">
           <div>

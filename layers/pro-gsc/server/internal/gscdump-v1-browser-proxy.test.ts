@@ -83,6 +83,7 @@ describe('resolveGscdumpV1ProxyOperation', () => {
     ['GET', 'connection', 'partner.sites.indexing.indexnow.connection.get'],
     ['POST', 'connection', 'partner.sites.indexing.indexnow.connection.configure'],
     ['POST', 'connection/verify', 'partner.sites.indexing.indexnow.connection.verify'],
+    ['POST', 'connection/switch-host', 'partner.sites.indexing.indexnow.connection.switch_host'],
     ['POST', 'submissions', 'partner.sites.indexing.indexnow.submissions.create'],
     ['GET', 'submissions', 'partner.sites.indexing.indexnow.submissions.list'],
     ['PATCH', 'automatic-sending', 'partner.sites.indexing.indexnow.automatic_sending.update'],

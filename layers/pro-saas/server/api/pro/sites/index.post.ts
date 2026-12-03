@@ -5,6 +5,7 @@ import { readSearchConsoleProperties } from '#layers/pro-gsc/server/utils/search
 import { readOptionalUserEntitlements, refusalError } from '#layers/pro-gsc/server/utils/user-entitlements'
 import { siteAllowanceOf } from '#layers/pro-gsc/shared/free-allowance'
 import { users } from '#layers/pro-saas/server/database'
+import { probeCanonicalHostRedirect } from '#layers/pro-saas/server/utils/canonical-host-probe'
 import { defineProApiHandler, getProLogger } from '#layers/pro-saas/server/utils/handler'
 import { loadPageTask } from '#layers/pro-saas/server/utils/page-task'
 import { registerSite } from '#layers/pro-saas/server/utils/register-site'
@@ -42,6 +43,7 @@ export default defineProApiHandler({
         getProLogger(event).warn('[sites] gscdump available sites unavailable:', read.reason)
       return read
     },
+    probeCanonicalHost: probeCanonicalHostRedirect,
   })
 
   switch (result._tag) {
