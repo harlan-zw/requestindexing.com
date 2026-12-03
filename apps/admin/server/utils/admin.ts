@@ -8,7 +8,9 @@ export function isAdminEmail(email: string | null | undefined): boolean {
 
 export async function requireAdminAuth(event: H3Event) {
   const session = await getUserSession(event)
-  if (!isAdminEmail(session?.user?.email)) {
+  const inAdminView = (event.context as Record<string, unknown> | undefined)?.adminViewReadOnly === true
+    || session?.secure?.adminView !== undefined
+  if (inAdminView || !isAdminEmail(session?.user?.email)) {
     throw createError({ statusCode: 403, message: 'Admin access required' })
   }
   return session

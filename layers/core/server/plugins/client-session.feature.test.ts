@@ -45,8 +45,9 @@ describe('browser session response', () => {
       gscdumpUserId: 'u_public',
       gscdumpConnected: true,
       gscdumpAccountStatus: 'scope_missing',
+      readOnly: true,
     }
-    expect(toClientSession(session)).toEqual(session)
+    expect(toClientSession({ ...session, secure: { adminView: { actorEmail: 'harlan@harlanzw.com', targetUserId: 42, expiresAt: 9_999_999_999_999 } } })).toEqual(session)
   })
 
   it.each([null, {}, { user: null }, { user: { id: 0 } }, { user: { id: 'secret' } }])('returns signed out for malformed identity %o', (session) => {

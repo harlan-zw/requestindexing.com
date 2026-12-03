@@ -2,6 +2,7 @@ import type { AuthProviderId } from '#layers/pro-saas-auth/shared/types/auth'
 import { logger } from '~~/shared/server/logger'
 import { readGscdumpAccountStatus } from '#layers/pro-gsc/server/utils/gscdump-account-status'
 import { hasGscdumpConnection } from '#layers/pro-gsc/server/utils/search-console-properties'
+import { isAdminView } from '../utils/admin-view'
 import { buildGscSessionFields } from '../utils/gsc-session-fields'
 import { hasAuthenticatedSession } from '../utils/session-auth-state'
 import { readSessionEnrichment } from '../utils/session-enrichment'
@@ -105,5 +106,6 @@ export default defineNitroPlugin(() => {
     session.onboardingCompletedAt = toIso(user.onboardingCompletedAt)
     session.hasSites = hasSites
     session.onboardingSitesSkipped = sitesSkipped
+    session.readOnly = isAdminView(event) ? true : undefined
   })
 })
