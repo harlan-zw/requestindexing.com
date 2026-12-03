@@ -75,7 +75,7 @@ const items = computed(() => work.map((entry) => {
         </p>
       </div>
 
-      <div class="flex items-center justify-between gap-2 border-t border-default bg-elevated/30 px-4 py-2.5">
+      <div class="flex items-center justify-between gap-2 border-t border-default bg-elevated px-4 py-2.5">
         <span class="text-muted tabular-nums">
           {{ item.entry.activities.length }} {{ item.entry.activities.length === 1 ? 'active task' : 'active tasks' }}
         </span>

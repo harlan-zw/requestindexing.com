@@ -95,7 +95,7 @@ function sourceLinkLabel(source: 'inspection' | 'sitemaps' | 'search-console') {
     <template #body>
       <div class="space-y-5" data-backfill-details-modal>
         <!-- Visual progress hero -->
-        <section v-if="progressPercent != null || syncedRange" class="space-y-4 rounded-xl border border-default bg-elevated/30 p-4">
+        <section v-if="progressPercent != null || syncedRange" class="space-y-4 rounded-xl border border-default bg-elevated p-4">
           <div class="flex items-center gap-4">
             <div v-if="progressPercent != null" class="relative grid shrink-0 place-items-center">
               <UiProgressCircle
@@ -139,8 +139,8 @@ function sourceLinkLabel(source: 'inspection' | 'sitemaps' | 'search-console') {
         </section>
 
         <!-- Active sync & indexing tasks -->
-        <section class="overflow-hidden rounded-xl border border-default">
-          <div class="flex items-center justify-between gap-2 border-b border-default bg-elevated/30 px-4 py-2 text-xs">
+        <section class="overflow-hidden rounded-xl border border-default bg-elevated">
+          <div class="flex items-center justify-between gap-2 border-b border-default bg-muted px-4 py-2 text-xs">
             <span class="font-medium text-highlighted">Active work</span>
             <span class="text-muted tabular-nums">
               {{ work.activities.length }} {{ work.activities.length === 1 ? 'task' : 'tasks' }}
