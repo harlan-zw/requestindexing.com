@@ -7,8 +7,10 @@ definePageMeta({
   title: 'Admin Users',
 })
 
+type AdminUserRow = Pick<UserSelect, 'userId' | 'name' | 'email' | 'createdAt' | 'updatedAt'>
+
 const { user: currentAdmin } = useUserSession()
-const data = ref<UserSelect[]>([])
+const data = ref<AdminUserRow[]>([])
 const viewingUserId = ref<number | null>(null)
 const viewError = ref<string | null>(null)
 
@@ -25,11 +27,11 @@ const columns: { key: string, label: string }[] = [
   { key: 'actions', label: 'Actions' },
 ]
 
-function canView(row: UserSelect) {
+function canView(row: AdminUserRow) {
   return !!row.userId && row.email !== currentAdmin.value?.email
 }
 
-async function viewAsUser(row: UserSelect) {
+async function viewAsUser(row: AdminUserRow) {
   if (!canView(row) || viewingUserId.value !== null)
     return
   viewingUserId.value = row.userId

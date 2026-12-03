@@ -28,6 +28,7 @@ import { useGscdumpClient } from '#layers/pro-gsc/server/utils/gscdump-client'
 import { getGscdumpApiUrl } from '#layers/pro-gsc/server/utils/gscdump-origin'
 import { assertRegisteredGscSiteScope, registeredSiteTeamPrincipals } from '#layers/pro-gsc/server/utils/registered-site-scope'
 import { sites, teams, users } from '#layers/pro-saas/server/database'
+import { isAdminView } from '#layers/pro-saas/server/utils/admin-view'
 import { defineProApiHandler } from '#layers/pro-saas/server/utils/handler'
 import { emitFirstProEvent, hasProEvent } from '#layers/pro-saas/server/utils/pro-events'
 
@@ -224,6 +225,7 @@ export default defineProApiHandler({}, async ({ event, db, caller }) => {
   // once the user already has the milestone.
   if (
     response.ok
+    && !isAdminView(event)
     && target._tag === 'site'
     && isSiteIndexingEvidenceOperation(descriptor.id)
     && !(await hasProEvent(db, caller.user.id, 'site_evidence_viewed'))

@@ -2,14 +2,14 @@ import { desc, eq } from 'drizzle-orm'
 import { createError, getRouterParam, setHeader } from 'h3'
 import { z } from 'zod'
 import { buildSessionUser } from '#layers/pro-saas-auth/server/utils/auth/session'
-import { userIdentities, users } from '#layers/pro-saas/server/database'
+import { adminEvents, userIdentities, users } from '#layers/pro-saas/server/database'
 import { ADMIN_VIEW_LIFETIME_MS } from '#layers/pro-saas/shared/admin-view-policy'
-import { isAdminEmail, requireAdminAuth } from '../../../../utils/admin'
+import { isAdminEmail, requireAdminOrApiKey } from '../../../../utils/admin'
 
 const userIdSchema = z.string().regex(/^[1-9]\d{0,14}$/).transform(Number)
 
 export default defineEventHandler(async (event) => {
-  const admin = await requireAdminAuth(event)
+  const admin = await requireAdminOrApiKey(event)
   setHeader(event, 'Cache-Control', 'private, no-store')
 
   const parsed = userIdSchema.safeParse(getRouterParam(event, 'id'))
@@ -38,7 +38,8 @@ export default defineEventHandler(async (event) => {
   if (isAdminEmail(targetEmail) || isAdminEmail(target.email))
     throw createError({ statusCode: 403, message: 'Admin access required' })
 
-  const expiresAt = Date.now() + ADMIN_VIEW_LIFETIME_MS
+  const now = Date.now()
+  const expiresAt = now + ADMIN_VIEW_LIFETIME_MS
   const sessionUser = primaryIdentity
     ? buildSessionUser({ id: target.userId, currentTeamId: target.currentTeamId }, primaryIdentity)
     : {
@@ -50,17 +51,37 @@ export default defineEventHandler(async (event) => {
         currentTeamId: target.currentTeamId,
       }
 
+  const adminView = admin._tag === 'Session'
+    ? {
+        actorEmail: admin.email,
+        targetUserId: target.userId,
+        expiresAt,
+      }
+    : {
+        actor: admin.actor,
+        targetUserId: target.userId,
+        expiresAt,
+      }
+
+  await db.insert(adminEvents).values({
+    actorUserId: admin._tag === 'Session' ? (admin.userId ?? null) : null,
+    kind: 'user_view.started',
+    targetType: 'user',
+    targetId: String(target.userId),
+    metadata: JSON.stringify({
+      actor: admin._tag === 'Session' ? admin.email : admin.actor,
+      expiresAt,
+    }),
+    createdAt: now,
+  })
+
   await setUserSession(event, {
     user: sessionUser,
     readOnly: true,
     secure: {
-      adminView: {
-        actorEmail: admin.user!.email!,
-        targetUserId: target.userId,
-        expiresAt,
-      },
+      adminView,
     },
   })
 
-  return { userId: target.userId, expiresAt }
+  return { ok: true as const, userId: target.userId, expiresAt, readOnly: true as const }
 })

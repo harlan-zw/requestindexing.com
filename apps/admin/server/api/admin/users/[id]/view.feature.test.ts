@@ -1,12 +1,13 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { IncomingMessage } from 'node:http'
 import { Socket } from 'node:net'
-import { drizzle } from 'drizzle-orm/d1'
 import { createError } from 'h3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { migratedDatabase } from '~~/tests/support/migrated-d1'
+import { migratedDatabase, proDatabase } from '~~/tests/support/migrated-d1'
 import { ADMIN_VIEW_LIFETIME_MS } from '#layers/pro-saas/shared/admin-view-policy'
 import { mockRequestEvent } from '../../../../../../../tests/support/mock-request-event'
+
+const TEST_ADMIN_KEY = 'view-test-admin-api-key-0123456789'
 
 let sqlite: DatabaseSync
 const setUserSessionMock = vi.fn()
@@ -16,20 +17,10 @@ beforeEach(() => {
   setUserSessionMock.mockReset().mockResolvedValue(undefined)
   vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
   vi.stubGlobal('getUserSession', async () => ({ user: { id: 1, email: 'harlan@harlanzw.com' } }))
+  vi.stubGlobal('useRuntimeConfig', vi.fn(() => ({ adminApiKey: TEST_ADMIN_KEY })))
   vi.stubGlobal('setUserSession', setUserSessionMock)
   vi.stubGlobal('createError', createError)
-
-  const db = drizzle({
-    prepare: (sql: string) => {
-      const statement = sqlite.prepare(sql)
-      const prepared = (params: unknown[] = []) => ({
-        bind: (...values: unknown[]) => prepared(values),
-        raw: async () => statement.all(...params as never[]).map(row => Object.values(row)),
-      })
-      return prepared()
-    },
-  } as unknown as D1Database)
-  vi.stubGlobal('useDrizzle', vi.fn(() => db))
+  vi.stubGlobal('useDrizzle', vi.fn(() => proDatabase(sqlite)))
 
   sqlite.exec(`
     INSERT INTO teams (team_id, public_id, name, personal_team) VALUES (1, 't_admin', 'Admin', 1), (2, 't_user', 'Customer', 1);
@@ -45,21 +36,27 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function startView(id: string) {
+async function startView(id: string, headers: Record<string, string> = {}) {
   const handler = (await import('./view.post')).default
   const request = new IncomingMessage(new Socket())
   request.method = 'POST'
   request.url = `/api/admin/users/${id}/view`
+  request.headers = { host: 'requestindexing.com', ...headers }
   const event = mockRequestEvent(request)
   event.context.params = { id }
   return handler(event)
 }
 
 describe('pOST /api/admin/users/[id]/view', () => {
-  it('starts a sealed 10-minute read-only view for a non-admin user', async () => {
+  it('starts a sealed 10-minute read-only view for a non-admin user via admin session', async () => {
     const before = Date.now()
     const result = await startView('2')
-    expect(result.userId).toBe(2)
+    expect(result).toEqual({
+      ok: true,
+      userId: 2,
+      expiresAt: result.expiresAt,
+      readOnly: true,
+    })
     expect(result.expiresAt).toBeGreaterThanOrEqual(before + ADMIN_VIEW_LIFETIME_MS)
     expect(setUserSessionMock).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       user: expect.objectContaining({ id: 2, email: 'ada@example.test', currentTeamId: 2 }),
@@ -74,12 +71,52 @@ describe('pOST /api/admin/users/[id]/view', () => {
     }))
   })
 
-  it('refuses viewing another admin account', async () => {
+  it('mints a sealed 10-minute read-only view via x-admin-api-key without a browser session', async () => {
+    vi.stubGlobal('getUserSession', async () => ({}))
+    const before = Date.now()
+    const result = await startView('2', { 'x-admin-api-key': TEST_ADMIN_KEY })
+    expect(result).toEqual({
+      ok: true,
+      userId: 2,
+      expiresAt: result.expiresAt,
+      readOnly: true,
+    })
+    expect(result.expiresAt).toBeGreaterThanOrEqual(before + ADMIN_VIEW_LIFETIME_MS)
+    expect(setUserSessionMock).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      user: expect.objectContaining({ id: 2, email: 'ada@example.test', currentTeamId: 2 }),
+      readOnly: true,
+      secure: {
+        adminView: {
+          actor: 'admin-api-key',
+          targetUserId: 2,
+          expiresAt: result.expiresAt,
+        },
+      },
+    }))
+
+    const audit = sqlite.prepare('SELECT actor_user_id, kind, target_type, target_id, metadata FROM admin_events').all()
+    expect(audit).toHaveLength(1)
+    expect(audit[0]).toMatchObject({
+      actor_user_id: null,
+      kind: 'user_view.started',
+      target_type: 'user',
+      target_id: '2',
+    })
+    expect(JSON.parse(String(audit[0]?.metadata))).toMatchObject({ actor: 'admin-api-key' })
+  })
+
+  it('refuses viewing another admin account for both session and API key callers', async () => {
     await expect(startView('1')).rejects.toMatchObject({ statusCode: 403 })
+    vi.stubGlobal('getUserSession', async () => ({}))
+    await expect(startView('1', { 'x-admin-api-key': TEST_ADMIN_KEY })).rejects.toMatchObject({ statusCode: 403 })
     expect(setUserSessionMock).not.toHaveBeenCalled()
   })
 
-  it('refuses a non-admin caller or an active read-only admin view', async () => {
+  it('refuses unauthenticated, invalid API key, non-admin caller, or active read-only admin view', async () => {
+    vi.stubGlobal('getUserSession', async () => ({}))
+    await expect(startView('2')).rejects.toMatchObject({ statusCode: 401 })
+    await expect(startView('2', { 'x-admin-api-key': 'wrong-key' })).rejects.toMatchObject({ statusCode: 401 })
+
     vi.stubGlobal('getUserSession', async () => ({ user: { id: 2, email: 'ada@example.test' } }))
     await expect(startView('2')).rejects.toMatchObject({ statusCode: 403 })
 
@@ -88,6 +125,7 @@ describe('pOST /api/admin/users/[id]/view', () => {
       secure: { adminView: { actorEmail: 'harlan@harlanzw.com', targetUserId: 2, expiresAt: Date.now() + 60_000 } },
     }))
     await expect(startView('2')).rejects.toMatchObject({ statusCode: 403 })
+    await expect(startView('2', { 'x-admin-api-key': TEST_ADMIN_KEY })).rejects.toMatchObject({ statusCode: 403 })
   })
 
   it('returns 400 for invalid user ids and 404 for unknown users', async () => {
@@ -115,19 +153,28 @@ describe('00-admin-view middleware', () => {
     expect(getSession).not.toHaveBeenCalled()
   })
 
-  it('marks valid admin views read-only, allows reads, and blocks mutations, admin routes, and extra auth headers', async () => {
-    vi.stubGlobal('getUserSession', async () => ({
-      user: { id: 2, email: 'ada@example.test' },
-      secure: { adminView: { actorEmail: 'harlan@harlanzw.com', targetUserId: 2, expiresAt: Date.now() + 60_000 } },
-    }))
+  it('marks valid session-minted and API-key-minted admin views read-only, allows reads, and blocks mutations, admin routes, and extra auth headers including x-admin-api-key', async () => {
+    const adminViews = [
+      { actorEmail: 'harlan@harlanzw.com', targetUserId: 2, expiresAt: Date.now() + 60_000 },
+      { actor: 'admin-api-key', targetUserId: 2, expiresAt: Date.now() + 60_000 },
+    ]
 
-    const readEvent = await runMiddleware('GET', '/pro/dashboard/sites/s_1/indexing')
-    expect((readEvent.context as Record<string, unknown>).adminViewReadOnly).toBe(true)
+    for (const adminView of adminViews) {
+      vi.stubGlobal('getUserSession', async () => ({
+        user: { id: 2, email: 'ada@example.test' },
+        secure: { adminView },
+      }))
 
-    await expect(runMiddleware('POST', '/api/_gscdump/analytics/v1/sites/s_1/reports')).resolves.toBeDefined()
-    await expect(runMiddleware('POST', '/api/_gscdump/partner/v1/sites/s_1/indexing/inspect')).rejects.toMatchObject({ statusCode: 403 })
-    await expect(runMiddleware('GET', '/api/admin/users')).rejects.toMatchObject({ statusCode: 403 })
-    await expect(runMiddleware('GET', '/api/sites/list', { cookie: 'nuxt-auth-session=sealed', authorization: 'Bearer tok' })).rejects.toMatchObject({ statusCode: 403 })
+      const readEvent = await runMiddleware('GET', '/pro/dashboard/sites/s_1/indexing')
+      expect((readEvent.context as Record<string, unknown>).adminViewReadOnly).toBe(true)
+
+      await expect(runMiddleware('POST', '/api/_gscdump/analytics/v1/sites/s_1/reports')).resolves.toBeDefined()
+      await expect(runMiddleware('POST', '/api/_gscdump/partner/v1/sites/s_1/indexing/inspect')).rejects.toMatchObject({ statusCode: 403 })
+      await expect(runMiddleware('GET', '/api/admin/users')).rejects.toMatchObject({ statusCode: 403 })
+      await expect(runMiddleware('GET', '/api/sites/list', { cookie: 'nuxt-auth-session=sealed', authorization: 'Bearer tok' })).rejects.toMatchObject({ statusCode: 403 })
+      await expect(runMiddleware('GET', '/api/sites/list', { 'cookie': 'nuxt-auth-session=sealed', 'x-admin-api-key': TEST_ADMIN_KEY })).rejects.toMatchObject({ statusCode: 403 })
+      await expect(runMiddleware('GET', '/api/admin/users/2/overserve', { 'cookie': 'nuxt-auth-session=sealed', 'x-admin-api-key': TEST_ADMIN_KEY })).rejects.toMatchObject({ statusCode: 403 })
+    }
   })
 
   it('blocks expired admin views on reads while still allowing DELETE /api/_auth/session to exit', async () => {

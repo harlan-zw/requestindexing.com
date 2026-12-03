@@ -1,12 +1,21 @@
 import { z } from 'zod'
 
 export const ADMIN_VIEW_LIFETIME_MS = 10 * 60 * 1000
+export const ADMIN_VIEW_API_KEY_ACTOR = 'admin-api-key' as const
 
-const adminViewSchema = z.object({
+const sessionAdminViewSchema = z.object({
   actorEmail: z.string().email(),
   targetUserId: z.number().int().positive(),
   expiresAt: z.number().int().positive(),
-})
+}).strict()
+
+const apiKeyAdminViewSchema = z.object({
+  actor: z.literal(ADMIN_VIEW_API_KEY_ACTOR),
+  targetUserId: z.number().int().positive(),
+  expiresAt: z.number().int().positive(),
+}).strict()
+
+const adminViewSchema = z.union([sessionAdminViewSchema, apiKeyAdminViewSchema])
 
 export type AdminView = z.infer<typeof adminViewSchema>
 
@@ -21,6 +30,15 @@ export function parseAdminView(
   return { _tag: 'Ok', view: parsed.data }
 }
 
+export function isValidAdminViewActor(
+  view: AdminView,
+  isAdminEmail: (email: string) => boolean,
+): boolean {
+  return 'actorEmail' in view
+    ? isAdminEmail(view.actorEmail)
+    : view.actor === ADMIN_VIEW_API_KEY_ACTOR
+}
+
 const accountReads = new Set([
   '/api/_auth/session',
   '/api/auth/identities',
@@ -31,9 +49,12 @@ const accountReads = new Set([
   '/api/pro/feedback',
   '/api/pro/gsc-lifecycle',
   '/api/pro/gsc-properties',
+  '/api/pro/gsc-verification',
   '/api/pro/gscdump-integration',
   '/api/pro/me/invitations',
   '/api/pro/onboarding/answers',
+  '/api/pro/public/demo/data',
+  '/api/pro/public/demo/dates',
   '/api/pro/usage',
   '/api/sites/list',
   '/api/sites/preview',

@@ -18,5 +18,6 @@ export const CLOUDFLARE_REQUIRED_SECRETS = [
 // Secrets the deploy uploads only when they are set. The Worker boots without
 // them, and the feature that reads one says it is not set up.
 export const CLOUDFLARE_OPTIONAL_SECRETS = [
+  'NUXT_ADMIN_API_KEY',
   'NUXT_GOOGLE_INDEXING_CLIENT_SECRET',
 ]

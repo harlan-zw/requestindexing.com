@@ -1,7 +1,7 @@
 import type { H3Event } from 'h3'
 import { createError } from 'h3'
 import { isAdminEmail } from '~~/apps/admin/server/utils/admin'
-import { parseAdminView } from '../../shared/admin-view-policy'
+import { isValidAdminViewActor, parseAdminView } from '../../shared/admin-view-policy'
 
 /** Set only after validating the server-sealed marker in the request middleware. */
 export function isAdminView(event: H3Event): boolean {
@@ -14,7 +14,7 @@ export async function requireAdminViewState(event: H3Event): Promise<boolean> {
     return false
   const parsed = parseAdminView(session.secure.adminView, session.user?.id, Date.now())
   if (parsed._tag === 'Err'
-    || !isAdminEmail(parsed.view.actorEmail)
+    || !isValidAdminViewActor(parsed.view, isAdminEmail)
     || isAdminEmail(session.user?.email)) {
     throw createError({ statusCode: 403, message: 'Admin access required' })
   }

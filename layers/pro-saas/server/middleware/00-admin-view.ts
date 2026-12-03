@@ -29,6 +29,7 @@ export default defineEventHandler(async (event) => {
 
   // An operator view must never switch principal through another credential.
   if (getRequestHeader(event, 'x-api-key')
+    || getRequestHeader(event, 'x-admin-api-key')
     || getRequestHeader(event, 'authorization')
     || !isAdminViewRequestAllowed(method, pathname)) {
     throw createError({ statusCode: 403, message: 'Admin access required' })

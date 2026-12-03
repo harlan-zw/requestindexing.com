@@ -37,8 +37,9 @@ afterEach(() => {
 
 /** A Nitro app with the real pro-saas plugin listening on `admin:resources`. */
 async function nitroAppWithResources() {
-  const { requireAdminAuth } = await import('../../utils/admin')
+  const { requireAdminAuth, requireAdminOrApiKey } = await import('../../utils/admin')
   vi.stubGlobal('requireAdminAuth', requireAdminAuth)
+  vi.stubGlobal('requireAdminOrApiKey', requireAdminOrApiKey)
   const nitroApp = { hooks: createHooks() }
   const plugin = (await import('~~/layers/pro-saas/server/plugins/admin-resources')).default as unknown as (app: typeof nitroApp) => void
   plugin(nitroApp)
@@ -46,10 +47,11 @@ async function nitroAppWithResources() {
   return nitroApp
 }
 
-async function list() {
+async function list(headers: Record<string, string> = {}) {
   await nitroAppWithResources()
   const handler = (await import('./resources/[key].get')).default as unknown as (event: ReturnType<typeof mockRequestEvent>) => Promise<{ rows: Array<Record<string, unknown>>, total: number, relations: { users: Record<string, { email: string }> } }>
   const request = new IncomingMessage(new Socket())
+  request.headers = { host: 'requestindexing.com', ...headers }
   return handler(mockRequestEvent(request))
 }
 
@@ -73,9 +75,13 @@ describe('admin resource route', () => {
     expect(useDrizzle).not.toHaveBeenCalled()
   })
 
-  it('refuses a signed-out request', async () => {
+  it('refuses a signed-out request with 401 and allows a valid admin API key', async () => {
     vi.stubGlobal('getUserSession', vi.fn(async () => ({})))
-    await expect(list()).rejects.toMatchObject({ statusCode: 403 })
+    vi.stubGlobal('useRuntimeConfig', vi.fn(() => ({ adminApiKey: 'resource-admin-key' })))
+    await expect(list()).rejects.toMatchObject({ statusCode: 401 })
+
+    const result = await list({ 'x-admin-api-key': 'resource-admin-key' })
+    expect(result.total).toBe(1)
   })
 
   it('answers 404 for a resource no layer registered', async () => {
