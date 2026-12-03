@@ -2,6 +2,7 @@ import type { PartnerLifecycleResponse } from '#layers/pro-gsc/shared/gscdump-ap
 import { beforeEach, expect, it } from 'vitest'
 import { migratedSqlite, proDatabase, seedSite, seedUser } from '~~/tests/utils/pro-database'
 import { createPageTask } from '../../shared/page-task'
+import { parseEmailTemplate, renderEmailTemplate } from './email-template'
 import { readOnboardingFollowUp } from './onboarding-follow-up'
 
 const now = new Date('2026-11-07T00:00:00Z')
@@ -31,9 +32,31 @@ it('waits for the current page evidence even when the user viewed a different pa
   sqlite.prepare('INSERT INTO pro_events (user_id, type, payload, created_at) VALUES (?, ?, ?, ?)').run(7, 'page_evidence_viewed', JSON.stringify({ taskId: 'task-a' }), now.getTime() - 2000)
   expect(await read()).toEqual({ progress: 'evidence-missing', resumePage: true })
   task = { ...task, evidenceViewedAt: now.getTime() }
-  expect(await read()).toEqual({ progress: 'ready', resumePage: true })
+  expect(await read()).toEqual({ progress: 'ready', resumePage: false })
   task = { ...task, id: 'task-c', evidenceViewedAt: null }
   expect(await read()).toEqual({ progress: 'evidence-missing', resumePage: true })
+})
+
+it('links follow-up emails to Indexing once saved-page evidence is viewed or setup is complete', async () => {
+  const template = parseEmailTemplate('---\nsubject: "Send your pages to Bing"\ndelayHours: 72\n---\n\n{INDEXING_URL}')
+  const renderLink = (resumePage: boolean) => renderEmailTemplate(template, {
+    firstName: 'Jim',
+    baseUrl: 'https://requestindexing.com',
+    unsubscribeUrl: 'https://requestindexing.com/unsubscribe',
+    resumePage,
+  }).text
+
+  task = { ...task, evidenceViewedAt: now.getTime() }
+  const afterEvidence = await read()
+  expect(afterEvidence).toEqual({ progress: 'ready', resumePage: false })
+  expect(renderLink(afterEvidence.resumePage)).toContain('https://requestindexing.com/pro/dashboard/indexing')
+  expect(renderLink(afterEvidence.resumePage)).not.toContain('/pro/dashboard/url-inspection')
+
+  task = { ...task, evidenceViewedAt: null }
+  sqlite.prepare('UPDATE users SET onboarding_completed_at = ? WHERE user_id = 7').run(Math.floor(now.getTime() / 1000))
+  const afterComplete = await read()
+  expect(afterComplete).toEqual({ progress: 'evidence-missing', resumePage: false })
+  expect(renderLink(afterComplete.resumePage)).toContain('https://requestindexing.com/pro/dashboard/indexing')
 })
 
 it.each([
@@ -42,5 +65,5 @@ it.each([
 ])('waits for the exact eligible Site instead of any linked Site: %o', async (site) => {
   remote = { ...remote, ...site }
   task = { ...task, evidenceViewedAt: now.getTime() }
-  expect(await read()).toEqual({ progress: 'site-missing', resumePage: true })
+  expect(await read()).toEqual({ progress: 'site-missing', resumePage: false })
 })
