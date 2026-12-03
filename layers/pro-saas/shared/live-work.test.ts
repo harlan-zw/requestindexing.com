@@ -1,6 +1,6 @@
 import type { SiteFleetRow } from '~~/layers/core/app/types'
 import { describe, expect, it } from 'vitest'
-import { holdLiveWork, liveWorkRefreshMs, nextLiveWorkDismissed, readLiveWork, resolveLiveWorkSurface, summarizeLiveWork } from './live-work'
+import { holdLiveWork, liveWorkRefreshMs, readLiveWork, resolveLiveWorkSurface, summarizeLiveWork } from './live-work'
 
 function site(over: Partial<SiteFleetRow> = {}): SiteFleetRow {
   return {
@@ -58,24 +58,14 @@ describe('the live work surface', () => {
   const waiting = readLiveWork([site({ syncStatus: 'pending' })], false)
   const idle = readLiveWork([site({ lastSynced: 1 })], false)
 
-  it('opens the bar for a running sync and the pill once closed', () => {
-    expect(resolveLiveWorkSurface(live, false)).toBe('bar')
-    expect(resolveLiveWorkSurface(live, true)).toBe('pill')
-  })
-
-  it('never opens the bar for a sync that has not started', () => {
-    expect(resolveLiveWorkSurface(waiting, false)).toBe('pill')
+  it('always resolves active work to the compact header pill', () => {
+    expect(resolveLiveWorkSurface(live)).toBe('pill')
+    expect(resolveLiveWorkSurface(waiting)).toBe('pill')
   })
 
   it('shows nothing while idle or unknown', () => {
-    expect(resolveLiveWorkSurface(idle, false)).toBe('none')
-    expect(resolveLiveWorkSurface({ _tag: 'unknown', reason: 'loading' }, false)).toBe('none')
-  })
-
-  it('resets a closed bar only on a loaded idle list', () => {
-    expect(nextLiveWorkDismissed(true, idle)).toBe(false)
-    expect(nextLiveWorkDismissed(true, { _tag: 'unknown', reason: 'failed' })).toBe(true)
-    expect(nextLiveWorkDismissed(true, live)).toBe(true)
+    expect(resolveLiveWorkSurface(idle)).toBe('none')
+    expect(resolveLiveWorkSurface({ _tag: 'unknown', reason: 'loading' })).toBe('none')
   })
 
   it('holds the last reading through a failed read but not through a loading list', () => {
@@ -120,7 +110,7 @@ describe('scoped Site activity', () => {
       const row = site({ lastSynced: 1, processing: { sitemaps: 'ready', indexing: 'budget_exhausted', reason } })
       const load = readLiveWork([row], false)
       expect(load._tag === 'live' && load.work[0]?.activities[0]).toMatchObject({ phase: 'paused', monthly })
-      expect(resolveLiveWorkSurface(load, false)).toBe('pill')
+      expect(resolveLiveWorkSurface(load)).toBe('pill')
     }
   })
 
