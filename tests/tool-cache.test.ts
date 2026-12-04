@@ -25,7 +25,7 @@ describe('tool cache keys', () => {
       normalizeToolUrlCacheKey('https://example.com/blog/post'),
     )
     expect(normalizeToolUrlCacheKey('https://EXAMPLE.com/')).toBe(
-      'tool-cache:v1:check-index:https://example.com/',
+      normalizeToolUrlCacheKey('https://example.com/'),
     )
   })
 
@@ -40,8 +40,24 @@ describe('tool cache keys', () => {
 
   it('normalizes domains regardless of scheme, path, or case', () => {
     expect(normalizeToolDomainCacheKey('HTTPS://Example.COM/foo/bar')).toBe(
-      'tool-cache:v1:site-report:example.com',
+      normalizeToolDomainCacheKey('example.com'),
     )
+  })
+
+  it.each([
+    ['long URL', normalizeToolUrlCacheKey, `https://example.com/${'a'.repeat(1000)}?q=${'字'.repeat(1000)}`],
+    ['unparseable URL', normalizeToolUrlCacheKey, `https://[${'字'.repeat(1000)}`],
+    ['long domain input', normalizeToolDomainCacheKey, `${'字'.repeat(1000)}.example.com`],
+  ] as const)('bounds keys for %s without truncating distinct inputs', (_, keyFor, input) => {
+    const key = keyFor(input)
+
+    expect(new TextEncoder().encode(key).byteLength).toBeLessThanOrEqual(512)
+    expect(keyFor(input)).toBe(key)
+    expect(keyFor(`${input}x`)).not.toBe(key)
+  })
+
+  it('keeps URL and domain cache namespaces separate', () => {
+    expect(normalizeToolUrlCacheKey('example.com')).not.toBe(normalizeToolDomainCacheKey('example.com'))
   })
 })
 
