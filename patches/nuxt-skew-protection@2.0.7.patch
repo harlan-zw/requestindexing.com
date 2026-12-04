@@ -1,0 +1,30 @@
+diff --git a/dist/module.mjs b/dist/module.mjs
+index 9cd44c7eea96f6be08ce7330be300549ea868e1e..b7a742f7e001c77f20f941496ae1e40dcb90985e 100644
+--- a/dist/module.mjs
++++ b/dist/module.mjs
+@@ -1229,6 +1229,7 @@ var module_default = defineNuxtModule({
+ 		if (options.routeTracking && !options.connectionTracking) logger.warn("`routeTracking` requires `connectionTracking: true`. Route tracking will be disabled.");
+ 		if (options.ipTracking && !options.connectionTracking) logger.warn("`ipTracking` requires `connectionTracking: true`. IP tracking will be disabled.");
+ 		const nitroPreset = resolveNitroPreset(nuxt.options.nitro);
++		const usesDurableObject = nitroPreset === "cloudflare-durable" || nitroPreset === "cloudflare-module" && getNitroVersion(nuxt) === 3 && !!nuxt.options.nitro.cloudflare?.wrangler?.durable_objects?.bindings?.some((binding) => binding.name === "$DurableObject" && binding.class_name === "$DurableObject");
+ 		const usesCloudflareAssets = nitroPreset === "cloudflare-module" || nitroPreset === "cloudflare-durable";
+ 		const buildAssetsPath = resolveBuildAssetsPath(nuxt.options.app);
+ 		const recoveryPath = `${basePath}/asset`;
+@@ -1352,7 +1353,7 @@ export {}
+ 				name: "useActiveConnections",
+ 				from: resolver.resolve("./runtime/app/composables/useActiveConnections")
+ 			});
+-			const connectionTrackingPlugin = nitroPreset === "cloudflare-durable" ? "./runtime/server/plugins/connection-tracking-cloudflare-durable" : "./runtime/server/plugins/connection-tracking";
++			const connectionTrackingPlugin = usesDurableObject ? "./runtime/server/plugins/connection-tracking-cloudflare-durable" : "./runtime/server/plugins/connection-tracking";
+ 			addNitroPlugin(resolver.resolve(connectionTrackingPlugin));
+ 		}
+ 		nuxt.options.alias["#skew-protection"] = resolver.resolve("./runtime");
+@@ -1585,7 +1586,7 @@ export { subscribe }`
+ 				});
+ 			} else if (resolvedStrategy === "ws") {
+ 				if (!nuxt.options.nitro?.experimental?.websocket) logger.warn("You need to enable `experimental.websocket` in your Nitro config to use WebSockets. Falling back to polling.");
+-				else if (isCloudflareRuntime && nitroPreset !== "cloudflare-durable") logger.warn("Websockets are only supported in Cloudflare using `cloudflare-durable` preset. Falling back to polling.");
++				else if (isCloudflareRuntime && !usesDurableObject) logger.warn("Websockets require a Cloudflare Durable Object binding. Falling back to polling.");
+ 				else {
+ 					addServerHandler({
+ 						route: skewRoute("/ws"),

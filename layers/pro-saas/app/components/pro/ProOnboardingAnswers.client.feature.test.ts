@@ -4,7 +4,7 @@ import Answers from './ProOnboardingAnswers.vue'
 
 // The card draws its controls through `UiOnboardingAnswers` slots, so the real
 // layer component renders here. Only the leaf UI primitives are stubs.
-const io = vi.hoisted(() => ({ fetch: vi.fn(), layer: { current: null as unknown } }))
+const io = vi.hoisted(() => ({ fetch: vi.fn(), status: 'success', layer: { current: null as unknown } }))
 vi.mock('~~/layers/core/app/utils/app-fetch', () => ({ getAppFetch: () => io.fetch }))
 vi.mock('#components', async () => {
   const { defineComponent, h } = await import('vue')
@@ -32,14 +32,15 @@ function mount() {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const advance = vi.fn()
-  const app = createApp(defineComponent({ setup: () => () => h(Answers, { onContinue: advance }) }))
+  const back = vi.fn()
+  const app = createApp(defineComponent({ setup: () => () => h(Answers, { onContinue: advance, onBack: back }) }))
   app.component('UiAuthHeading', defineComponent({ props: ['title'], setup: props => () => h('h1', props.title) }))
   app.component('UiWizardNav', defineComponent({
-    props: ['skipLabel'],
-    emits: ['skip', 'next'],
+    props: { canBack: Boolean, busy: Boolean, nextDisabled: Boolean, nextLoading: Boolean },
+    emits: ['back', 'next'],
     setup: (props, { emit }) => () => [
-      h('button', { onClick: () => emit('next') }, 'Continue'),
-      props.skipLabel ? h('button', { onClick: () => emit('skip') }, props.skipLabel) : null,
+      props.canBack ? h('button', { disabled: props.busy, onClick: () => emit('back') }, 'Back') : null,
+      h('button', { 'disabled': props.nextDisabled || props.busy, 'aria-busy': props.nextLoading, 'onClick': () => emit('next') }, 'Continue'),
     ],
   }))
   app.component('UiButton', defineComponent({ props: ['label'], setup: (props, { attrs }) => () => h('button', attrs, props.label) }))
@@ -47,16 +48,17 @@ function mount() {
   app.mount(host)
   apps.push(app)
   const button = (label: string) => [...host.querySelectorAll('button')].find(node => node.textContent?.trim() === label)!
-  return { host, button, advance, bodies: () => io.fetch.mock.calls.map(([, options]) => options.body) }
+  return { host, button, advance, back, bodies: () => io.fetch.mock.calls.map(([, options]) => options.body) }
 }
 
 beforeEach(async () => {
   vi.useFakeTimers()
   vi.clearAllMocks()
+  io.status = 'success'
   io.layer.current = (await import('@nuxtseo/design-system/app/components/element/UiOnboardingAnswers.vue')).default
   Object.assign(globalThis, {
     onBeforeUnmount,
-    useFetch: () => ({ data: ref({ _tag: 'Open', answers: { intents: [] } }), status: ref('success') }),
+    useFetch: () => ({ data: ref(io.status === 'pending' ? undefined : { _tag: 'Open', answers: { intents: [] } }), status: ref(io.status) }),
   })
   io.fetch.mockResolvedValue({ _tag: 'Saved' })
 })
@@ -109,4 +111,34 @@ it('continues without answers on Skip for now', async () => {
   expect(card.bodies()).toEqual([{ answers: { intents: [], other: undefined }, close: true }])
   expect(card.advance).toHaveBeenCalledOnce()
   expect(card.host.querySelector('textarea')).not.toBeNull()
+})
+
+it('saves pending text before going back without closing the answers', async () => {
+  const card = mount()
+  await flush()
+  const text = card.host.querySelector('textarea')!
+  text.value = 'my docs'
+  text.dispatchEvent(new Event('input'))
+  await flush()
+  card.button('Back').click()
+  await flush()
+  expect(card.bodies()).toEqual([{ answers: { intents: [], other: 'my docs' }, close: false }])
+  expect(card.back).toHaveBeenCalledOnce()
+  expect(card.advance).not.toHaveBeenCalled()
+  expect(card.button('Back').disabled).toBe(true)
+  expect(card.button('Continue').disabled).toBe(true)
+})
+
+it('disables Continue while answers load and still permits Skip for now', async () => {
+  io.status = 'pending'
+  const card = mount()
+  await flush()
+  expect(card.button('Continue').disabled).toBe(true)
+  card.button('Continue').click()
+  await flush()
+  expect(card.advance).not.toHaveBeenCalled()
+  card.button('Skip for now').click()
+  await flush()
+  expect(card.advance).toHaveBeenCalledOnce()
+  expect(card.bodies()).toEqual([])
 })

@@ -1,7 +1,7 @@
 import { stringify } from 'devalue'
 import { logWarn } from '~~/shared/logging'
 
-// Every `/_ws` socket lives in one Durable Object. Nitro's `cloudflare-durable`
+// Every `/_ws` socket lives in one Durable Object. Nitro's `cloudflare-module`
 // preset uses these binding and instance names.
 const DURABLE_BINDING = '$DurableObject'
 const DURABLE_INSTANCE = 'server'

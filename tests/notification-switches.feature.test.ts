@@ -7,7 +7,7 @@ import { signWebhookPayload, WEBHOOK_SIGNATURE_HEADER } from '@gscdump/sdk/webho
 import { createApp, createError, defineEventHandler, getHeader, getRequestURL, readRawBody, toWebHandler } from 'h3'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sites, teamSites } from '~~/layers/core/server/db/schema'
-import syncDaily from '~~/layers/core/server/tasks/sync.daily'
+import syncDaily from '~~/layers/core/server/tasks/sync-daily'
 import { batchJobs } from '~~/layers/core/server/utils/event-service'
 import gscdumpWebhook from '~~/layers/pro-gsc/server/api/webhooks/gscdump.post'
 import { migratedDatabase, proDatabase } from '~~/tests/support/migrated-d1'
