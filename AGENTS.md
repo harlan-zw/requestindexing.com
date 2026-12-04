@@ -42,12 +42,9 @@ New Markdown at the repository root is an error. Identity and filters only.
 
 ## Traps
 
-- **`pnpm build` needs 16 GB of heap and a Nuxt UI Pro licence.** The script already sets
-  `--max-old-space-size=16384`. Build with `NUXT_UI_PRO_LICENSE_KEY` set or it fails late.
-- **No authenticated page renders locally without credentials.** Google OAuth and a gscdump
-  partner key are both required, so a UI change to a logged-in route cannot be checked on
-  `pnpm dev` alone. Use a deploy preview. The 2026-08-18 audit shipped unverified for
-  exactly this reason.
+- The [build script](package.json) sets the heap. Set the [Nuxt UI Pro licence](README.md) before building.
+- Verify authenticated UI in a deploy preview unless local Google OAuth and gscdump partner credentials are configured.
+
 - **A Site has two identities and they are not interchangeable.** `sites.gscdumpSiteId`
   addresses the engine; the app's own id addresses a route. Passing one where the other
   belongs builds dead links rather than an error.
