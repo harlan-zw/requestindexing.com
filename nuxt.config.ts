@@ -1,13 +1,13 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import process from 'node:process'
-import { resolve } from 'path'
 import { readAuthoredWranglerConfig } from '@harlan-zw/nuxt-cloudflare/wrangler'
 import { globbySync } from 'globby'
-import { externalCheckin } from './shared/checkin-external'
-import { CLOUDFLARE_REQUIRED_SECRETS } from './shared/cloudflare'
-import { disableDeferredPrefetch } from './shared/deferred-prefetch'
-import { markdownVaryRouteRules, redirectRouteRules, runtimeOnlyRouteRules, runtimeOnlySitemapExclude } from './shared/routes'
-import { reportPolicy, SENTRY_DSN } from './shared/sentry'
+import { externalCheckin } from './shared/checkin-external.ts'
+import { CLOUDFLARE_REQUIRED_SECRETS } from './shared/cloudflare.ts'
+import { disableDeferredPrefetch } from './shared/deferred-prefetch.ts'
+import { markdownVaryRouteRules, redirectRouteRules, runtimeOnlyRouteRules, runtimeOnlySitemapExclude } from './shared/routes.ts'
+import { reportPolicy, SENTRY_DSN } from './shared/sentry.ts'
 
 // read all the folders at the server/app path
 const recursiveServerAppFolders = globbySync('**/*', {
@@ -248,7 +248,7 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
 
   skewProtection: {
-    // `ws` rides Nitro's Durable Object websocket (cloudflare-durable preset +
+    // `ws` rides Nitro's Durable Object websocket (cloudflare-module preset +
     // nitro.experimental.websocket, both set below), so the server pushes its
     // deploy version and the client detects a stale build on reconnect.
     updateStrategy: 'ws',
@@ -279,6 +279,16 @@ export default defineNuxtConfig({
       devServer: { runner: 'node-worker' },
       plugins: [resolve('./layers/core/server/cloudflare-dev')],
       rolldownConfig: { external: ['wrangler'] },
+      kv: {
+        'cache': { driver: 'memory' },
+        'gscdump-rollout': { driver: 'fs', base: './.data/gscdump-rollout' },
+      },
+    },
+    $prerender: {
+      kv: {
+        'cache': { driver: 'memory' },
+        'gscdump-rollout': { driver: 'fs', base: './.data/gscdump-rollout' },
+      },
     },
     virtual: buildEmailVirtuals(resolve('./layers/pro-saas/server/emails')),
     alias: {
@@ -292,8 +302,8 @@ export default defineNuxtConfig({
       routes: ['/'],
       failOnError: true,
     },
-    // Skew protection 2.0.6 requires this Nitro 3 alias for WebSocket updates.
-    preset: 'cloudflare-durable',
+    // The declared Durable Object binding handles WebSocket updates.
+    preset: 'cloudflare-module',
     cloudflare: {
       deployConfig: true,
       // Pins the worker to nodejs_compat v1. Nothing in the bundle needs v2's
@@ -353,13 +363,9 @@ export default defineNuxtConfig({
         },
       },
     },
-    storage: {
+    kv: {
       // Rollout cursors must survive Worker restarts without cache expiration.
       'gscdump-rollout': { driver: 'cloudflare-kv-binding', binding: 'CACHE', base: 'gscdump-rollout' },
-    },
-    devStorage: {
-      'cache': { driver: 'memory' },
-      'gscdump-rollout': { driver: 'fs', base: './.data/gscdump-rollout' },
     },
     sourcemap: false,
     experimental: {
@@ -369,7 +375,7 @@ export default defineNuxtConfig({
     },
     scheduledTasks: {
       // Daily at midnight UTC.
-      '0 0 * * *': ['sync.daily'],
+      '0 0 * * *': ['sync-daily'],
       // Hourly, off the hour so it never shares a tick with the daily sync.
       // Links sites whose property was verified, or whose grant was repaired
       // in gscdump, after the user last connected Google.

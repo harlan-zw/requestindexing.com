@@ -33,7 +33,7 @@ export default defineNuxtConfig({
       config.typescript = config.typescript || {}
       config.typescript.tsConfig = config.typescript.tsConfig || {}
       config.typescript.tsConfig.include = config.typescript.tsConfig.include || []
-      config.typescript.tsConfig.include.push(resolve(__dirname, './server/hooks.d.ts'))
+      config.typescript.tsConfig.include.push(resolve(currentDir, './server/hooks.d.ts'))
     },
   },
 })

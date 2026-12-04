@@ -1,0 +1,42 @@
+diff --git a/dist/module.d.mts b/dist/module.d.mts
+index 1e021062deb4cc2dacd92da843977166c7739b4e..908946dc05101dafb55f0f6ecf4fd5f9778c68e7 100644
+--- a/dist/module.d.mts
++++ b/dist/module.d.mts
+@@ -70,6 +70,7 @@ export interface NitroCloudflareShape {
+   plugins?: string[];
+   sourceMap?: boolean;
+   storage?: Record<string, NitroStorageMount>;
++  kv?: Record<string, NitroStorageMount>;
+ }
+ export declare function findPopulatedRuntimeSecretPaths(config: unknown, environment: Readonly<Record<string, string | undefined>>): string[];
+ export interface NitroCloudflareContext {
+diff --git a/dist/module.mjs b/dist/module.mjs
+index 28e99b8a1cb64355ba8b41928a66611299a88793..c715e90c6fd825c73052d46a7ee3c1d8cfd648e8 100644
+--- a/dist/module.mjs
++++ b/dist/module.mjs
+@@ -185,11 +185,11 @@ function configureNitroCloudflare(nitro, options, context = {}) {
+ 	if (fast404Policy._tag === "enabled") addNitroMiddleware(nitro, fast404MiddlewarePath);
+ 	if (nitro.cloudflare.wrangler.cache?.enabled) addNitroPlugin(nitro, workersCachePluginPath);
+ 	if (options.kvCache === false) return;
+-	const cache = nitro.storage?.cache;
++	const mounts = context.nitroVersion === 3 ? nitro.kv ??= {} : nitro.storage ??= {};
++	const cache = mounts.cache;
+ 	const configuredCache = options.kvCache;
+ 	if (!configuredCache && cache?.driver !== "cloudflare-kv-binding") return;
+-	nitro.storage ??= {};
+-	nitro.storage.cache = {
++	mounts.cache = {
+ 		...cache ?? {},
+ 		...configuredCache ? { binding: configuredCache.binding } : {},
+ 		driver: cacheDriverPath,
+@@ -400,8 +400,8 @@ function setupCloudflareModule(options, nuxt) {
+ 	if (!nuxt.options.dev) nuxt.hook("nitro:init", (nitro) => {
+ 		if (!nitro.options.preset?.includes("cloudflare")) return;
+ 		nitro.hooks.hook("prerender:init", (prerenderer) => {
+-			const { storage, devStorage } = prerenderer.options;
+-			const mounts = devStorage?.cache ? devStorage : storage;
++			const { kv, storage, devStorage } = prerenderer.options;
++			const mounts = getNitroVersion(nuxt) === 3 ? kv : devStorage?.cache ? devStorage : storage;
+ 			if (mounts?.cache?.driver === cacheDriverPath) mounts.cache = { driver: "memory" };
+ 		});
+ 		nitro.hooks.hook("compiled", () => auditGeneratedWranglerConfig(nitro, options, nuxt.options.buildDir, nuxt.options.rootDir, bindingTypeSignature));

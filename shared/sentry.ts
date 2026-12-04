@@ -1,4 +1,4 @@
-import { DATAFORSEO_UNAVAILABLE_MESSAGE } from './dataforseo'
+import { DATAFORSEO_UNAVAILABLE_MESSAGE } from './dataforseo.ts'
 
 export const SENTRY_DSN = 'https://285c1e24a3cb947359ebc30e95ad7746@o4510507748163584.ingest.us.sentry.io/4511887363080192'
 

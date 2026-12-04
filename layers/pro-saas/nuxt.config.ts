@@ -7,7 +7,7 @@
 // at the project root. Configuration for it is owned here via the `notifications`
 // configKey because pro-saas is the layer that depends on notification primitives.
 
-import { defaultProSaasFeatures } from './shared/features'
+import { defaultProSaasFeatures } from './shared/features.ts'
 
 export default defineNuxtConfig({
   appConfig: {

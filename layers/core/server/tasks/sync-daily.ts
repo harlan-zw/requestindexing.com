@@ -5,7 +5,7 @@ import { batchJobs } from '~~/layers/core/server/utils/event-service'
 
 export default defineTask({
   meta: {
-    name: 'sites:sync.daily',
+    name: 'sync-daily',
     description: 'Syncs sites daily (GSC data handled by gscdump)',
   },
   async run({ context }) {
