@@ -331,5 +331,3 @@ export async function getDomainOverview(domain: string, ctx?: DataForSeoCallCont
     topPages: topOrganicPages,
   }
 }
-
-export { fetchSitemapUrlsFromXml, validatePublicSitemapUrl } from './sitemap-fetch'
