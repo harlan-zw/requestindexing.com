@@ -2,6 +2,7 @@ import type { GscdumpKeyProbe } from '#layers/pro-gsc/server/utils/gscdump-key-r
 import type { GscCallbackError } from '#layers/pro-gsc/shared/gsc-grant'
 import { eq } from 'drizzle-orm'
 import { exchangeAuthCodeResult, introspectAccessTokenResult } from 'gscdump'
+import { $fetch } from 'ofetch'
 import { logger } from '~~/shared/server/logger'
 import { forgetGscdumpAccountStatus } from '#layers/pro-gsc/server/utils/gscdump-account-status'
 import { probeGscdumpUserKey, shouldRepairGscdumpKey } from '#layers/pro-gsc/server/utils/gscdump-key-repair'

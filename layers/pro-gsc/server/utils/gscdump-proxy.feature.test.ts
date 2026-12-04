@@ -4,13 +4,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { addLogSink, removeLogSink } from '~~/shared/logging'
 import { loadGscdumpSettings, patchGscdumpSettings } from './gscdump-proxy'
 
+const upstream = vi.hoisted(() => vi.fn())
+vi.mock('ofetch', () => ({ $fetch: upstream }))
+
 vi.mock('./gscdump-origin', () => ({ getGscdumpApiUrl: () => 'https://gscdump.test/api' }))
 
 let values: Map<string, string>
 let get: ReturnType<typeof vi.fn>
 let put: ReturnType<typeof vi.fn>
 let remove: ReturnType<typeof vi.fn>
-let upstream: ReturnType<typeof vi.fn>
 let event: H3Event
 let reports: LogSinkEntry[]
 const recordReport = (entry: LogSinkEntry) => reports.push(entry)
@@ -25,9 +27,9 @@ beforeEach(() => {
   remove = vi.fn(async (key: string) => {
     values.delete(key)
   })
-  upstream = vi.fn(async () => ({ browserAnalyzerEnabled: false }))
+  upstream.mockReset().mockResolvedValue({ browserAnalyzerEnabled: false })
   event = { context: { cloudflare: { env: { KV: { get, put, delete: remove } } } } } as unknown as H3Event
-  vi.stubGlobal('$fetch', upstream)
+  vi.stubGlobal('$fetch', undefined)
   vi.stubGlobal('createError', (error: unknown) => error)
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   reports = []

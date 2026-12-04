@@ -216,6 +216,7 @@ catalog:
   nuxt: 4.7.0
   nuxt-auth-utils: 0.6.2
   nuxtseo-devtools-host: ^1.0.2
+  ofetch: ^1.5.1
   ohash: ^2.0.12
   oxc-parser: 0.151.0
   postmark: ^5.1.0

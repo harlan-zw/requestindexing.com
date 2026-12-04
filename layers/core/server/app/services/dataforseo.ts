@@ -2,6 +2,7 @@ import type { H3Event } from 'h3'
 import type { DataForSeoSpendEnv } from './dataforseo-spend'
 import type { IndexCheckResult, SerpTaskResult } from './site-search'
 import { createError } from 'h3'
+import { $fetch } from 'ofetch'
 import {
   DATAFORSEO_RETRY_OPTIONS,
   DATAFORSEO_UNAVAILABLE_MESSAGE,

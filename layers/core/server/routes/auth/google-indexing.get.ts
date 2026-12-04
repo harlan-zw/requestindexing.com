@@ -7,6 +7,7 @@ import {
   getRequestURL,
   sendRedirect,
 } from 'h3'
+import { $fetch } from 'ofetch'
 import { withQuery } from 'ufo'
 import { randomUUID } from 'uncrypto'
 import { authenticateUser } from '~~/layers/core/server/app/utils/auth'
