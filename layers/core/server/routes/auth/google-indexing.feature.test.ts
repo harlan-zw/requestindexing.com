@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   grant: vi.fn(),
   fetch: vi.fn(),
 }))
+vi.mock('ofetch', () => ({ $fetch: state.fetch }))
 vi.mock('h3', async importOriginal => ({
   ...await importOriginal<typeof import('h3')>(),
   sendRedirect: (_event: unknown, location: string) => location,
@@ -28,7 +29,7 @@ function request(query: string) {
 beforeEach(() => {
   vi.stubGlobal('getUserSession', async () => state.session)
   vi.stubGlobal('setUserSession', state.setUserSession)
-  vi.stubGlobal('$fetch', state.fetch)
+  vi.stubGlobal('$fetch', undefined)
   state.session = {}
   state.setUserSession.mockReset()
   state.fetch.mockReset()

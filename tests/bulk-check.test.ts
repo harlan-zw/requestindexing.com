@@ -1,3 +1,4 @@
+import type { $Fetch } from 'ofetch'
 import { describe, expect, it, vi } from 'vitest'
 import { checkUrlsIndexed } from '../layers/core/server/app/services/dataforseo'
 import { bulkCheckUrls } from '../shared/bulk-check'
@@ -22,7 +23,7 @@ function callContext(providerFetch: (url: string, options: ProviderOptions) => P
   return {
     budgetMicros: 0,
     credentials: { login: 'login', password: 'password' },
-    providerFetch: providerFetch as unknown as typeof $fetch,
+    providerFetch: providerFetch as unknown as $Fetch,
     storage: { getItem: async () => null, setItem: () => Promise.resolve() },
   }
 }

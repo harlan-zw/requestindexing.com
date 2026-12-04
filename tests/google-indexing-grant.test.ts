@@ -41,10 +41,13 @@ Object.assign(globalThis, {
     session = { ...session, ...data }
     return session
   },
+})
+vi.stubGlobal('$fetch', undefined)
+vi.mock('ofetch', () => ({
   $fetch: async (url: string) => url.includes('/token')
     ? { access_token: 'access', refresh_token: 'refresh', scope: grantedScope }
     : { email: 'owner@example.com' },
-})
+}))
 
 const { default: handler } = await import('../layers/core/server/routes/auth/google-indexing.get')
 

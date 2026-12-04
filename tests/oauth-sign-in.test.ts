@@ -21,7 +21,8 @@ vi.mock('../layers/pro-saas-auth/server/utils/auth/finalize', () => ({
 type OnSuccess = (event: H3Event, context: unknown) => unknown
 
 vi.mock('nuxt/internal/server-app-config', () => ({ default: { proSaas: { features: { googleSignIn: true, githubSignIn: true } } } }))
-vi.stubGlobal('$fetch', h.githubEmails)
+vi.mock('ofetch', () => ({ $fetch: h.githubEmails }))
+vi.stubGlobal('$fetch', undefined)
 vi.stubGlobal('defineOAuthGitHubEventHandler', ({ onSuccess }: { onSuccess: OnSuccess }) =>
   (event: H3Event) => onSuccess(event, { tokens: { access_token: 'gho_test' }, user: h.githubUser }))
 vi.stubGlobal('defineOAuthGoogleEventHandler', ({ onSuccess }: { onSuccess: OnSuccess }) =>

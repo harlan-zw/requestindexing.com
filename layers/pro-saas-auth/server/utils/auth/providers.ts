@@ -1,4 +1,5 @@
 import type { AuthProviderId, NormalizedIdentity } from '../../../shared/types/auth'
+import { $fetch } from 'ofetch'
 import { z } from 'zod'
 import { logError } from '~~/shared/logging'
 

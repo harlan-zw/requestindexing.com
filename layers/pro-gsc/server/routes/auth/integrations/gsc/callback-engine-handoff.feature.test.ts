@@ -11,12 +11,14 @@ import callback from './callback.get'
 
 const state = vi.hoisted(() => ({
   exchange: vi.fn(),
+  fetch: vi.fn(),
   register: vi.fn(),
   emitFirst: vi.fn(async () => true),
 }))
 vi.hoisted(() => {
   ;(globalThis as { defineEventHandler?: unknown }).defineEventHandler = (handler: unknown) => handler
 })
+vi.mock('ofetch', () => ({ $fetch: state.fetch }))
 vi.mock('gscdump', async importOriginal => ({
   ...await importOriginal<typeof import('gscdump')>(),
   exchangeAuthCodeResult: state.exchange,
@@ -43,7 +45,8 @@ beforeEach(() => {
   vi.stubGlobal('getRequestHeader', () => 'request.test')
   vi.stubGlobal('createError', createError)
   vi.stubGlobal('sendRedirect', (_event: unknown, location: string) => location)
-  vi.stubGlobal('$fetch', async () => ({ id: 'google-42', email: 'customer@example.test', name: 'Customer' }))
+  vi.stubGlobal('$fetch', undefined)
+  state.fetch.mockResolvedValue({ id: 'google-42', email: 'customer@example.test', name: 'Customer' })
   vi.stubGlobal('useDrizzle', () => proDatabase(sqlite))
   vi.stubGlobal('schema', schema)
   vi.stubGlobal('emitFirstProEvent', state.emitFirst)
@@ -82,9 +85,7 @@ describe('the first Google grant', () => {
   })
 
   it('records a failed connect, and marks the return, when Google user info fails', async () => {
-    vi.stubGlobal('$fetch', async () => {
-      throw new Error('userinfo unavailable')
-    })
+    state.fetch.mockRejectedValue(new Error('userinfo unavailable'))
     expect(await connect()).toMatch(/error=gsc_connect_failed/)
     expect(state.register).not.toHaveBeenCalled()
     expect(state.emitFirst).not.toHaveBeenCalledWith(expect.anything(), 42, 'gsc_connected', expect.anything())

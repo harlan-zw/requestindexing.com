@@ -1,3 +1,4 @@
+import type { $Fetch } from 'ofetch'
 import { describe, expect, it } from 'vitest'
 import { checkUrlIndexed, getDomainOverview } from '../layers/core/server/app/services/dataforseo'
 import { DATAFORSEO_UNAVAILABLE_MESSAGE } from '../shared/dataforseo'
@@ -8,7 +9,7 @@ function callContext(providerFetch: ProviderFetch) {
   return {
     budgetMicros: 0,
     credentials: { login: 'login', password: 'password' },
-    providerFetch: providerFetch as unknown as typeof $fetch,
+    providerFetch: providerFetch as unknown as $Fetch,
     storage: { getItem: async () => null, setItem: () => Promise.resolve() },
   }
 }

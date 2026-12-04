@@ -7,6 +7,7 @@ import callback from './callback.get'
 
 const state = vi.hoisted(() => ({
   exchange: vi.fn(),
+  fetch: vi.fn(),
   updateTokens: vi.fn(),
   register: vi.fn(),
   reconcile: vi.fn(),
@@ -16,6 +17,7 @@ const state = vi.hoisted(() => ({
 vi.hoisted(() => {
   ;(globalThis as { defineEventHandler?: unknown }).defineEventHandler = (handler: unknown) => handler
 })
+vi.mock('ofetch', () => ({ $fetch: state.fetch }))
 vi.mock('gscdump', async importOriginal => ({
   ...await importOriginal<typeof import('gscdump')>(),
   exchangeAuthCodeResult: state.exchange,
@@ -50,7 +52,8 @@ beforeEach(() => {
   vi.stubGlobal('getRequestHeader', () => 'request.test')
   vi.stubGlobal('createError', createError)
   vi.stubGlobal('sendRedirect', (_event: unknown, location: string) => location)
-  vi.stubGlobal('$fetch', async () => ({ id: 'google-42', email: 'customer@example.test', name: 'Customer' }))
+  vi.stubGlobal('$fetch', undefined)
+  state.fetch.mockResolvedValue({ id: 'google-42', email: 'customer@example.test', name: 'Customer' })
   vi.stubGlobal('useDrizzle', () => proDatabase(sqlite))
   vi.stubGlobal('useGscdumpClient', () => ({ updateUserTokens: state.updateTokens, registerUser: state.register }))
   vi.stubGlobal('schema', schema)

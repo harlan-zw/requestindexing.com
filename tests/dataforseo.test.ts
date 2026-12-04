@@ -1,6 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import type { $Fetch } from 'ofetch'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { checkUrlIndexed, checkUrlsIndexed, getDomainOverview, tagDataForSeoTasks } from '../layers/core/server/app/services/dataforseo'
 import { DATAFORSEO_RETRY_OPTIONS, DATAFORSEO_UNAVAILABLE_MESSAGE } from '../shared/dataforseo'
+
+const fetch = vi.hoisted(() => vi.fn())
+vi.mock('ofetch', () => ({ $fetch: fetch }))
+afterEach(() => vi.unstubAllGlobals())
 
 function callContext() {
   return {
@@ -14,6 +19,13 @@ function callContext() {
 }
 
 describe('dataForSEO requests', () => {
+  it('checks a URL without a global fetch transport', async () => {
+    vi.stubGlobal('$fetch', undefined)
+    fetch.mockResolvedValue({ tasks: [{ status_code: 20000, result: [{ se_results_count: 0, items: [] }] }] })
+
+    expect(await checkUrlIndexed('https://docs.example.com/guide', callContext())).toMatchObject({ indexed: false })
+  })
+
   it('attributes every provider task to its app and target Site', () => {
     const tagged = tagDataForSeoTasks([
       { keyword: 'site:https://docs.example.com/guide' },
@@ -33,7 +45,7 @@ describe('dataForSEO requests', () => {
     await checkUrlIndexed('https://docs.example.com/guide', {
       budgetMicros: 0,
       credentials: { login: 'login', password: 'password' },
-      providerFetch: fetchMock as unknown as typeof $fetch,
+      providerFetch: fetchMock as unknown as $Fetch,
       storage: {
         getItem: async () => null,
         setItem: () => Promise.resolve(),
@@ -59,7 +71,7 @@ describe('dataForSEO requests', () => {
       ...callContext(),
       providerFetch: (() => Promise.reject(
         Object.assign(new Error('upstream unavailable'), { statusCode: 520 }),
-      )) as unknown as typeof $fetch,
+      )) as unknown as $Fetch,
     })
 
     await expect(outcome).rejects.toMatchObject({
@@ -73,7 +85,7 @@ describe('dataForSEO requests', () => {
       ...callContext(),
       providerFetch: (() => Promise.reject(
         Object.assign(new Error('unauthorized'), { statusCode: 401 }),
-      )) as unknown as typeof $fetch,
+      )) as unknown as $Fetch,
     })
 
     await expect(outcome).rejects.toMatchObject({ statusCode: 401 })
@@ -90,7 +102,7 @@ describe('getDomainOverview', () => {
 
     const overview = await getDomainOverview('example.com', {
       ...callContext(),
-      providerFetch: providerFetch as unknown as typeof $fetch,
+      providerFetch: providerFetch as unknown as $Fetch,
     })
 
     expect(overview.estimatedIndexedPages).toBe(1234)
@@ -100,7 +112,7 @@ describe('getDomainOverview', () => {
 
   async function overviewWithLabs(labs: () => unknown) {
     const providerFetch = vi.fn(async (url: string) => url.includes('/serp/') ? searched : labs())
-    return getDomainOverview('example.com', { ...callContext(), providerFetch: providerFetch as unknown as typeof $fetch })
+    return getDomainOverview('example.com', { ...callContext(), providerFetch: providerFetch as unknown as $Fetch })
   }
 
   it('reports traffic as unknown when the Labs task fails', async () => {
