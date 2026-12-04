@@ -1,3 +1,4 @@
+import { hash } from 'ohash'
 import { logWarn } from '~~/shared/logging'
 
 /**
@@ -13,7 +14,7 @@ export const CHECK_INDEX_CACHE_TTL_SECONDS = 1800 // 30 minutes
 export const SITE_REPORT_CACHE_TTL_SECONDS = 7200 // 2 hours
 
 /**
- * Normalize a checked URL into a deterministic cache key.
+ * Normalize and hash a checked URL into a bounded, deterministic cache key.
  * Preserves path case and query params (which can change indexing), while
  * lowercasing protocol/host and trimming a single trailing slash on non-root paths.
  */
@@ -28,16 +29,16 @@ export function normalizeToolUrlCacheKey(rawUrl: string): string {
     const path = parsed.pathname.length > 1 && parsed.pathname.endsWith('/')
       ? parsed.pathname.slice(0, -1)
       : parsed.pathname
-    return `tool-cache:v1:check-index:${parsed.protocol}//${host}${path}${parsed.search}`
+    return `tool-cache:v2:check-index:${hash(`${parsed.protocol}//${host}${path}${parsed.search}`)}`
   }
   catch {
-    return `tool-cache:v1:check-index:${withScheme.toLowerCase()}`
+    return `tool-cache:v2:check-index:${hash(withScheme.toLowerCase())}`
   }
 }
 
 export function normalizeToolDomainCacheKey(domain: string): string {
   const clean = domain.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '')
-  return `tool-cache:v1:site-report:${clean}`
+  return `tool-cache:v2:site-report:${hash(clean)}`
 }
 
 export async function readToolResultCache<T>(storage: ToolResultCacheStorage, key: string): Promise<T | null> {
