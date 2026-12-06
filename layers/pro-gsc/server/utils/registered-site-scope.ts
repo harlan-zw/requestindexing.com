@@ -49,8 +49,19 @@ export async function assertLocalRegisteredGscSiteScope(
   const linked = row?.upstreamSiteId === upstreamSiteId
     ? [{ ...row, principalIds: [...await registeredSiteTeamPrincipals(db, row.teamId), ...[row.teamPrincipalId, row.sitePrincipalId].filter((id): id is string => !!id)] }]
     : []
-  if (expectedSiteUrl && row && registeredHost(expectedSiteUrl) !== registeredHost(row.domain ?? row.property))
-    throw createError({ statusCode: 403, statusMessage: 'gsc_site_host_mismatch' })
+  const localRowHost = row ? registeredHost(row.domain || row.property) : null
+  const expectedHost = expectedSiteUrl ? registeredHost(expectedSiteUrl) : null
+  if (expectedSiteUrl && row && expectedHost !== localRowHost) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: 'gsc_site_host_mismatch',
+      data: {
+        code: 'gsc_site_host_mismatch',
+        ...(expectedHost ? { expectedHost } : {}),
+        ...(localRowHost ? { registeredHost: localRowHost } : {}),
+      },
+    })
+  }
   return assertRegisteredGscSiteScope(upstreamSiteId, linked, readIdentity, operation)
 }
 
@@ -61,7 +72,7 @@ export async function assertRegisteredGscSiteScope(
   readIdentity: (siteId: string) => Promise<Registration>,
   operation: RegisteredSiteOperation = 'read',
 ): Promise<RegisteredSiteAdmission> {
-  const localHosts = linkedSites.map(site => registeredHost(site.domain ?? site.property))
+  const localHosts = linkedSites.map(site => registeredHost(site.domain || site.property))
   if (!localHosts.length || localHosts.some(host => !host))
     throw createError({ statusCode: 503, statusMessage: 'gsc_site_scope_unavailable' })
   const registration = await readIdentity(siteId).catch((error: unknown) => {
@@ -78,8 +89,17 @@ export async function assertRegisteredGscSiteScope(
     throw createError({ statusCode: 503, statusMessage: 'gsc_site_scope_unavailable' })
   if (linkedSites.some(site => !site.principalIds.includes(registration.identity.userId) || (site.upstreamTeamId !== null && site.upstreamTeamId !== registration.identity.teamId)))
     throw createError({ statusCode: 403, statusMessage: 'forbidden' })
-  if (localHosts.some(host => host !== registered)) {
-    throw createError({ statusCode: 403, statusMessage: 'gsc_site_host_mismatch' })
+  const mismatchedHost = localHosts.find(host => host !== registered)
+  if (mismatchedHost) {
+    throw createError({
+      statusCode: 403,
+      statusMessage: 'gsc_site_host_mismatch',
+      data: {
+        code: 'gsc_site_host_mismatch',
+        expectedHost: mismatchedHost,
+        registeredHost: registered,
+      },
+    })
   }
   return { _tag: 'Registered' }
 }

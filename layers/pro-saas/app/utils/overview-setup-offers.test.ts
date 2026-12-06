@@ -67,9 +67,10 @@ describe('indexNowSetupCompletion', () => {
     expect(indexNowSetupCompletion({ _tag: 'ready', value: { _tag: 'connected' } })).toEqual({ _tag: 'complete' })
   })
 
-  it('suppresses IndexNow for Blogger blogspot hosts', () => {
+  it('suppresses IndexNow for Blogger blogspot and hosted WordPress.com hosts', () => {
     expect(indexNowSetupCompletion({ _tag: 'ready', value: { _tag: 'disconnected', host: 'demo.blogspot.com' } })).toEqual({ _tag: 'unavailable' })
     expect(indexNowSetupCompletion({ _tag: 'ready', value: { _tag: 'disconnected', host: 'demo.blogspot.co.uk' } })).toEqual({ _tag: 'unavailable' })
+    expect(indexNowSetupCompletion({ _tag: 'ready', value: { _tag: 'disconnected', host: 'demo.wordpress.com' } })).toEqual({ _tag: 'unavailable' })
     expect(indexNowSetupCompletion({ _tag: 'ready', value: { _tag: 'disconnected', host: 'alpha.example' } })).toEqual({ _tag: 'pending' })
   })
 
@@ -109,8 +110,9 @@ describe('buildOverviewSetupOffers', () => {
     expect(selectSetupOffers(offers('site_app_1'), new Set(['indexnow', 'bing'])).map(offer => offer.key)).toEqual(['watched-urls', 'another-site', 'beta-feedback'])
   })
 
-  it('suppresses IndexNow on the dashboard home when the target Site is on blogspot.com', () => {
+  it('suppresses IndexNow on the dashboard home when the target Site is on blogspot.com or wordpress.com', () => {
     expect(selectSetupOffers(offers('site_app_1', 'demo.blogspot.com'), new Set()).map(offer => offer.key)).toEqual(['bing', 'watched-urls', 'another-site', 'beta-feedback'])
+    expect(selectSetupOffers(offers('site_app_1', 'demo.wordpress.com'), new Set()).map(offer => offer.key)).toEqual(['bing', 'watched-urls', 'another-site', 'beta-feedback'])
   })
 
   it('runs Beta feedback in place and opens IndexNow and Watched URLs by the Site app id', () => {

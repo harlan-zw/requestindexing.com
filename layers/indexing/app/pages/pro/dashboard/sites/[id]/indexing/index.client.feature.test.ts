@@ -25,6 +25,8 @@ const fixture = vi.hoisted(() => ({
   gscdumpSiteId: 'engine-site' as string | null,
   isNotConnected: false,
   isRefused: false,
+  isAwaitingLink: false,
+  isPermissionLost: false,
   siteSyncStatus: 'synced' as string | null,
 }))
 
@@ -79,11 +81,13 @@ Object.assign(globalThis, {
     gscdumpSiteId: ref(fixture.gscdumpSiteId),
     isNotConnected: ref(fixture.isNotConnected),
     isRefused: ref(fixture.isRefused),
+    isAwaitingLink: ref(fixture.isAwaitingLink),
+    isPermissionLost: ref(fixture.isPermissionLost),
     isLifecycleSettled: ref(fixture.settled),
     hold: ref(null),
     gscStatusError: ref(fixture.lifecycleError),
     refreshGscStatus: refresh.status,
-    gscData: ref({ sitemapStatus: fixture.sitemapPhase, indexingStatus: fixture.lifecyclePhase, indexing: { processing: fixture.processing, completed: fixture.completed } }),
+    gscData: ref({ sitemapStatus: fixture.sitemapPhase, indexingStatus: fixture.lifecyclePhase, permissionLost: fixture.isPermissionLost, indexing: { processing: fixture.processing, completed: fixture.completed } }),
   }),
   useTeamPolicy: () => ({ can: () => true }),
   useProFetch: () => refresh.proFetch,
@@ -131,6 +135,8 @@ beforeEach(() => {
   fixture.gscdumpSiteId = 'engine-site'
   fixture.isNotConnected = false
   fixture.isRefused = false
+  fixture.isAwaitingLink = false
+  fixture.isPermissionLost = false
   fixture.siteSyncStatus = 'synced'
 })
 
@@ -308,4 +314,27 @@ it('shows a Site not linked refusal notice with Manage Sites instead of Connect 
   expect(html).toContain('data-to="/pro/dashboard/sites"')
   expect(html).not.toContain('Connect Search Console')
   expect(html).not.toContain('Search Console is not connected')
+})
+
+it('shows Waiting to link with Manage Sites instead of Connect Search Console when the account is already connected', async () => {
+  fixture.gscdumpSiteId = null
+  fixture.isNotConnected = true
+  fixture.isRefused = false
+  fixture.isAwaitingLink = true
+  fixture.siteSyncStatus = null
+  fixture.diagnostics = null
+  fixture.sitemaps = null
+  const html = await render()
+  expect(html).toContain('Waiting to link')
+  expect(html).toContain('Site not linked yet')
+  expect(html).toContain('Manage Sites')
+  expect(html).toContain('data-to="/pro/dashboard/sites"')
+  expect(html).not.toContain('Connect Search Console')
+  expect(html).not.toContain('Search Console is not connected')
+})
+
+it('renders Search Console access lost as a UiAlert when permission is lost', async () => {
+  fixture.isPermissionLost = true
+  const html = await render()
+  expect(html).toContain('Search Console access lost')
 })

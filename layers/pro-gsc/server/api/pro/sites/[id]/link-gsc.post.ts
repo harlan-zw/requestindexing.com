@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { useGscdumpTeamsClient } from '#layers/pro-gsc/server/utils/gscdump-teams-client'
 import { repairOwnedGscdumpPersonalTeam } from '#layers/pro-gsc/server/utils/sync-user-gscdump-teams'
 import { refusalError } from '#layers/pro-gsc/server/utils/user-entitlements'
+import { normalizeGscPropertyUrl } from '#layers/pro-gsc/shared/registered-site-host'
 import { sites, teams, users } from '#layers/pro-saas/server/database'
 import { defineProApiHandler } from '#layers/pro-saas/server/utils/handler'
 
@@ -21,10 +22,10 @@ export default defineProApiHandler({ body: bodySchema, site: { ability: 'write-d
     throw createError({ statusCode: 400, message: 'Invalid Search Console property' })
 
   const ownsPersonalTeam = access.isOwner && caller.memberships.some(team => team.teamId === access.teamId && team.isPersonal)
-  const origin = ownsPersonalTeam ? access.site.domain ?? access.site.property : requestedTarget
+  const origin = ownsPersonalTeam ? access.site.domain || access.site.property : requestedTarget
   const registrationTarget = normalizeRegistrationTarget(origin)
-  if (!registrationTarget || (ownsPersonalTeam && !matchGscSite(origin, gscSiteUrl)))
-    throw createError({ statusCode: 403, statusMessage: 'gsc_site_host_mismatch' })
+  if (!registrationTarget || (ownsPersonalTeam && !matchGscSite(normalizeGscPropertyUrl(origin), normalizeGscPropertyUrl(gscSiteUrl))))
+    throw createError({ statusCode: 403, statusMessage: 'gsc_site_host_mismatch', data: { code: 'gsc_site_host_mismatch' } })
 
   // Get user's gscdump ID
   const [user] = await db.select({ gscdumpUserId: users.gscdumpUserId })

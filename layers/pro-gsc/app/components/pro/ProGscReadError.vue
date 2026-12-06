@@ -37,6 +37,7 @@ const READ_ACTION = {
   PERMISSION: 'none',
   NOT_FOUND: 'none',
   PROVISIONING: 'none',
+  HOST_MISMATCH: 'none',
   RATE_LIMIT: 'none',
   REFUSED: 'none',
   SERVER: 'none',

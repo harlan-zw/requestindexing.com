@@ -541,6 +541,18 @@ describe('indexNow page', () => {
     expect([...host.querySelectorAll('a')].some(link => link.getAttribute('href') === '/pro/dashboard/sites/kv1109/indexing/sitemaps')).toBe(true)
   })
 
+  it('warns upfront and hides impossible key-file setup when the host is on hosted WordPress.com', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'demo.wordpress.com' }
+    const host = mount()
+    await nextTick()
+    expect(host.querySelector('[data-testid="indexnow-unsupported-host"]')?.textContent).toContain('WordPress.com')
+    expect(host.querySelector('[data-testid="indexnow-agent-prompt"]')).toBeNull()
+    expect(host.textContent).not.toContain('Download key file')
+    expect(host.textContent).not.toContain('Save key')
+    expect(host.textContent).toContain('Bing Webmaster Tools')
+    expect([...host.querySelectorAll('a')].some(link => link.getAttribute('href') === '/pro/dashboard/sites/kv1109/indexing/sitemaps')).toBe(true)
+  })
+
   it('surfaces apex-to-www redirects with a one-click switch CTA and failure-aware prompt', async () => {
     connectionData.value = {
       _tag: 'verification-required',

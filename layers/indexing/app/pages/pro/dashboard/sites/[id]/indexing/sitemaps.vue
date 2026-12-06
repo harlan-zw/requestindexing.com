@@ -15,6 +15,7 @@ import { resolveSitemapEmptyState } from '#layers/indexing/app/utils/sitemap-emp
 import { resolveSitemapPublicationNotice } from '#layers/indexing/app/utils/sitemap-publication-notice'
 import { buildSitemapRailLabels } from '#layers/indexing/app/utils/sitemap-rail-label'
 import { sitemapLivenessSchema } from '#layers/indexing/shared/contracts/sitemap-liveness'
+import { detectCrossHostSitemapTarget, formatSitemapError } from '#layers/indexing/shared/sitemap-error'
 import ProDateRangePicker from '#layers/pro-gsc/app/components/pro/ProDateRangePicker.vue'
 import { periodToDateRange } from '#layers/pro-gsc/app/composables/useGscPeriod'
 import {
@@ -32,8 +33,9 @@ definePageMeta({
   icon: 'i-lucide-map',
 })
 
-const { siteId, gscdumpSiteId, site, isRefused: siteIsRefused, isLifecycleSettled, gscData, gscStatusError, refreshGscStatus } = useSite('Sitemaps')
+const { siteId, gscdumpSiteId, site, isRefused: siteIsRefused, isAwaitingLink: siteIsAwaitingLink, isLifecycleSettled, gscData, gscStatusError, refreshGscStatus } = useSite('Sitemaps')
 const isRefused = computed(() => Boolean(siteIsRefused?.value || (!gscdumpSiteId.value && site.value?.syncStatus === 'refused')))
+const isAwaitingLink = computed(() => Boolean(siteIsAwaitingLink?.value && !isRefused.value && !gscdumpSiteId.value))
 const route = useRoute()
 const proFetch = useProFetch()
 const gscdump = useProGscdump()
@@ -92,10 +94,16 @@ const rows = computed<SitemapRow[]>(() => {
     errors: sitemap.errors,
     warnings: sitemap.warnings,
     lastDownloaded: sitemap.lastDownloaded ?? null,
-    lastError: sitemap.lastError ?? null,
+    lastError: formatSitemapError(sitemap.lastError),
     isPending: sitemap.isPending ?? false,
   }))
 })
+
+const crossHostTarget = computed(() => detectCrossHostSitemapTarget({
+  siteHost: site.value?.domain || site.value?.url || sitemapsData.value?.meta.siteUrl,
+  sitemapStatus: gscData.value?.sitemapStatus ?? null,
+  sitemaps: sitemapsData.value?.sitemaps ?? null,
+}))
 
 const loading = computed(() =>
   !sitemapsData.value && (sitemapsStatus.value === 'idle' || sitemapsStatus.value === 'pending'),
@@ -574,6 +582,17 @@ const isConnected = computed(() => Boolean(gscdumpSiteId.value))
       </UiEmptyState>
 
       <UiEmptyState
+        v-else-if="isAwaitingLink"
+        icon="link"
+        title="Site not linked yet"
+        description="Search Console is connected to your account, while this Site is not linked yet. Open Manage Sites to check its link status or review your Free allowance."
+      >
+        <UiButton :to="SITES_ROUTE" purpose="secondary" trailing-icon="next" class="min-h-11">
+          Manage Sites
+        </UiButton>
+      </UiEmptyState>
+
+      <UiEmptyState
         v-else-if="!isConnected"
         icon="link"
         title="Connect Search Console to see sitemaps"
@@ -735,6 +754,15 @@ const isConnected = computed(() => Boolean(gscdumpSiteId.value))
               </UiButton>
             </template>
           </UiAlert>
+
+          <UiAlert
+            v-if="crossHostTarget"
+            status="warning"
+            icon="caution"
+            :title="`Sitemaps point to ${crossHostTarget.targetHost}`"
+            :description="crossHostTarget.description"
+            data-testid="sitemaps-cross-host-alert"
+          />
 
           <UiAlert
             v-if="livenessUnavailable"

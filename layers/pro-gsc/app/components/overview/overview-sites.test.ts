@@ -1,6 +1,6 @@
 import type { OverviewSite, OverviewSiteEntry } from './overview-sites'
 import { describe, expect, it } from 'vitest'
-import { invalidatedTargets, isOverviewReadTarget, isSiteBroken, overviewFleetRows, overviewSiteStatus, soleSiteLandingPath } from './overview-sites'
+import { invalidatedTargets, isOverviewReadTarget, isSiteBroken, overviewFleetRows, overviewIndexingStatusLabel, overviewSiteStatus, soleSiteLandingPath } from './overview-sites'
 
 function site(overrides: Partial<OverviewSite> & { siteId: string }): OverviewSite {
   return {
@@ -129,5 +129,61 @@ describe('soleSiteLandingPath', () => {
 
   it.each([[[]], [[{ siteId: 'a' }, { siteId: 'b' }]]])('keeps the home for %j', (sites) => {
     expect(soleSiteLandingPath(sites)).toBeNull()
+  })
+})
+
+describe('overviewIndexingStatusLabel', () => {
+  it('shows All indexed only when synced and full sitemap inspection is complete', () => {
+    expect(overviewIndexingStatusLabel({
+      indexedPercent: 100,
+      notIndexed: 0,
+      indexed: 114,
+      indexingStatus: 'complete',
+      inspectedCount: 114,
+      sitemapTotal: 114,
+    }, 'synced')).toBe('All indexed')
+  })
+
+  it('does not show All indexed when inspection coverage is partial or site is still syncing', () => {
+    expect(overviewIndexingStatusLabel({
+      indexedPercent: 100,
+      notIndexed: 0,
+      indexed: 16,
+      indexingStatus: 'partial',
+      inspectedCount: 16,
+      sitemapTotal: 114,
+    }, 'syncing')).toBe('16 indexed')
+
+    expect(overviewIndexingStatusLabel({
+      indexedPercent: 100,
+      notIndexed: 0,
+      indexed: 16,
+      indexingStatus: 'partial',
+      inspectedCount: 16,
+      sitemapTotal: 114,
+    }, 'synced')).toBe('16 indexed')
+
+    expect(overviewIndexingStatusLabel({
+      indexedPercent: 100,
+      notIndexed: 0,
+      indexed: 16,
+      indexingStatus: 'complete',
+      inspectedCount: 16,
+      sitemapTotal: 114,
+    }, 'synced')).toBe('16 indexed')
+
+    expect(overviewIndexingStatusLabel({
+      indexedPercent: 100,
+      notIndexed: 0,
+      indexed: 114,
+      indexingStatus: 'complete',
+      inspectedCount: 114,
+      sitemapTotal: 114,
+    }, 'syncing')).toBe('114 indexed')
+
+    expect(overviewIndexingStatusLabel({
+      indexedPercent: 100,
+      notIndexed: 0,
+    }, 'synced')).toBe('Checking coverage')
   })
 })

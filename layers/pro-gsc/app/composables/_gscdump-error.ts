@@ -10,6 +10,7 @@ export type GscdumpErrorCode
     | 'PERMISSION'
     | 'NOT_FOUND'
     | 'PROVISIONING'
+    | 'HOST_MISMATCH'
     | 'RATE_LIMIT'
     | 'REFUSED'
     | 'SERVER'
@@ -24,9 +25,19 @@ interface GscdumpErrorBase {
 
 export type GscdumpError
   = | (GscdumpErrorBase & { code: 'AUTH' | 'PERMISSION' | 'NOT_FOUND' | 'VALIDATION', retry: false })
+    | (GscdumpErrorBase & { code: 'HOST_MISMATCH', expectedHost?: string, registeredHost?: string, retry: false })
     | (GscdumpErrorBase & { code: 'PROVISIONING', reason?: 'coverage-incomplete', retry: false })
     | (GscdumpErrorBase & { code: 'REFUSED', refusal: EntitlementRefusal, retry: false })
     | (GscdumpErrorBase & { code: 'RATE_LIMIT' | 'SERVER' | 'NETWORK' | 'UNKNOWN', retry: true })
+
+function recordOf(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === 'object' ? value as Record<string, unknown> : null
+}
+
+function stringField(record: Record<string, unknown> | null | undefined, key: string): string | undefined {
+  const value = record?.[key]
+  return typeof value === 'string' && value.length > 0 ? value : undefined
+}
 
 function messageFor(kind: PartnerErrorKind, message: string): string {
   switch (kind) {
@@ -62,6 +73,7 @@ export function isGscdumpError(error: unknown): error is GscdumpError {
     case 'PERMISSION':
     case 'NOT_FOUND':
     case 'PROVISIONING':
+    case 'HOST_MISMATCH':
     case 'VALIDATION':
       return value.retry === false
     case 'REFUSED':
@@ -87,6 +99,41 @@ export function parseGscdumpError(error: unknown): GscdumpError {
       message: 'Search Console history is not available for the selected dates. Choose dates that have finished syncing.',
       status: error.status,
       retry: false,
+    }
+  }
+
+  // Registered-host scope mismatch arrives as HTTP 403/409 from the same-origin
+  // proxy. Classify it before `toPartnerError`, which turns a generic 403 into
+  // an expired Google token message.
+  const record = recordOf(error)
+  const data = recordOf(record?.data)
+  const payload = recordOf(data?.data)
+  const envelope = recordOf(data?.error) ?? recordOf(record?.error)
+  const details = recordOf(record?.details) ?? recordOf(data?.details) ?? recordOf(payload?.details) ?? recordOf(envelope?.details)
+  const refusalCodes = [
+    stringField(record, 'statusMessage'),
+    stringField(data, 'code'),
+    stringField(data, 'statusMessage'),
+    stringField(payload, 'code'),
+    stringField(details, 'reason'),
+  ]
+  if (refusalCodes.includes('gsc_site_host_mismatch')) {
+    const status = typeof record?.statusCode === 'number'
+      ? record.statusCode
+      : typeof record?.status === 'number'
+        ? record.status
+        : 403
+    const expectedHost = stringField(details, 'expectedHost') ?? stringField(data, 'expectedHost') ?? stringField(payload, 'expectedHost')
+    const registeredHost = stringField(details, 'registeredHost') ?? stringField(data, 'registeredHost') ?? stringField(payload, 'registeredHost')
+    return {
+      code: 'HOST_MISMATCH',
+      message: expectedHost && registeredHost
+        ? `Search Console tracks ${registeredHost}, while this Site uses ${expectedHost}.`
+        : 'Search Console is linked to another host.',
+      status,
+      retry: false,
+      ...(expectedHost ? { expectedHost } : {}),
+      ...(registeredHost ? { registeredHost } : {}),
     }
   }
 

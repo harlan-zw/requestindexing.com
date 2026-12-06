@@ -38,8 +38,10 @@ definePageMeta({
   icon: 'i-lucide-layout-dashboard',
 })
 
-const { siteId, site, siteName, gscdumpSiteId, isNotConnected, isRefused: siteIsRefused, isLifecycleSettled, hold, gscData, gscStatusError, refreshGscStatus } = useSite('Indexing')
+const { siteId, site, siteName, gscdumpSiteId, isNotConnected, isRefused: siteIsRefused, isAwaitingLink: siteIsAwaitingLink, isPermissionLost: siteIsPermissionLost, isLifecycleSettled, hold, gscData, gscStatusError, refreshGscStatus } = useSite('Indexing')
 const isRefused = computed(() => Boolean(siteIsRefused?.value || (!gscdumpSiteId.value && site.value?.syncStatus === 'refused')))
+const isAwaitingLink = computed(() => Boolean(siteIsAwaitingLink?.value && !isRefused.value && !gscdumpSiteId.value))
+const isPermissionLost = computed(() => Boolean(siteIsPermissionLost?.value || gscData.value?.permissionLost))
 const proFetch = useProFetch()
 const toast = useToast()
 const teamPolicy = useTeamPolicy(() => site.value?.teamId)
@@ -623,11 +625,47 @@ const overviewErrorDescription = computed(() => {
       </UiCard>
     </ProPageZone>
 
+    <ProPageZone v-else-if="isAwaitingLink" tier="primary" first>
+      <UiCard size="lg" data-testid="indexing-awaiting-link-card">
+        <div class="flex min-h-48 flex-col justify-center gap-4">
+          <UiStatusBadge status="neutral" label="Waiting to link" />
+          <div>
+            <h2 class="max-w-2xl text-2xl font-strong text-default">
+              Site not linked yet
+            </h2>
+            <p class="mt-2 max-w-2xl text-sm text-muted">
+              Search Console is connected to your account, while this Site is not linked yet. Open Manage Sites to check its link status or review your Free allowance.
+            </p>
+          </div>
+          <div class="pt-1">
+            <UiButton :to="SITES_ROUTE" purpose="secondary" trailing-icon="next" class="min-h-11">
+              Manage Sites
+            </UiButton>
+          </div>
+        </div>
+      </UiCard>
+    </ProPageZone>
+
     <template v-else>
       <!-- The Site's IndexNow and Watched URLs offers. A one-Site Team lands
            here, so this is where it meets them. They sit above the data in
            every state, so a Site in its first sync shows them too. -->
       <ProSiteSetupOffers :site-id="siteId" :gscdump-site-id="gscdumpSiteId ?? null" />
+      <div v-if="isPermissionLost" class="mb-6">
+        <UiAlert
+          status="error"
+          icon="caution"
+          title="Search Console access lost"
+          description="Your Google account no longer has access to this property in Search Console. Restore access in Search Console, then retry."
+          data-testid="indexing-permission-lost-alert"
+        >
+          <template #action>
+            <UiButton purpose="secondary" size="xs" class="min-h-11" @click="retryOverview">
+              Retry
+            </UiButton>
+          </template>
+        </UiAlert>
+      </div>
       <ProFirstSiteReport v-if="gscdumpSiteId && !overviewLoading && overviewModel?._tag !== 'diagnosis'" :site-id="siteId" class="mb-6" />
       <div v-if="overviewError && overviewModel" class="mb-6">
         <UiAlert

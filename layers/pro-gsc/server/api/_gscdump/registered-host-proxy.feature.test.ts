@@ -54,8 +54,23 @@ describe('browser proxy admits only the registered host', () => {
   })
   it('refuses evidence from a different registered host before relaying', async () => {
     state.lifecycle.mockResolvedValue({ sites: [{ siteId: 's_engine', requestedUrl: 'https://other.example.com' }] })
-    await expect(request()).rejects.toMatchObject({ statusCode: 403 })
+    await expect(request()).rejects.toMatchObject({
+      statusCode: 403,
+      statusMessage: 'gsc_site_host_mismatch',
+      data: {
+        code: 'gsc_site_host_mismatch',
+        expectedHost: 'example.com',
+        registeredHost: 'other.example.com',
+      },
+    })
     expect(state.fetch).not.toHaveBeenCalled()
+  })
+
+  it('relays punycode and Unicode IDN domain pairs identically, including trailing root dots and SC-DOMAIN case', async () => {
+    state.rows = [{ localSiteId: 'local-idn', domain: '', property: 'SC-DOMAIN:xn--bckerei-test-gcb.example.', owningTeamId: 1, linkedTeamId: null, upstreamTeamId: null, teamPrincipalId: 'u_owner', sitePrincipalId: 'u_owner' }]
+    state.lifecycle.mockResolvedValue({ sites: [{ siteId: 's_engine', requestedUrl: 'https://bäckerei-test.example./' }] })
+    expect((await request()).status).toBe(200)
+    expect(state.fetch).toHaveBeenCalledOnce()
   })
 
   it('relays the exact host using the caller credential and owner lifecycle', async () => {

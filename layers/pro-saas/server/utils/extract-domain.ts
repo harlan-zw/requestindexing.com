@@ -7,15 +7,17 @@
  * Always strips www. prefix and lowercases.
  */
 export function extractDomain(url: string): string {
-  if (url.startsWith('sc-domain:'))
-    return url.replace('sc-domain:', '').toLowerCase()
+  const trimmed = url.trim()
+  const candidate = /^sc-domain:/i.test(trimmed)
+    ? `https://${trimmed.replace(/^sc-domain:/i, '')}`
+    : /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
 
   try {
-    const parsed = new URL(url.startsWith('http') ? url : `https://${url}`)
-    return parsed.hostname.replace(/^www\./, '').toLowerCase()
+    const parsed = new URL(candidate)
+    return parsed.hostname.replace(/^www\./, '').replace(/\.+$/, '').toLowerCase()
   }
   catch {
-    return url.toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '')
+    return trimmed.toLowerCase().replace(/^sc-domain:/, '').replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/.*$/, '')
   }
 }
 

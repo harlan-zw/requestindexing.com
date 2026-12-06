@@ -9,6 +9,7 @@ import { computed, ref, useId, useTemplateRef } from 'vue'
 import { NuxtLink, UiFavicon, UiSkeleton, UiSourceLogos, UiSparkColumns, UiTooltip } from '#components'
 import { useIndexNowConnection } from '#layers/indexing/app/composables/useSiteSubmissions'
 import { readSiteQuery } from '../../composables/useProSetupSiteReads'
+import { overviewIndexingStatusLabel } from './overview-sites'
 
 const { row, gscdumpSiteId, bingRow, indexing, setupIndexNow } = defineProps<{
   row: OverviewFleetRow
@@ -56,15 +57,7 @@ const sources = computed(() => {
     return [search]
 
   const indexingSummary = indexing?._tag === 'Ok' || indexing?._tag === 'Stale' ? indexing.value : null
-  const indexingStatus = indexingSummary
-    ? indexingSummary.notIndexed > 0
-      ? `${indexingSummary.notIndexed.toLocaleString('en-US')} not indexed`
-      : indexingSummary.indexedPercent >= 100
-        ? 'All indexed'
-        : indexingSummary.indexedPercent > 0
-          ? `${Math.round(indexingSummary.indexedPercent)}% indexed`
-          : ''
-    : ''
+  const indexingStatus = overviewIndexingStatusLabel(indexingSummary, row.entry.site.syncStatus)
   const indexingSource = {
     id: 'indexing',
     label: 'Indexing',
