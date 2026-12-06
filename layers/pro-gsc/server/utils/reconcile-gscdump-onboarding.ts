@@ -1,11 +1,14 @@
 import type { H3Event } from 'h3'
 import { GSCDUMP_HTTP_V1_VERSION } from '@gscdump/contracts/v1'
 import { and, eq, isNull, or, sql } from 'drizzle-orm'
+import { sendEmail } from '~~/layers/core/server/utils/email'
+import { logWarn } from '~~/shared/logging'
 import { logger } from '~~/shared/server/logger'
 import { dispatchEvent } from '#domain-events/server'
 import { sites, teamMemberships, teams, users } from '#layers/pro-saas/server/database'
 import { readCurrentTeam } from '#layers/pro-saas/server/utils/current-team'
 import { can } from '#layers/pro-saas/shared/policies/team-policy'
+import { decideGscConnectionLostEpisode, gscConnectionLostEmail } from '../../shared/utils/gsc-connection-lost'
 import { autoLinkGsc, readyGscdumpUser, waitForReadyGscdumpUser } from './auto-link-gsc'
 import { rememberGscdumpAccountStatus } from './gscdump-account-status'
 import { useGscdumpClient } from './gscdump-client'
@@ -42,6 +45,12 @@ export interface ReconcileGscdumpOnboardingOptions {
   userId: number
   gscdumpUserId: string
   linkScope?: 'unreported' | 'all'
+  /** Skip polling `waitForReadyGscdumpUser` in non-interactive scheduled runs. */
+  waitForReady?: boolean
+  /** Check account auth health, episode state, and reconnect email only. */
+  authHealthOnly?: boolean
+  /** Explicit clock for deterministic tests. */
+  now?: Date
 }
 
 export interface ReconcileGscdumpOnboardingResult {
@@ -52,35 +61,106 @@ export interface ReconcileGscdumpOnboardingResult {
   attemptedSites: number
 }
 
+function resolveAppOrigin(event?: H3Event): string {
+  if (event && typeof getRequestURL === 'function') {
+    try {
+      return getRequestURL(event).origin
+    }
+    catch {
+      // Synthetic test event without a request URL falls back to runtime config.
+    }
+  }
+  const baseUrl = typeof useRuntimeConfig === 'function'
+    ? (useRuntimeConfig().public as { baseUrl?: string } | undefined)?.baseUrl
+    : undefined
+  return (baseUrl || 'https://requestindexing.com').replace(/\/+$/, '')
+}
+
 export async function reconcileGscdumpOnboardingForUser(opts: ReconcileGscdumpOnboardingOptions): Promise<ReconcileGscdumpOnboardingResult> {
   const { event, userId, gscdumpUserId } = opts
+  const now = opts.now ?? new Date()
   const db = useDrizzle(event)
   const gscdump = useGscdumpClient()
-  const recovery = await db.select({ userId: users.gscdumpRecoveryLinkReconcileUserId })
+  const userRow = await db.select({
+    email: users.email,
+    gscdumpRecoveryLinkReconcileUserId: users.gscdumpRecoveryLinkReconcileUserId,
+    gscAuthFailingSince: users.gscAuthFailingSince,
+    gscConnectionLostNotifiedAt: users.gscConnectionLostNotifiedAt,
+  })
     .from(users)
     .where(eq(users.userId, userId))
     .get()
-  const repairingRecoveredLinks = opts.linkScope === 'all' && recovery?.userId === gscdumpUserId
+  const repairingRecoveredLinks = opts.linkScope === 'all' && userRow?.gscdumpRecoveryLinkReconcileUserId === gscdumpUserId
 
   const lifecycle = await gscdump.getUserLifecycle(gscdumpUserId)
   // The session reads this status to decide whether the grant is usable. This
   // read is as fresh as any, so it spares the next session a call of its own.
   await rememberGscdumpAccountStatus(gscdumpUserId, lifecycle.account.status)
     .catch((e: unknown) => logger.error('[gscdump reconcile] account status not cached:', e))
+
+  const episode = decideGscConnectionLostEpisode({
+    accountStatus: lifecycle.account.status,
+    failingSince: userRow?.gscAuthFailingSince ?? null,
+    lastNotifiedAt: userRow?.gscConnectionLostNotifiedAt ?? null,
+    now,
+  })
+  if (episode._tag === 'started') {
+    await db.update(users)
+      .set({ gscAuthFailingSince: episode.failingSince, updatedAt: now.getTime() })
+      .where(and(eq(users.userId, userId), isNull(users.gscAuthFailingSince)))
+  }
+  else if (episode._tag === 'notify' && userRow?.email) {
+    const email = gscConnectionLostEmail({
+      reason: episode.reason,
+      integrationsUrl: `${resolveAppOrigin(event)}/pro/dashboard/integrations`,
+    })
+    const sent = await sendEmail({
+      to: userRow.email,
+      subject: email.subject,
+      textBody: email.textBody,
+    }).catch((error: unknown) => {
+      logger.error('[gscdump reconcile] reconnect email failed:', error)
+      return null
+    })
+    if (sent?._tag === 'Sent') {
+      await db.update(users)
+        .set({ gscConnectionLostNotifiedAt: now, updatedAt: now.getTime() })
+        .where(eq(users.userId, userId))
+    }
+    else if (sent?._tag === 'NotConfigured') {
+      logWarn('email.not_configured', new Error('NUXT_POSTMARK_API_KEY is not set'), { stage: 'gsc_connection_lost' })
+    }
+  }
+  else if (episode._tag === 'recovered') {
+    await db.update(users)
+      .set({ gscAuthFailingSince: null, updatedAt: now.getTime() })
+      .where(eq(users.userId, userId))
+  }
+
   if (['refresh_missing', 'scope_missing', 'reauth_required'].includes(lifecycle.account.status)) {
     await updateOnboardingState(userId, {
       gscdumpLifecycle: {
         contractVersion: GSCDUMP_HTTP_V1_VERSION,
         account: lifecycle.account,
-        refreshedAt: new Date().toISOString(),
+        refreshedAt: now.toISOString(),
       },
       gscSync: {
         status: 'reconnect_required',
         nextAction: 'reconnect_google',
         reason: lifecycle.account.status,
-        refreshedAt: new Date().toISOString(),
+        refreshedAt: now.toISOString(),
       },
     }).catch((e: unknown) => logger.error('[gscdump reconcile] onboarding update failed:', e))
+    return {
+      userId,
+      gscdumpUserId,
+      teamId: null,
+      linkedSites: 0,
+      attemptedSites: 0,
+    }
+  }
+
+  if (opts.authHealthOnly) {
     return {
       userId,
       gscdumpUserId,
@@ -104,7 +184,18 @@ export async function reconcileGscdumpOnboardingForUser(opts: ReconcileGscdumpOn
   // One readiness proof serves every Site below. A read per Site sent gscdump
   // one lifecycle request per Site at once, and part of that burst failed.
   const ready = readyGscdumpUser(gscdumpUserId, lifecycle)
-    ?? await waitForReadyGscdumpUser(gscdumpUserId, { attempts: 30, intervalMs: 2000 })
+    ?? (opts.waitForReady === false
+      ? null
+      : await waitForReadyGscdumpUser(gscdumpUserId, { attempts: 30, intervalMs: 2000 }))
+  if (!ready) {
+    return {
+      userId,
+      gscdumpUserId,
+      teamId: null,
+      linkedSites: 0,
+      attemptedSites: 0,
+    }
+  }
 
   // GSC + gscdump are ready — flag the connection regardless of whether the
   // user has added a site yet. The only other writer (autoLinkGsc) requires a

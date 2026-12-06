@@ -315,12 +315,14 @@ export default defineEventHandler(async (event) => {
   // share one wait on D1.
   // The sealed cookie's `currentTeamId` outlives a removal from that team, so
   // the team this callback acts on and reseals comes from the database.
+  const clearAuthFailure = !!googleUser && !!gscdumpUserId && !!gscdumpApiKey && !gscdumpSyncFailed && !keyRejected
   const [, currentTeam] = await Promise.all([
     db.update(schema.users)
       .set({
         ...(gscdumpUserId && { gscdumpUserId }),
         ...(gscdumpApiKey && { gscdumpApiKey }),
         ...(recoveredMissingGscdumpUser && { gscdumpRecoveryLinkReconcileUserId: gscdumpUserId }),
+        ...(clearAuthFailure && { gscAuthFailingSince: null }),
         updatedAt: Date.now(),
       })
       .where(eq(schema.users.userId, session.user.id))

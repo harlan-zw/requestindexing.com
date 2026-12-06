@@ -13,6 +13,11 @@ const gscdump = vi.hoisted(() => ({
   accountStatus: 'ready',
   registerSite: vi.fn(),
   readSiteAccess: vi.fn(),
+  sendEmail: vi.fn(),
+}))
+
+vi.mock('~~/layers/core/server/utils/email', () => ({
+  sendEmail: gscdump.sendEmail,
 }))
 
 vi.mock('./gscdump-client', () => ({
@@ -66,6 +71,7 @@ describe('reconcileGscdumpOnboardingForUser and refused Sites', () => {
     gscdump.accountStatus = 'ready'
     gscdump.registerSite.mockReset()
     gscdump.readSiteAccess.mockReset().mockResolvedValue({ _tag: 'Readable' })
+    gscdump.sendEmail.mockReset().mockResolvedValue({ _tag: 'Sent' })
     gscdump.registerSite.mockImplementation(async ({ requestedUrl }: { requestedUrl: string }) =>
       requestedUrl === 'full.example'
         ? { _tag: 'Refused', refusal: { reason: 'site_allowance', limit: 3 } }
@@ -193,5 +199,69 @@ describe('reconcileGscdumpOnboardingForUser and refused Sites', () => {
     await reconcile()
 
     expect(registeredUrls()).toEqual(['full.example'])
+  })
+
+  function authEpisodeState() {
+    return sqlite.prepare('SELECT gsc_auth_failing_since AS failingSince, gsc_connection_lost_notified_at AS notifiedAt FROM users WHERE user_id = ?').get(userId) as {
+      failingSince: number | null
+      notifiedAt: number | null
+    }
+  }
+
+  it('starts a failing episode on first reauth_required, notifies after 24 hours, and clears failingSince on recovery', async () => {
+    gscdump.accountStatus = 'reauth_required'
+    const t0 = new Date('2026-11-01T00:00:00.000Z')
+    const t24 = new Date('2026-11-02T00:00:00.000Z')
+    const t25 = new Date('2026-11-02T01:00:00.000Z')
+
+    await reconcileGscdumpOnboardingForUser({ userId, gscdumpUserId: 'u_ada', now: t0 })
+
+    expect(gscdump.sendEmail).not.toHaveBeenCalled()
+    expect(authEpisodeState()).toEqual({
+      failingSince: Math.floor(t0.getTime() / 1000),
+      notifiedAt: null,
+    })
+
+    await reconcileGscdumpOnboardingForUser({ userId, gscdumpUserId: 'u_ada', now: t24 })
+
+    expect(gscdump.sendEmail).toHaveBeenCalledTimes(1)
+    expect(gscdump.sendEmail).toHaveBeenCalledWith(expect.objectContaining({
+      to: 'ada@example.test',
+      subject: 'Reconnect Google Search Console in Request Indexing',
+    }))
+    expect((gscdump.sendEmail.mock.calls[0]![0] as { textBody: string }).textBody).toContain('/pro/dashboard/integrations')
+    expect(authEpisodeState()).toEqual({
+      failingSince: Math.floor(t0.getTime() / 1000),
+      notifiedAt: Math.floor(t24.getTime() / 1000),
+    })
+
+    // Same unrecovered episode never emails a second time.
+    gscdump.sendEmail.mockClear()
+    await reconcileGscdumpOnboardingForUser({ userId, gscdumpUserId: 'u_ada', now: t25 })
+    expect(gscdump.sendEmail).not.toHaveBeenCalled()
+
+    // A healthy ready read clears failingSince while preserving the cooldown timestamp.
+    gscdump.accountStatus = 'ready'
+    await reconcileGscdumpOnboardingForUser({ userId, gscdumpUserId: 'u_ada', now: t25 })
+    expect(authEpisodeState()).toEqual({
+      failingSince: null,
+      notifiedAt: Math.floor(t24.getTime() / 1000),
+    })
+  })
+
+  it.each([
+    ['Skipped', { _tag: 'Skipped', reason: 'dev' }],
+    ['NotConfigured', { _tag: 'NotConfigured' }],
+  ] as const)('does not stamp gscConnectionLostNotifiedAt when sendEmail returns %s', async (_label, sendResult) => {
+    gscdump.accountStatus = 'refresh_missing'
+    gscdump.sendEmail.mockResolvedValueOnce(sendResult)
+    const failingSince = new Date('2026-11-01T00:00:00.000Z')
+    const now = new Date('2026-11-02T01:00:00.000Z')
+    sqlite.prepare('UPDATE users SET gsc_auth_failing_since = ? WHERE user_id = ?').run(Math.floor(failingSince.getTime() / 1000), userId)
+
+    await reconcileGscdumpOnboardingForUser({ userId, gscdumpUserId: 'u_ada', now })
+
+    expect(gscdump.sendEmail).toHaveBeenCalledTimes(1)
+    expect(authEpisodeState().notifiedAt).toBeNull()
   })
 })

@@ -27,6 +27,7 @@ import ProShellUserMenu from '@nuxtseo/pro-shell/app/components/ProShellUserMenu
 import { useProShellRoute } from '@nuxtseo/pro-shell/app/composables/useProShellRoute'
 import { fetchSites } from '~~/layers/core/app/composables/fetch'
 import { parseGscConnectReturn } from '#layers/pro-gsc/shared/gsc-grant'
+import { projectGscIntegrationState } from '#layers/pro-gsc/shared/gsc-integration-state'
 import { resolveGscConnection } from '#layers/pro-saas/shared/onboarding'
 import { MISSING_SITE_PATH, readSiteLookup, readSiteRouteId, siteLookupKey } from '#layers/pro-saas/shared/site-lookup'
 import { useProFeedback } from '../composables/useProFeedback'
@@ -62,6 +63,12 @@ const gscScopeMissing = computed(() => gscConnection.value._tag === 'ScopeMissin
 // A first grant that came back cancelled or failed. A connected account that
 // cancels a later step-up keeps its grant, so it sees no alert.
 const gscConnectReturn = computed(() => gscConnection.value._tag === 'NotConnected' ? parseGscConnectReturn(route.query.error) : null)
+const gscIntegration = computed(() => projectGscIntegrationState({
+  sessionConnected: !!(session.value?.gscConnected ?? session.value?.gscdumpConnected),
+  accountStatus: session.value?.gscdumpAccountStatus ?? null,
+  queryStatus: 'idle',
+}))
+const gscReconnectReason = computed(() => gscIntegration.value._tag === 'reconnect-required' ? gscIntegration.value.reason : null)
 const gscRetryTo = computed(() => {
   const { error: _error, ...query } = route.query
   return router.resolve({ path: route.path, query, hash: route.hash }).fullPath
@@ -266,6 +273,7 @@ function onPageError(error: unknown) {
       <ProAdminViewBanner class="mb-6" />
       <ProGscScopeMissingAlert v-if="gscScopeMissing" :retry-to="gscRetryTo" class="mb-6" />
       <ProGscConnectReturnAlert v-else-if="gscConnectReturn" :result="gscConnectReturn" :retry-to="gscRetryTo" class="mb-6" />
+      <ProGscReconnectAlert v-else-if="gscReconnectReason" :reason="gscReconnectReason" :retry-to="gscRetryTo" class="mb-6" />
 
       <ClientOnly>
         <ProLiveWork

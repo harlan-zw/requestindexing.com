@@ -22,8 +22,9 @@ import { eq } from 'drizzle-orm'
 import { sendEmail } from '~~/layers/core/server/utils/email'
 import { logWarn } from '~~/shared/logging'
 import { dispatchEvent } from '#domain-events/server'
-import { deliverAllowanceNotice, receiveGscdumpDelivery } from '#layers/pro-gsc/server/utils/gscdump-webhook-receiver'
+import { deliverAllowanceNotice, deliverSiteAuthFailedNotice, receiveGscdumpDelivery } from '#layers/pro-gsc/server/utils/gscdump-webhook-receiver'
 import { scheduleGscdumpOnboardingReconcile } from '#layers/pro-gsc/server/utils/reconcile-gscdump-onboarding'
+import { resolveSiteAuthFailedLabel, SITE_AUTH_FAILED_DEDUPE_TTL_SECONDS } from '#layers/pro-gsc/shared/utils/gsc-connection-lost'
 import { syncStatusPatch } from '#layers/pro-gsc/shared/utils/gscdump-webhook'
 import { sites, users } from '#layers/pro-saas/server/database'
 
@@ -131,13 +132,19 @@ async function applyDelivery(event: H3Event, envelope: CanonicalWebhookEnvelope)
 
   // Every Site linked to the gscdump site. The link is unique per Team, not
   // globally, so a property linked in two Teams has a Site in each.
-  const linkedSiteIds = envelope.siteId
-    ? await db.select({ id: sites.id }).from(sites).where(eq(sites.gscdumpSiteId, envelope.siteId)).then(rows => rows.map(row => row.id))
+  const linkedSites = envelope.siteId
+    ? await db.select({
+        id: sites.id,
+        domain: sites.domain,
+        gscdumpSiteUrl: sites.gscdumpSiteUrl,
+        property: sites.property,
+      }).from(sites).where(eq(sites.gscdumpSiteId, envelope.siteId))
     : []
+  const linkedSiteIds = linkedSites.map(row => row.id)
 
   const localUser = envelope.userId
     ? await db.query.users.findFirst({
-        columns: { userId: true, currentTeamId: true },
+        columns: { userId: true, currentTeamId: true, email: true },
         where: eq(users.gscdumpUserId, envelope.userId),
       })
     : undefined
@@ -164,6 +171,31 @@ async function applyDelivery(event: H3Event, envelope: CanonicalWebhookEnvelope)
     await db.update(sites)
       .set(patch)
       .where(eq(sites.gscdumpSiteId, envelope.siteId))
+  }
+
+  // gscdump skips emailing partner-managed users on `site.auth.failed`. Send
+  // one deduped property permission-lost email per user and site.
+  if (envelope.event === 'site.auth.failed' && envelope.siteId && localUser.email) {
+    const rolloutStorage = useStorage('gscdump-rollout')
+    const primarySite = linkedSites[0]
+    const outcome = await deliverSiteAuthFailedNotice(envelope, {
+      findRecipient: async () => ({ userId: localUser.userId, email: localUser.email }),
+      findSiteLabel: async () => primarySite
+        ? resolveSiteAuthFailedLabel({
+            domain: primarySite.domain,
+            gscdumpSiteUrl: primarySite.gscdumpSiteUrl,
+            property: primarySite.property,
+          })
+        : null,
+      dedupe: {
+        hasSent: key => rolloutStorage.hasItem(key),
+        markSent: (key, sentAt) => rolloutStorage.setItem(key, sentAt, { ttl: SITE_AUTH_FAILED_DEDUPE_TTL_SECONDS }),
+      },
+      send: sendEmail,
+      integrationsUrl: `${getRequestURL(event).origin}/pro/dashboard/integrations`,
+    })
+    if (outcome._tag === 'NotConfigured')
+      logWarn('email.not_configured', new Error('NUXT_POSTMARK_API_KEY is not set'), { stage: 'site_auth_failed' })
   }
 
   if (RECONCILE_EVENTS.has(envelope.event)) {

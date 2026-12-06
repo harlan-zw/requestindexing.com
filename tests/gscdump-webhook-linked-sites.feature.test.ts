@@ -20,6 +20,11 @@ vi.hoisted(() => {
   vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
 })
 
+const emailMock = vi.hoisted(() => ({
+  sendEmail: vi.fn(async () => ({ _tag: 'Sent' as const })),
+}))
+
+vi.mock('~~/layers/core/server/utils/email', () => ({ sendEmail: emailMock.sendEmail }))
 vi.mock('#domain-events/server', () => ({ dispatchEvent: vi.fn(async () => undefined) }))
 vi.mock('#layers/pro-gsc/server/utils/reconcile-gscdump-onboarding', () => ({ scheduleGscdumpOnboardingReconcile: vi.fn() }))
 
@@ -99,6 +104,7 @@ async function deliver(envelope: Record<string, unknown>) {
 beforeEach(() => {
   sqlite = migratedDatabase()
   db = proDatabase(sqlite) as unknown as ProDatabase
+  emailMock.sendEmail.mockReset().mockResolvedValue({ _tag: 'Sent' as const })
   const storage = memoryStorage()
   vi.stubGlobal('useDrizzle', () => db)
   vi.stubGlobal('useStorage', () => storage)
@@ -156,5 +162,29 @@ describe('pOST /api/webhooks/gscdump', () => {
       name: 'webhook.delivery_unknown_user',
       ctx: { gscdumpUserId: null, gscdumpSiteId: GSCDUMP_SITE_ID, linkedSites: 1, event: 'site.lifecycle.changed' },
     }])
+  })
+
+  it('sends one deduped permission-lost email on site.auth.failed and marks the Site error', async () => {
+    const siteId = await linkedSite(await teamOf('Ada', 'u_ada'))
+
+    const first = await deliver({
+      ...analyticsReady('whd_55555555-5555-4555-8555-555555555555'),
+      event: 'site.auth.failed',
+    })
+    const second = await deliver({
+      ...analyticsReady('whd_66666666-6666-4666-8666-666666666666'),
+      event: 'site.auth.failed',
+    })
+
+    expect(first.status).toBe(200)
+    expect(second.status).toBe(200)
+    expect(await syncStatus(siteId)).toBe('error')
+    expect(emailMock.sendEmail).toHaveBeenCalledTimes(1)
+    expect(emailMock.sendEmail).toHaveBeenCalledWith(expect.objectContaining({
+      to: 'ada@example.test',
+      subject: 'Search Console access lost for sc-domain:example.com',
+    }))
+    expect((emailMock.sendEmail.mock.calls[0]![0] as { textBody: string }).textBody)
+      .toContain('https://requestindexing.com/pro/dashboard/integrations')
   })
 })
