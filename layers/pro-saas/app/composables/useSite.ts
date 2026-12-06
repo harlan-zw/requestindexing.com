@@ -34,7 +34,7 @@ export function useSite(pageTitle?: string) {
     }
   })
 
-  const { isNotConnected, isLifecycleSettled, isReady, isProcessing, isFullySynced, hold, data: gscData, hasError: gscStatusError, refresh: refreshGscStatus } = useProGscStatus(siteId)
+  const { isNotConnected, isRefused, isLifecycleSettled, isReady, isProcessing, isFullySynced, hold, data: gscData, hasError: gscStatusError, refresh: refreshGscStatus } = useProGscStatus(siteId)
 
   if (pageTitle) {
     useSeoMeta({ title: () => `${pageTitle} - ${siteName.value}` })
@@ -47,6 +47,7 @@ export function useSite(pageTitle?: string) {
     gscdumpSiteId,
     siteName,
     isNotConnected,
+    isRefused,
     /** A gscdump lifecycle read for this Site has finished. */
     isLifecycleSettled,
     isReady,

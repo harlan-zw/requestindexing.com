@@ -2,7 +2,7 @@ import type { Ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, effectScope, nextTick, ref, toValue } from 'vue'
 
-const lifecycle = vi.hoisted(() => ({ read: vi.fn(), site: null as unknown as Ref<{ publicId: string, gscdumpSiteId: string, gscdumpSiteUrl: string }> }))
+const lifecycle = vi.hoisted(() => ({ read: vi.fn(), site: null as unknown as Ref<{ publicId: string, gscdumpSiteId: string | null, gscdumpSiteUrl: string | null, syncStatus?: string | null }> }))
 // The realtime plugin bumps a gscdump Site's token on each durable lifecycle event.
 const invalidation = vi.hoisted(() => ({ map: null as unknown as Ref<Record<string, number>> }))
 
@@ -187,5 +187,14 @@ describe('useProGscStatus', () => {
     await status.refresh()
     expect(status.data.value?.syncStatus).toBe('pending')
     expect(status.isProcessing.value).toBe(false)
+  })
+
+  it('distinguishes a refused Site link from an unconnected account', () => {
+    lifecycle.site.value = { publicId: 'ri_refused', gscdumpSiteId: null, gscdumpSiteUrl: null, syncStatus: 'refused' }
+    const status = useStatus()
+    expect(status.isRefused.value).toBe(true)
+
+    lifecycle.site.value = { publicId: 'ri_unlinked', gscdumpSiteId: null, gscdumpSiteUrl: null, syncStatus: 'idle' }
+    expect(status.isRefused.value).toBe(false)
   })
 })

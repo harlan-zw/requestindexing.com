@@ -527,10 +527,18 @@ describe('indexNow page', () => {
     expect(host.textContent).not.toContain('key-file-mismatch')
   })
 
-  it('warns upfront when the host is on Blogger blogspot.com', () => {
+  it('warns upfront and hides impossible key-file setup when the host is on Blogger blogspot.com', async () => {
     connectionData.value = { _tag: 'disconnected', host: 'demo.blogspot.com' }
     const host = mount()
+    await nextTick()
     expect(host.querySelector('[data-testid="indexnow-unsupported-host"]')?.textContent).toContain('Blogger')
+    expect(host.querySelector('[data-testid="indexnow-agent-prompt"]')).toBeNull()
+    expect(host.textContent).not.toContain('Download key file')
+    expect(host.textContent).not.toContain('Coding agent')
+    expect(host.textContent).not.toContain('Save key')
+    expect(host.textContent).not.toContain('Submit URLs')
+    expect(host.textContent).toContain('Bing Webmaster Tools')
+    expect([...host.querySelectorAll('a')].some(link => link.getAttribute('href') === '/pro/dashboard/sites/kv1109/indexing/sitemaps')).toBe(true)
   })
 
   it('surfaces apex-to-www redirects with a one-click switch CTA and failure-aware prompt', async () => {

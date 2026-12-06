@@ -68,6 +68,15 @@ export function computeIsNotConnected(gscdumpSiteId: string | null | undefined):
   return !gscdumpSiteId
 }
 
+/**
+ * True when gscdump refused to register this Site (Free allowance full or
+ * property already connected as another Site). Unlike an unconnected account,
+ * re-running Google OAuth will not resolve this state.
+ */
+export function computeIsRefused(gscdumpSiteId: string | null | undefined, syncStatus: string | null | undefined): boolean {
+  return !gscdumpSiteId && syncStatus === 'refused'
+}
+
 async function readSyncStatus(proFetch: ReturnType<typeof useProFetch>, siteId: string): Promise<GscSyncStatus | null> {
   if (import.meta.dev && siteId === DEMO_GSCDUMP_SITE_ID) {
     return {
@@ -391,6 +400,7 @@ export function useProGscStatus(siteId: MaybeRefOrGetter<string>) {
   // connection, and saying "not connected" put the sample-data shell on screen
   // for a Site that does not exist (D5).
   const isNotConnected = computed(() => !!site.value && computeIsNotConnected(gscdumpSiteId.value))
+  const isRefused = computed(() => !!site.value && computeIsRefused(gscdumpSiteId.value, site.value.syncStatus))
 
   const isTokenRevoked = computed(() => {
     return !!error.value && 'code' in error.value && error.value.code === 'AUTH'
@@ -446,6 +456,7 @@ export function useProGscStatus(siteId: MaybeRefOrGetter<string>) {
     fetchStatus,
     error,
     isNotConnected,
+    isRefused,
     /** A lifecycle read has finished, with a result or a failure. */
     isLifecycleSettled: computed(() => settled.value),
     isTokenRevoked,

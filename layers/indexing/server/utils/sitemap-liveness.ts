@@ -40,6 +40,21 @@ function isTimeoutError(error: unknown): boolean {
 }
 
 /**
+ * True when publicFetch failed due to internal Worker deployment/egress
+ * configuration (e.g. an untagged preview or missing public-egress tag) rather
+ * than a failure at the customer's origin. Must propagate so Nitro SWR never
+ * caches an infra misconfiguration as a 4-hour customer "Unreachable" verdict.
+ */
+export function isInternalEgressError(error: unknown): boolean {
+  if (!error || typeof error !== 'object')
+    return false
+  if ((error as { code?: unknown }).code === 'PUBLIC_EGRESS_UNAVAILABLE')
+    return true
+  const message = (error as { message?: unknown }).message
+  return typeof message === 'string' && message.startsWith('Public egress requires ')
+}
+
+/**
  * Hostnames the probe refuses. The submitted sitemap URL arrives from a query
  * string, so without this the endpoint is a request forwarder onto the private
  * network. Same-origin alone is not enough: a site can resolve to a loopback
@@ -158,6 +173,8 @@ export async function probeSitemap(
       return { status: 'error', statusCode: null, durationMs: now() - startedAt, checkedAt, body: null, url: current }
     }
     catch (error: unknown) {
+      if (isInternalEgressError(error))
+        throw error
       return {
         status: isTimeoutError(error) ? 'timeout' : 'error',
         statusCode: null,

@@ -1,7 +1,8 @@
 import type { H3Event } from 'h3'
 import type { SitemapLiveness } from '#layers/indexing/shared/contracts/sitemap-liveness'
+import { createError, setResponseHeader } from 'h3'
 import { defineCachedFunction } from 'nitro/cache'
-import { probeOrigin, probeSitemap } from '#layers/indexing/server/utils/sitemap-liveness'
+import { isInternalEgressError, probeOrigin, probeSitemap } from '#layers/indexing/server/utils/sitemap-liveness'
 import { defineProApiHandler } from '#layers/pro-saas/server/utils/handler'
 
 // The live sitemap probe behind the indexing trust gate. gscdump reports the
@@ -42,5 +43,17 @@ export default defineProApiHandler({ site: true }, async ({ event, site: access 
   // customer's sitemap, so fall through to a direct probe rather than
   // reporting an outage that was never observed.
   // Nitro uses the first argument to track refreshes and writes with waitUntil.
-  return await probe(event, siteUrl, submitted) ?? probeSitemap(siteUrl, {}, submitted)
+  try {
+    return await probe(event, siteUrl, submitted) ?? await probeSitemap(siteUrl, {}, submitted)
+  }
+  catch (error: unknown) {
+    if (isInternalEgressError(error)) {
+      setResponseHeader(event, 'Cache-Control', 'no-store')
+      throw createError({
+        statusCode: 503,
+        statusMessage: 'Sitemap liveness check is temporarily unavailable.',
+      })
+    }
+    throw error
+  }
 })

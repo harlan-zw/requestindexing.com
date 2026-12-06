@@ -28,6 +28,8 @@ import {
   useProGscdumpIndexingUrls,
   useProGscdumpSitemaps,
 } from '#layers/pro-gsc/app/composables/useProGscdump'
+import { SITE_LINK_REFUSED, SITE_NOT_LINKED_LABEL } from '#layers/pro-gsc/shared/entitlement-copy'
+import { SITES_ROUTE } from '#layers/pro-saas/shared/site-lookup'
 import ProFirstSiteReport from '../../../../../../components/ProFirstSiteReport.vue'
 
 definePageMeta({
@@ -36,7 +38,8 @@ definePageMeta({
   icon: 'i-lucide-layout-dashboard',
 })
 
-const { siteId, site, siteName, gscdumpSiteId, isNotConnected, isLifecycleSettled, hold, gscData, gscStatusError, refreshGscStatus } = useSite('Indexing')
+const { siteId, site, siteName, gscdumpSiteId, isNotConnected, isRefused: siteIsRefused, isLifecycleSettled, hold, gscData, gscStatusError, refreshGscStatus } = useSite('Indexing')
+const isRefused = computed(() => Boolean(siteIsRefused?.value || (!gscdumpSiteId.value && site.value?.syncStatus === 'refused')))
 const proFetch = useProFetch()
 const toast = useToast()
 const teamPolicy = useTeamPolicy(() => site.value?.teamId)
@@ -327,6 +330,10 @@ const overviewLoading = computed(() =>
   && ((!isLifecycleSettled.value && !!gscdumpSiteId.value)
     || [diagnosticsStatus.value, sitemapsStatus.value].some(status => status === 'pending' || status === 'idle')),
 )
+const diagnosisAlertCard = computed(() =>
+  overviewModel.value?._tag === 'trust_failure'
+  || (overviewModel.value?._tag === 'diagnosis' && overviewModel.value.diagnosis.severity === 'severe'),
+)
 const overviewRefreshing = computed(() =>
   !!overviewModel.value
   && [diagnosticsStatus.value, sitemapsStatus.value, indexingUrlsStatus.value]
@@ -484,6 +491,8 @@ function formatShortDate(value: string): string {
 }
 
 const sitemapReachability = computed(() => {
+  if (livenessError.value)
+    return { value: 'Check unavailable', status: 'warning' as const }
   const live = livenessData.value
   if (!live)
     return { value: 'Checking', status: 'neutral' as const }
@@ -593,6 +602,27 @@ const overviewErrorDescription = computed(() => {
       />
     </ProPageZone>
 
+    <ProPageZone v-else-if="isRefused" tier="primary" first>
+      <UiCard size="lg" data-testid="indexing-refused-card">
+        <div class="flex min-h-48 flex-col justify-center gap-4">
+          <UiStatusBadge status="error" :label="SITE_NOT_LINKED_LABEL" />
+          <div>
+            <h2 class="max-w-2xl text-2xl font-strong text-default">
+              Site not linked
+            </h2>
+            <p class="mt-2 max-w-2xl text-sm text-muted">
+              {{ SITE_LINK_REFUSED }}
+            </p>
+          </div>
+          <div class="pt-1">
+            <UiButton :to="SITES_ROUTE" purpose="secondary" trailing-icon="next" class="min-h-11">
+              Manage Sites
+            </UiButton>
+          </div>
+        </div>
+      </UiCard>
+    </ProPageZone>
+
     <template v-else>
       <!-- The Site's IndexNow and Watched URLs offers. A one-Site Team lands
            here, so this is where it meets them. They sit above the data in
@@ -616,6 +646,7 @@ const overviewErrorDescription = computed(() => {
       <ProPageZone tier="primary" first :aria-busy="overviewLoading">
         <IndexingDiagnosisPanel
           v-if="overviewModel"
+          :class="{ 'diagnosis-alert-card': diagnosisAlertCard }"
           :state="{ _tag: 'ready', model: overviewModel }"
           :action-to="primaryActionRoute"
           :sitemap-to="sitemapsRoute"
@@ -844,3 +875,15 @@ const overviewErrorDescription = computed(() => {
     </template>
   </div>
 </template>
+
+<style scoped>
+/* `@nuxtseo/pro-indexing` hardcodes `UiCard emphasis` on the diagnosis card,
+   which applies Request Indexing's emerald primary glow even on red `Action
+   needed` and `Cannot confirm indexing` states. Neutralize that green tint on
+   alert diagnosis cards so border color does not contradict status. */
+.diagnosis-alert-card:deep([data-pro-indexing-section="diagnosis"]),
+:deep([data-pro-indexing-section="diagnosis"].diagnosis-alert-card) {
+  --elevation-emphasis: var(--elevation-flat);
+  border-color: var(--ui-border);
+}
+</style>

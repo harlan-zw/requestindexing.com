@@ -42,6 +42,7 @@ export function isValidAdminViewActor(
 const accountReads = new Set([
   '/api/_auth/session',
   '/api/auth/identities',
+  '/api/favicon',
   '/api/indexing/auth',
   '/api/onboarding/page',
   '/api/pro/caller',

@@ -38,6 +38,7 @@ export interface SiteResource {
   sitemaps?: unknown
   gscdumpSiteId?: string | null
   gscdumpSiteUrl?: string | null
+  syncStatus?: string | null
 }
 
 export type SiteLookup
