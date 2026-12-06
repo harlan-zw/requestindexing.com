@@ -88,9 +88,10 @@ const gscStatusLine = computed(() => {
       // reader nothing about why no data arrives.
       if (!state.stats.total)
         return INTEGRATIONS_NO_PROPERTY
+      const unit = state.stats.total === 1 ? 'property' : 'properties'
       const count = state.stats.readyToSync
-        ? `${state.stats.synced} of ${state.stats.total} properties synced, ${state.stats.readyToSync} ready`
-        : `${state.stats.synced} of ${state.stats.total} properties synced`
+        ? `${state.stats.synced} of ${state.stats.total} ${unit} synced, ${state.stats.readyToSync} ready`
+        : `${state.stats.synced} of ${state.stats.total} ${unit} synced`
       return gscLastSyncLabel.value ? `${count} · updated ${gscLastSyncLabel.value}` : count
     }
     case 'payload-error':

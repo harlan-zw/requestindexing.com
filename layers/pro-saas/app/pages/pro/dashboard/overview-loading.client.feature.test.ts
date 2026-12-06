@@ -82,6 +82,7 @@ vi.mock('#components', async () => {
   const link = defineComponent({ props: ['to'], setup: (props, { slots }) => () => h('a', { href: props.to }, slots.default?.()) })
   return { NuxtLink: link, UiButton: button, UiIcon: passthrough, UiTooltip: passthrough, UiSparkline: passthrough, UiSkeleton, UiFavicon: passthrough, UiSourceLogos: passthrough, UiSparkColumns: passthrough }
 })
+const sessionState = ref<Record<string, unknown>>({ gscdumpConnected: true, gscdumpAccountStatus: null })
 Object.assign(globalThis, {
   computed,
   ref,
@@ -90,7 +91,7 @@ Object.assign(globalThis, {
   toValue,
   definePageMeta: () => {},
   useRoute: () => ({ query: {} }),
-  useUserSession: () => ({ session: ref({ gscdumpConnected: true }) }),
+  useUserSession: () => ({ session: sessionState }),
 })
 
 function deferred<T>() {
@@ -138,6 +139,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-10-26T12:00:00Z'))
   sites.value = [site('a'), site('b')]
+  sessionState.value = { gscdumpConnected: true, gscdumpAccountStatus: null }
   rosterStatus.value = 'success'
   rosterError.value = null
   invalidation.value = {}
@@ -321,5 +323,46 @@ describe('dashboard reads publish independently', () => {
     older.resolve(daily(42))
     await flush()
     expect(host.querySelector('[data-site="a"]')?.textContent).toContain('8 clicks')
+  })
+
+  it.each(['reauth_required', 'refresh_missing'] as const)('hides the Connect Search Console card when %s is handled by the reconnect banner', async (accountStatus) => {
+    sessionState.value = { gscdumpConnected: true, gscdumpAccountStatus: accountStatus }
+    engine.daily.mockResolvedValue(daily(42))
+    engine.indexing.mockResolvedValue(indexing)
+    const host = await mount()
+    expect(host.querySelector('[data-onboarding]')).toBeNull()
+  })
+
+  it('keeps the Connect Search Console card for a never-connected account with Sites', async () => {
+    sessionState.value = { gscdumpConnected: false, gscdumpAccountStatus: null }
+    engine.daily.mockResolvedValue(daily(42))
+    engine.indexing.mockResolvedValue(indexing)
+    const host = await mount()
+    expect(host.querySelector('[data-onboarding]')).not.toBeNull()
+  })
+
+  it('disambiguates www. vs apex Site labels on Dashboard cards', async () => {
+    sites.value = [
+      { ...site('apex'), domain: 'alpha.example', property: 'sc-domain:alpha.example' },
+      { ...site('www'), domain: 'www.alpha.example', property: 'https://www.alpha.example/' },
+    ]
+    engine.daily.mockResolvedValue(daily(42))
+    engine.indexing.mockResolvedValue(indexing)
+    const host = await mount()
+    expect(host.querySelector('[data-site="apex"] h3')?.textContent?.trim()).toBe('alpha.example')
+    expect(host.querySelector('[data-site="www"] h3')?.textContent?.trim()).toBe('www.alpha.example')
+  })
+
+  it('shows All indexed instead of a blank Indexing cell when all inspected URLs are indexed', async () => {
+    engine.daily.mockResolvedValue(daily(42))
+    engine.indexing.mockImplementation(({ params }: { params: { siteId: string } }) =>
+      Promise.resolve(params.siteId === 's_a'
+        ? { summary: { indexedPercent: 100, notIndexed: 0 } }
+        : { summary: { indexedPercent: 0, notIndexed: 0 } }),
+    )
+    const host = await mount()
+    expect(host.querySelector('[data-site="a"] a[href="/pro/dashboard/sites/a/indexing"]')?.textContent).toContain('All indexed')
+    expect(host.querySelector('[data-site="b"] a[href="/pro/dashboard/sites/b/indexing"]')?.textContent).not.toContain('All indexed')
+    expect(host.querySelector('[data-site="b"] a[href="/pro/dashboard/sites/b/indexing"]')?.textContent).not.toContain('not indexed')
   })
 })

@@ -10,6 +10,7 @@ import type { BingIntegrationState } from '#layers/pro-gsc/app/utils/bing-integr
 import type { FreeAllowanceView } from '#layers/pro-gsc/shared/free-allowance'
 import type { REQUEST_INDEXING_SETUP_OFFER_COPY } from '../pro-shell'
 import { buildSharedSetupOffers, SETUP_COMPLETE, SETUP_PENDING, SETUP_RECONNECT, SETUP_UNAVAILABLE, SETUP_UNKNOWN } from '@nuxtseo/pro-shell/shared/setup-offers'
+import { detectUnsupportedIndexNowHost } from '#layers/indexing/shared/indexnow-onboarding'
 import { expandProSiteRoute, proSiteFeatureManifest } from '#layers/pro-features/shared/manifest'
 
 /**
@@ -82,12 +83,35 @@ function siteReadCompletion<T>(read: SetupSiteRead<T>, done: (value: T) => boole
   }
 }
 
+function normalizeOfferHost(raw: string | null | undefined): string | null {
+  if (!raw)
+    return null
+  const trimmed = raw.trim().replace(/^sc-domain:/i, '')
+  if (!trimmed)
+    return null
+  try {
+    return new URL(trimmed.includes('://') ? trimmed : `https://${trimmed}`).hostname
+  }
+  catch {
+    return trimmed.replace(/\/.*$/, '')
+  }
+}
+
+/** True when a Site host (such as Blogger `.blogspot.com`) cannot verify an IndexNow root key file. */
+export function isIndexNowUnsupportedHost(host: string | null | undefined): boolean {
+  const normalized = normalizeOfferHost(host)
+  return normalized ? detectUnsupportedIndexNowHost(normalized) !== null : false
+}
+
 /**
  * IndexNow, until the Site's key is verified. Verifying turns automatic
  * sending on (gscdump.com ADR-0031), so a reader who later turns it off chose
- * to, and the offer does not return.
+ * to, and the offer does not return. Hosted platforms that cannot serve root
+ * key files (such as Blogger `.blogspot.com`) suppress the offer.
  */
-export function indexNowSetupCompletion(read: SetupSiteRead<{ readonly _tag: string }>): SetupCompletion {
+export function indexNowSetupCompletion(read: SetupSiteRead<{ readonly _tag: string, readonly host?: string | null }>): SetupCompletion {
+  if (read._tag === 'ready' && isIndexNowUnsupportedHost(read.value.host))
+    return SETUP_UNAVAILABLE
   return siteReadCompletion(read, connection => connection._tag === 'connected')
 }
 
@@ -111,10 +135,12 @@ export interface SiteSetupCompletion {
 function siteOffers(input: {
   copy: typeof REQUEST_INDEXING_SETUP_OFFER_COPY
   siteId: string
+  siteHost?: string | null
   dismissKey: (key: string) => string
   completion: SiteSetupCompletion
 }): SetupOffer[] {
   const route = (feature: 'indexing.indexnow' | 'indexing.watched') => expandProSiteRoute(proSiteFeatureManifest[feature].route, input.siteId)
+  const indexNowCompletion = isIndexNowUnsupportedHost(input.siteHost) ? SETUP_UNAVAILABLE : input.completion.indexNow
   return [
     {
       key: 'indexnow',
@@ -124,7 +150,7 @@ function siteOffers(input: {
       marks: [{ _tag: 'Icon', icon: 'i-lucide-send' }],
       accent: 'var(--color-orange-500)',
       priority: 2,
-      completion: input.completion.indexNow,
+      completion: indexNowCompletion,
     },
     {
       key: 'watched-urls',
@@ -159,7 +185,8 @@ export function buildBetaFeedbackOffer(input: {
     action: { _tag: 'Run', pending: false },
     marks: [{ _tag: 'Icon', icon: 'message' }],
     accent: 'var(--ui-bg-accented)',
-    priority: 0,
+    // Sits after actionable setup offers (IndexNow 2, Bing 3, Watched URLs 5, Connect another Site 13).
+    priority: 20,
     completion: SETUP_PENDING,
   }
 }
@@ -171,6 +198,8 @@ export interface OverviewSetupOfferInput {
   readonly feedbackAction: string
   /** The app's own id of the Site the IndexNow and Watched URLs offers open, never its gscdump id. Null with no linked Site. */
   readonly siteId: string | null
+  /** Target Site host or property URL, used to suppress unsupported IndexNow offers (such as `.blogspot.com`). */
+  readonly siteHost?: string | null
   readonly completion: SiteSetupCompletion & {
     readonly bing: SetupCompletion
     readonly anotherSite: SetupCompletion
@@ -178,15 +207,15 @@ export interface OverviewSetupOfferInput {
 }
 
 /**
- * Every offer the dashboard home can show. Beta feedback leads at priority 0
- * (after a Bing reconnect at -1). The shell's Bing and Add another Site offers
- * keep their own priorities (3 and 13). The shell's agent skill, MCP and API
- * offers get no completion, so they never show (COPY.md, "Dashboard shell
- * assets"). The IndexNow and Watched URLs offers open the first Site linked to
- * gscdump, and one dismissal hides each across the home.
+ * Every offer the dashboard home can show. Actionable indexing offers lead
+ * (Bing reconnect at -1, IndexNow at 2, Bing at 3, Watched URLs at 5, Connect
+ * another Site at 13), and Beta feedback sits last at 20. The shell's agent
+ * skill, MCP and API offers get no completion, so they never show (COPY.md,
+ * "Dashboard shell assets"). The IndexNow and Watched URLs offers open the
+ * first Site linked to gscdump, and one dismissal hides each across the home.
  */
 export function buildOverviewSetupOffers(input: OverviewSetupOfferInput): SetupOffer[] {
-  const { completion, siteId } = input
+  const { completion, siteId, siteHost } = input
   const feedback = buildBetaFeedbackOffer({ copy: input.copy.betaFeedback, cta: input.feedbackAction })
   const shared = buildSharedSetupOffers({
     routes: input.routes,
@@ -195,8 +224,8 @@ export function buildOverviewSetupOffers(input: OverviewSetupOfferInput): SetupO
     completion: { 'bing': completion.bing, 'another-site': completion.anotherSite },
   })
   if (!siteId)
-    return [feedback, ...shared]
-  return [feedback, ...shared, ...siteOffers({ copy: input.copy, siteId, dismissKey: key => key, completion })]
+    return [...shared, feedback]
+  return [...shared, ...siteOffers({ copy: input.copy, siteId, siteHost, dismissKey: key => key, completion }), feedback]
 }
 
 export interface SiteSetupOfferInput {
@@ -204,12 +233,14 @@ export interface SiteSetupOfferInput {
   readonly feedbackAction: string
   /** The app's own id of the Site in view, never its gscdump id. */
   readonly siteId: string
+  /** Site host or property URL, used to suppress unsupported IndexNow offers (such as `.blogspot.com`). */
+  readonly siteHost?: string | null
   readonly completion: SiteSetupCompletion
 }
 
 /**
- * The offers on a Site's page: Beta feedback plus that Site's IndexNow and
- * Watched URLs, until each is complete. A one-Site account lands there instead
+ * The offers on a Site's page: that Site's IndexNow and Watched URLs before
+ * Beta feedback, until each is complete. A one-Site account lands there instead
  * of the dashboard home, so this is where it meets them. nuxtseo.com's Site
  * page draws a Site's own Setup offers the same way.
  *
@@ -218,5 +249,5 @@ export interface SiteSetupOfferInput {
  */
 export function buildSiteSetupOffers(input: SiteSetupOfferInput): SetupOffer[] {
   const feedback = buildBetaFeedbackOffer({ copy: input.copy.betaFeedback, cta: input.feedbackAction })
-  return [feedback, ...siteOffers({ ...input, dismissKey: key => `${key}:${input.siteId}` })]
+  return [...siteOffers({ ...input, dismissKey: key => `${key}:${input.siteId}` }), feedback]
 }

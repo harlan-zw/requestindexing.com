@@ -8,6 +8,8 @@
 // the status gscdump reported, not a local timestamp.
 
 import type { AccountStatus } from '@gscdump/contracts'
+import { isVerifiedGscPermission } from 'gscdump'
+import { parseSiteUrlInput } from '#layers/pro-saas/shared/site-url'
 
 type GscQueryStatus = 'idle' | 'pending' | 'success' | 'error'
 
@@ -22,10 +24,17 @@ export interface GscIntegrationStats {
   readyToSync: number
 }
 
+export interface GscPropertySummaryItem {
+  siteUrl?: unknown
+  permissionLevel?: unknown
+  syncStatus?: unknown
+  canSync?: unknown
+}
+
 /** The fields of `/api/pro/gsc-properties` this projection reads. */
 export interface GscPropertiesSummary {
   connected: boolean
-  properties: ReadonlyArray<{ syncStatus?: unknown, canSync?: unknown }>
+  properties: ReadonlyArray<GscPropertySummaryItem>
   error?: { reason: string, message: string }
   stats?: GscIntegrationStats
 }
@@ -81,17 +90,69 @@ const PAYLOAD_RECONNECT_REASONS: Readonly<Record<string, GscReconnectReason>> = 
 /** The reason code the same read gives for `NOT_CONNECTED_STATUSES`. */
 const PAYLOAD_NOT_CONNECTED_REASON = 'GSCDUMP_NOT_CONNECTED'
 
+function isCountableProperty(property: GscPropertySummaryItem): boolean {
+  if (typeof property.permissionLevel === 'string' && property.permissionLevel.length > 0)
+    return isVerifiedGscPermission(property.permissionLevel)
+  return true
+}
+
+function propertySyncRank(property: GscPropertySummaryItem): number {
+  if (property.syncStatus === 'synced')
+    return 4
+  if (property.syncStatus === 'syncing')
+    return 3
+  if (property.syncStatus === 'pending')
+    return 2
+  if (property.canSync === true)
+    return 1
+  return 0
+}
+
+function propertyKindRank(siteUrl: unknown): number {
+  if (typeof siteUrl !== 'string')
+    return 3
+  if (siteUrl.startsWith('sc-domain:'))
+    return 0
+  return siteUrl.startsWith('https://') ? 1 : 2
+}
+
+/**
+ * Count verified Search Console properties consistently with Connect a Site:
+ * exclude `siteUnverifiedUser` and deduplicate apex URL-prefix + Domain
+ * properties that represent the same host, keeping the most progressed sync
+ * status for each host.
+ */
+export function summarizeGscProperties(properties: ReadonlyArray<GscPropertySummaryItem>): GscIntegrationStats {
+  const byHost = new Map<string, GscPropertySummaryItem>()
+  for (let index = 0; index < properties.length; index++) {
+    const property = properties[index]!
+    if (!isCountableProperty(property))
+      continue
+    const parsed = typeof property.siteUrl === 'string' ? parseSiteUrlInput(property.siteUrl) : null
+    const key = parsed?._tag === 'Ok' ? parsed.domain : `#${index}`
+    const current = byHost.get(key)
+    if (!current
+      || propertySyncRank(property) > propertySyncRank(current)
+      || (propertySyncRank(property) === propertySyncRank(current)
+        && propertyKindRank(property.siteUrl) < propertyKindRank(current.siteUrl))) {
+      byHost.set(key, property)
+    }
+  }
+  const unique = [...byHost.values()]
+  return {
+    total: unique.length,
+    synced: unique.filter(property => property.syncStatus === 'synced').length,
+    syncing: unique.filter(property => property.syncStatus === 'syncing').length,
+    pending: unique.filter(property => property.syncStatus === 'pending').length,
+    readyToSync: unique.filter(property => property.canSync === true).length,
+  }
+}
+
 function resolvedStats(data: GscPropertiesSummary): GscIntegrationStats {
   if (data.stats)
     return data.stats
 
-  return {
-    total: data.properties.length,
-    synced: data.properties.filter(property => property.syncStatus === 'synced').length,
-    syncing: data.properties.filter(property => property.syncStatus === 'syncing').length,
-    pending: data.properties.filter(property => property.syncStatus === 'pending').length,
-    readyToSync: data.properties.filter(property => property.canSync === true).length,
-  }
+  return summarizeGscProperties(data.properties)
 }
 
 export function projectGscIntegrationState(input: GscIntegrationStateInput): GscIntegrationState {

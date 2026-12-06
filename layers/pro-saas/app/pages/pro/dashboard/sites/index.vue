@@ -7,6 +7,7 @@ import type { SiteSyncStatus } from '#layers/pro-saas/shared/site-sync'
 import { useIntervalFn } from '@vueuse/core'
 import { fetchSites } from '~~/layers/core/app/composables/fetch'
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
+import { siteRosterLabels } from '~~/layers/core/app/utils/site-format'
 import { HELD_LABEL, holdMessage, SITE_LINK_REFUSED } from '#layers/pro-gsc/shared/entitlement-copy'
 import { NO_PROPERTY_DETAIL_OUTSIDE_LIST, noPropertyTitle } from '#layers/pro-gsc/shared/no-property-copy'
 import ProNoPropertyActions from '#layers/pro-saas/app/components/pro/ProNoPropertyActions.vue'
@@ -51,21 +52,28 @@ interface SiteRow {
   to: string
 }
 
-const rows = computed<SiteRow[]>(() => (data.value?.sites ?? []).map(site => ({
-  siteId: site.siteId,
-  label: siteLabel(site),
-  url: siteLabel(site),
-  property: site.property,
-  syncStatus: site.syncStatus,
-  syncLabel: site.syncStatus === 'syncing' && site.syncProgress !== null
-    ? `${SITE_SYNC_LABELS.syncing} ${Math.round(site.syncProgress)}%`
-    : site.syncProgress === null && site.syncStatus === 'synced'
-      ? `Last known: ${SITE_SYNC_LABELS.synced}`
-      : SITE_SYNC_LABELS[site.syncStatus],
-  refused: site.syncStatus === 'refused',
-  hold: site.hold,
-  to: `/pro/dashboard/sites/${site.siteId}`,
-})))
+const rows = computed<SiteRow[]>(() => {
+  const list = data.value?.sites ?? []
+  const labels = siteRosterLabels(list)
+  return list.map((site, index) => {
+    const label = labels[index]!
+    return {
+      siteId: site.siteId,
+      label,
+      url: label,
+      property: site.property,
+      syncStatus: site.syncStatus,
+      syncLabel: site.syncStatus === 'syncing' && site.syncProgress !== null
+        ? `${SITE_SYNC_LABELS.syncing} ${Math.round(site.syncProgress)}%`
+        : site.syncProgress === null && site.syncStatus === 'synced'
+          ? `Last known: ${SITE_SYNC_LABELS.synced}`
+          : SITE_SYNC_LABELS[site.syncStatus],
+      refused: site.syncStatus === 'refused',
+      hold: site.hold,
+      to: `/pro/dashboard/sites/${site.siteId}`,
+    }
+  })
+})
 
 const { data: usageData } = useAsyncData(
   'pro:usage:free-allowance',

@@ -7,6 +7,7 @@ import { getQuery } from 'h3'
 import { logger } from '~~/shared/server/logger'
 import { findLifecycleSite, lifecycleSiteToSyncStatus, registeredSiteHostMatches, useGscdumpClient } from '#layers/pro-gsc/server/utils/gscdump-client'
 import { hasGscdumpConnection, readSearchConsoleProperties } from '#layers/pro-gsc/server/utils/search-console-properties'
+import { summarizeGscProperties } from '#layers/pro-gsc/shared/gsc-integration-state'
 // TODO(pro-saas-cleanup): re-wire stats fetch when V1 site-signals lands.
 // The old `#layers/pro-saas/server/utils/site-signals` was deleted in Phase 1.
 import { sites } from '#layers/pro-saas/server/database'
@@ -123,13 +124,7 @@ export default defineProApiHandler({ team: true }, async ({ event, team: ctx }):
       connected: true,
       properties,
       userSites: siteDomains,
-      stats: {
-        total: properties.length,
-        synced: properties.filter(p => p.syncStatus === 'synced').length,
-        syncing: 0,
-        pending: 0,
-        readyToSync: properties.filter(p => p.canSync).length,
-      },
+      stats: summarizeGscProperties(properties),
     }
   }
 
@@ -275,12 +270,6 @@ export default defineProApiHandler({ team: true }, async ({ event, team: ctx }):
     connected: true,
     properties: propertiesWithStats,
     userSites: siteDomains,
-    stats: {
-      total: properties.length,
-      synced: properties.filter(p => p.syncStatus === 'synced').length,
-      syncing: properties.filter(p => p.syncStatus === 'syncing').length,
-      pending: properties.filter(p => p.syncStatus === 'pending').length,
-      readyToSync: properties.filter(p => p.canSync).length,
-    },
+    stats: summarizeGscProperties(properties),
   }
 })

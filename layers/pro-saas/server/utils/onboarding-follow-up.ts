@@ -1,6 +1,6 @@
 import type { PartnerLifecycleResponse } from '#layers/pro-gsc/shared/gscdump-api'
 import type { FollowUpProgress } from '../../shared/onboarding-follow-up'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { logger } from '~~/shared/server/logger'
 import { pagePropertyCoversUrl, readPageTask, savedPageMatchesHost } from '../../shared/page-task'
 import { sites, users } from '../database'
@@ -30,7 +30,7 @@ export async function readOnboardingFollowUp(
     return { progress: 'unavailable', resumePage }
   if (lifecycle.account.status !== 'ready')
     return { progress: 'google-missing', resumePage }
-  const localSites = await deps.db.select({ engineId: sites.gscdumpSiteId }).from(sites).where(eq(sites.teamId, user.teamId))
+  const localSites = await deps.db.select({ engineId: sites.gscdumpSiteId }).from(sites).where(and(eq(sites.teamId, user.teamId), eq(sites.active, true)))
   const linked = localSites.some(site => site.engineId && lifecycle.sites.some(remote => remote.siteId === site.engineId && (task._tag !== 'Available' || (savedPageMatchesHost(task.task.url, remote.requestedUrl) && !!remote.gscPropertyUrl && pagePropertyCoversUrl(task.task.url, remote.gscPropertyUrl)))))
   if (!linked)
     return { progress: 'site-missing', resumePage }

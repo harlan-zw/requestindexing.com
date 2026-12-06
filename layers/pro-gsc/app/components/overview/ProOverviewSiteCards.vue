@@ -9,6 +9,7 @@ import { useProShellRoute } from '@nuxtseo/pro-shell/composables/useProShellRout
 import { fillCopy } from '@nuxtseo/pro-shell/shared/copy'
 import { proShellFleetPage } from '@nuxtseo/pro-shell/shared/fleet-sites'
 import { computed, ref, watch } from 'vue'
+import { siteRosterLabels } from '~~/layers/core/app/utils/site-format'
 import { NuxtLink, UiButton, UiIcon } from '#components'
 import ProOverviewSiteCard from './ProOverviewSiteCard.vue'
 
@@ -24,7 +25,14 @@ const { rows, sites, bingRows, reads, setupSiteId, setupIndexNow } = defineProps
 const copy = useProShellCopy().fleetSites
 const sitesTo = useProShellRoute()('sites')
 const page = ref(0)
-const pager = computed(() => proShellFleetPage(rows, page.value, 9))
+const displayRows = computed<OverviewFleetRow[]>(() => {
+  const labels = siteRosterLabels(rows.map(row => row.entry.site))
+  return rows.map((row, index) => {
+    const label = labels[index] || row.name
+    return label === row.name ? row : { ...row, name: label, host: label }
+  })
+})
+const pager = computed(() => proShellFleetPage(displayRows.value, page.value, 9))
 watch(() => pager.value.page, clamped => page.value = clamped)
 const bingBySite = computed(() => new Map(bingRows.map(row => [row.site.siteId, row])))
 const engineIds = computed(() => new Map(sites.map(site => [site.siteId, site.gscdumpSiteId])))

@@ -20,6 +20,7 @@ import {
 const CONNECTED: GscConnection = { _tag: 'Connected' }
 const NOT_CONNECTED: GscConnection = { _tag: 'NotConnected' }
 const SCOPE_MISSING: GscConnection = { _tag: 'ScopeMissing' }
+const RECONNECT_REQUIRED: GscConnection = { _tag: 'ReconnectRequired' }
 
 describe('resolveGscConnection', () => {
   it('reads a gscdump credential as connected', () => {
@@ -44,9 +45,14 @@ describe('resolveGscConnection', () => {
     expect(resolveGscConnection({ gscdumpConnected: true, accountStatus, error: undefined })).toEqual(CONNECTED)
   })
 
-  it.each(['reauth_required', 'refresh_missing', 'disconnected'] as const)('reads a stored credential as not connected when gscdump reports %s', (accountStatus) => {
+  it.each(['reauth_required', 'refresh_missing'] as const)('reads a stored credential as reconnect-required when gscdump reports %s', (accountStatus) => {
+    expect(resolveGscConnection({ gscdumpConnected: true, accountStatus, error: undefined })).toEqual(RECONNECT_REQUIRED)
+    expect(resolveGscConnection({ gscdumpConnected: false, accountStatus, error: undefined })).toEqual(NOT_CONNECTED)
+  })
+
+  it('reads a stored credential as not connected when gscdump reports disconnected', () => {
     // The wizard then offers Connect again, and finishing agrees with it.
-    expect(resolveGscConnection({ gscdumpConnected: true, accountStatus, error: undefined })).toEqual(NOT_CONNECTED)
+    expect(resolveGscConnection({ gscdumpConnected: true, accountStatus: 'disconnected', error: undefined })).toEqual(NOT_CONNECTED)
   })
 
   it('keeps a connected account connected when a later step-up returns cancelled', () => {
@@ -133,7 +139,7 @@ describe('first-run steps', () => {
   it('offers no skip on the connect step: Connect Google is required', () => {
     // Harlan's call on 2026-11-19: 16 of 34 signups who never connected left
     // through this skip, onto an empty dashboard, and none signed in again.
-    for (const gsc of [NOT_CONNECTED, SCOPE_MISSING, CONNECTED])
+    for (const gsc of [NOT_CONNECTED, SCOPE_MISSING, RECONNECT_REQUIRED, CONNECTED])
       expect(current({ gsc, hasSites: false }, 'connect').skip).toBeNull()
   })
 
@@ -143,7 +149,7 @@ describe('first-run steps', () => {
     expect(current({ gsc: CONNECTED, hasSites: false, connectBlocked: false }, 'sites').current.skippable).toBe(false)
     expect(current({ gsc: CONNECTED, hasSites: true, connectBlocked: true }, 'sites').current.skippable).toBe(false)
     // A link straight to the sites step must not become the old skip.
-    for (const gsc of [NOT_CONNECTED, SCOPE_MISSING])
+    for (const gsc of [NOT_CONNECTED, SCOPE_MISSING, RECONNECT_REQUIRED])
       expect(current({ gsc, hasSites: false, connectBlocked: true }, 'sites').current.skippable).toBe(false)
   })
 
@@ -190,8 +196,9 @@ describe('dashboard card steps', () => {
     expect(cardStep(CONNECTED, true)).toBeNull()
   })
 
-  it('leaves a missing scope to the layout alert', () => {
+  it('leaves a missing scope or reconnect-required grant to the layout alert', () => {
     expect(cardStep(SCOPE_MISSING, true)).toBeNull()
+    expect(cardStep(RECONNECT_REQUIRED, true)).toBeNull()
   })
 })
 

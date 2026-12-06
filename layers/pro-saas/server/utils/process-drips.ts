@@ -3,7 +3,7 @@ import type { FollowUpRead } from './onboarding-follow-up'
 import { and, asc, eq, lte } from 'drizzle-orm'
 import { logError } from '~~/shared/logging'
 import { onboardingFollowUpReady } from '../../shared/onboarding-follow-up'
-import { dripEmails, users } from '../database'
+import { dripEmails, sites, users } from '../database'
 import { findDripSequence } from './drip-sequences'
 import { decideDueDrip, decideWaitingDrip, DRIP_MAX_OVERDUE_MS } from './drip-step'
 import { isOptedOut } from './email-optouts'
@@ -82,6 +82,7 @@ export async function processDueDrips(deps: ProcessDripsDeps): Promise<ProcessDr
     enrolledAt: dripEmails.createdAt,
     name: users.name,
     userId: users.userId,
+    teamId: users.currentTeamId,
   })
     .from(dripEmails)
     .innerJoin(users, eq(users.userId, dripEmails.userId))
@@ -111,8 +112,14 @@ export async function processDueDrips(deps: ProcessDripsDeps): Promise<ProcessDr
       continue
     }
 
-    const followUp = await deps.readProgress(row.userId)
-    if (!onboardingFollowUpReady(row.stepIndex, followUp.progress)) {
+    const hasActiveSite = row.sequence !== 'onboarded' || Boolean(
+      await db.select({ id: sites.id })
+        .from(sites)
+        .where(and(eq(sites.teamId, row.teamId), eq(sites.active, true)))
+        .get(),
+    )
+    const followUp = hasActiveSite ? await deps.readProgress(row.userId) : null
+    if (!hasActiveSite || !followUp || !onboardingFollowUpReady(row.stepIndex, followUp.progress)) {
       const waiting = decideWaitingDrip({ sequence: decision.sequence, stepIndex: row.stepIndex, lastSentAt: row.lastSentAt, enrolledAt: row.enrolledAt, now })
       // Compare and swap on the selected step, as the send does.
       const selectedStep = and(
