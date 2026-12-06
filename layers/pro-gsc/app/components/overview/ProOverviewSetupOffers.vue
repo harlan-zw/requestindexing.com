@@ -47,12 +47,15 @@ const { dismissedKeys, dismiss } = useProShellSetupDismissals()
 // A failed read is no data: its offer shows no card rather than a guess.
 const allowance = computed<FreeAllowanceView | null>(() => usageStatus.value === 'error' ? { _tag: 'Unavailable' } : usage.value?.allowance ?? null)
 
+const targetSite = computed(() => targetSiteId ? sites.find(site => site.siteId === targetSiteId) ?? null : null)
+
 const offers = computed(() => buildOverviewSetupOffers({
   routes,
   shellCopy: copy.setupOffers,
   copy: REQUEST_INDEXING_SETUP_OFFER_COPY,
   feedbackAction: copy.feedback.action,
   siteId: targetSiteId,
+  siteHost: targetSite.value?.domain || targetSite.value?.property || null,
   completion: {
     bing: bingSetupCompletion(bing.state.value),
     anotherSite: anotherSiteCompletion({ siteCount: sites.length, allowance: allowance.value }),

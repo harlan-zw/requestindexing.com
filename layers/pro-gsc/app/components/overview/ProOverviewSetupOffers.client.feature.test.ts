@@ -119,20 +119,28 @@ afterEach(() => {
 })
 
 describe('dashboard home setup offers', () => {
-  it('reads the first linked Site by its gscdump id, leads with Beta feedback, and links Site offers by app id', async () => {
+  it('reads the first linked Site by its gscdump id, leads with Site offers before Beta feedback, and links Site offers by app id', async () => {
     engine.indexNow.mockResolvedValue({ _tag: 'disconnected', host: 'b.example' })
     engine.watched.mockResolvedValue({ watched: [], limit: 50, cadenceDays: 7, meta: { siteUrl: 'sc-domain:b.example' } })
     const host = await mount([site('a', null), site('b', 's_engine_b')])
     expect(engine.indexNow).toHaveBeenCalledWith('s_engine_b')
     expect(engine.watched).toHaveBeenCalledWith('s_engine_b')
     expect(offers(host)).toEqual([
-      ['beta-feedback', 'run'],
       ['indexnow', '/pro/dashboard/sites/b/indexing/indexnow'],
       ['watched-urls', '/pro/dashboard/sites/b/indexing/watched'],
       ['another-site', '/pro/dashboard/sites/connect'],
+      ['beta-feedback', 'run'],
     ])
     host.querySelector<HTMLButtonElement>('button[data-offer="beta-feedback"]')!.click()
     expect(engine.openFeedback).toHaveBeenCalledWith({ intent: 'improvement' })
+  })
+
+  it('suppresses IndexNow when the target Site is on blogspot.com', async () => {
+    engine.indexNow.mockResolvedValue({ _tag: 'disconnected', host: 'demo.blogspot.com' })
+    engine.watched.mockResolvedValue({ watched: [], limit: 50, cadenceDays: 7, meta: { siteUrl: 'https://demo.blogspot.com/' } })
+    const blog = { ...site('blog', 's_engine_blog'), domain: 'demo.blogspot.com', property: 'https://demo.blogspot.com/' }
+    const host = await mount([blog])
+    expect(offers(host).map(([key]) => key)).toEqual(['watched-urls', 'another-site', 'beta-feedback'])
   })
 
   it('shows the Beta feedback offer even with zero Sites', async () => {
@@ -145,8 +153,8 @@ describe('dashboard home setup offers', () => {
     engine.watched.mockResolvedValue({ watched: [{ url: 'https://b.example/' }], limit: 50, cadenceDays: 7, meta: { siteUrl: 'sc-domain:b.example' } })
     const host = await mount([site('b', 's_engine_b')])
     expect(offers(host)).toEqual([
-      ['beta-feedback', 'run'],
       ['another-site', '/pro/dashboard/sites/connect'],
+      ['beta-feedback', 'run'],
     ])
   })
 
@@ -154,7 +162,7 @@ describe('dashboard home setup offers', () => {
     engine.indexNow.mockRejectedValue(new Error('engine down'))
     engine.watched.mockResolvedValue({ watched: [], limit: 50, cadenceDays: 7, meta: { siteUrl: 'sc-domain:b.example' } })
     const failed = await mount([site('b', 's_engine_b')])
-    expect(offers(failed).map(([key]) => key)).toEqual(['beta-feedback', 'watched-urls', 'another-site'])
+    expect(offers(failed).map(([key]) => key)).toEqual(['watched-urls', 'another-site', 'beta-feedback'])
 
     canWrite.value = false
     engine.indexNow.mockReset().mockResolvedValue({ _tag: 'disconnected', host: 'b.example' })
@@ -162,7 +170,7 @@ describe('dashboard home setup offers', () => {
     const viewer = await mount([site('b', 's_engine_b')])
     expect(engine.indexNow).toHaveBeenCalledExactlyOnceWith('s_engine_b')
     expect(engine.watched).not.toHaveBeenCalled()
-    expect(offers(viewer).map(([key]) => key)).toEqual(['beta-feedback', 'another-site'])
+    expect(offers(viewer).map(([key]) => key)).toEqual(['another-site', 'beta-feedback'])
   })
 
   it('keeps other Next steps visible when the usage read fails', async () => {
@@ -172,6 +180,6 @@ describe('dashboard home setup offers', () => {
     engine.watched.mockResolvedValue({ watched: [], limit: 50, cadenceDays: 7, meta: { siteUrl: 'sc-domain:b.example' } })
     const host = await mount([site('b', 's_engine_b')])
     expect(host.querySelector('[data-loading]')).toBeNull()
-    expect(offers(host).map(([key]) => key)).toEqual(['beta-feedback', 'indexnow', 'watched-urls'])
+    expect(offers(host).map(([key]) => key)).toEqual(['indexnow', 'watched-urls', 'beta-feedback'])
   })
 })

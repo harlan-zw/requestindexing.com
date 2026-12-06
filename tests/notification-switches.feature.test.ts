@@ -150,6 +150,7 @@ describe('with the onboarding drip on and notifications off', () => {
   })
 
   it('enrols the user and sends the first onboarding drip email, with a one-click unsubscribe', async () => {
+    await db.insert(sites).values({ teamId, property: 'sc-domain:alpha.example', domain: 'alpha.example', active: true })
     await onboardThenRunDripTwoHoursLater()
 
     expect(dripRows()).toEqual([{ stepIndex: 1, status: 'active' }])

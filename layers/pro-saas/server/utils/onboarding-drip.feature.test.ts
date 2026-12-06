@@ -6,7 +6,7 @@ import type { EmailSendResult, OutgoingEmail } from '~~/layers/core/server/utils
 import type { ProDatabase } from '~~/tests/utils/pro-database'
 import { createApp, createRouter, toWebHandler } from 'h3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { migratedSqlite, proDatabase, seedUser } from '~~/tests/utils/pro-database'
+import { migratedSqlite, proDatabase, seedSite, seedUser } from '~~/tests/utils/pro-database'
 import unsubscribeGet from '../api/unsubscribe.get'
 import unsubscribePost from '../api/unsubscribe.post'
 import { enrolOnboardingDrip } from './drip-sequences'
@@ -35,7 +35,7 @@ async function recordSend(message: OutgoingEmail): Promise<EmailSendResult> {
   return { _tag: 'Sent' }
 }
 
-function run(now: Date, overrides: { onboardingDripEnabled?: boolean, send?: typeof recordSend } = {}) {
+function run(now: Date, overrides: { onboardingDripEnabled?: boolean, send?: typeof recordSend, readProgress?: (userId: number) => Promise<{ progress: 'google-missing' | 'site-missing' | 'evidence-missing' | 'ready' | 'unavailable', resumePage: boolean }> } = {}) {
   return processDueDrips({ db, now, onboardingDripEnabled: true, send: recordSend, readProgress: async () => ({ progress: 'ready', resumePage: false }), baseUrl: BASE_URL, secret: SECRET, ...overrides })
 }
 
@@ -71,6 +71,7 @@ beforeEach(() => {
   sqlite = migratedSqlite()
   db = proDatabase(sqlite)
   seedUser(sqlite, 1, 'Ada@example.test')
+  seedSite(sqlite, { id: 'site-1', teamId: 1, ownerId: 1, domain: 'alpha.example', gscdumpSiteId: 'gsc_1' })
   sqlite.prepare('UPDATE users SET name = ? WHERE user_id = 1').run('Ada Lovelace')
   sent = []
   vi.stubGlobal('useDrizzle', () => db)
@@ -241,6 +242,34 @@ describe('waiting for setup', () => {
 
     expect(sent).toEqual([])
     expect(dripRows()).toEqual([{ stepIndex: 2, status: 'completed' }])
+  })
+})
+
+describe('zero-site accounts', () => {
+  it('holds every onboarded drip step while the account has 0 active sites, and expires cleanly without sending', async () => {
+    sqlite.prepare('DELETE FROM sites').run()
+    await enrol()
+    const readProgress = vi.fn(async () => ({ progress: 'ready' as const, resumePage: false }))
+
+    for (let day = 0; day < 30; day++)
+      await run(hoursAfterOnboarding(1 + day * 24), { readProgress })
+
+    expect(sent).toEqual([])
+    expect(readProgress).not.toHaveBeenCalled()
+    expect(dripRows()).toEqual([{ stepIndex: 2, status: 'completed' }])
+  })
+
+  it('ignores inactive sites and sends once an active site is connected within the 7 day window', async () => {
+    sqlite.prepare('UPDATE sites SET active = 0').run()
+    await enrol()
+
+    const held = await run(hoursAfterOnboarding(1))
+    expect(held).toMatchObject({ _tag: 'Ran', report: { sent: 0, waiting: 1 } })
+    expect(sent).toEqual([])
+
+    sqlite.prepare('UPDATE sites SET active = 1').run()
+    await run(hoursAfterOnboarding(1 + 24))
+    expect(sent.map(message => message.subject)).toEqual([SUBJECTS[0]])
   })
 })
 

@@ -99,15 +99,23 @@ afterEach(() => {
 })
 
 describe('site overview setup offers', () => {
-  it('shows the Beta feedback CTA alongside Site offers and opens feedback with improvement intent', async () => {
+  it('shows Site offers before Beta feedback and opens feedback with improvement intent', async () => {
     engine.indexNow.mockResolvedValue({ _tag: 'disconnected', host: 'a.example' })
     engine.watched.mockResolvedValue({ watched: [], limit: 50, cadenceDays: 7, meta: { siteUrl: 'sc-domain:a.example' } })
     const host = await mount({ siteId: 'site_a', gscdumpSiteId: 's_engine_a' })
     const keys = [...host.querySelectorAll('[data-offer]')].map(el => el.getAttribute('data-offer'))
-    expect(keys).toEqual(['beta-feedback', 'indexnow', 'watched-urls'])
+    expect(keys).toEqual(['indexnow', 'watched-urls', 'beta-feedback'])
 
     host.querySelector<HTMLButtonElement>('button[data-offer="beta-feedback"]')!.click()
     expect(engine.openFeedback).toHaveBeenCalledWith({ intent: 'improvement' })
+  })
+
+  it('suppresses the IndexNow setup offer for a blogspot.com host', async () => {
+    engine.indexNow.mockResolvedValue({ _tag: 'disconnected', host: 'demo.blogspot.com' })
+    engine.watched.mockResolvedValue({ watched: [], limit: 50, cadenceDays: 7, meta: { siteUrl: 'https://demo.blogspot.com/' } })
+    const host = await mount({ siteId: 'site_blog', gscdumpSiteId: 's_engine_blog' })
+    const keys = [...host.querySelectorAll('[data-offer]')].map(el => el.getAttribute('data-offer'))
+    expect(keys).toEqual(['watched-urls', 'beta-feedback'])
   })
 
   it('still shows the Beta feedback CTA when the Site is not linked yet', async () => {
@@ -123,15 +131,15 @@ describe('site overview setup offers', () => {
     expect(engine.indexNow).toHaveBeenCalledWith('s_engine')
     expect(engine.watched).toHaveBeenCalledWith('s_engine')
     expect(setupOffers(host)).toEqual([
-      ['beta-feedback', 'run'],
       ['indexnow', '/pro/dashboard/sites/s_app/indexing/indexnow'],
       ['watched-urls', '/pro/dashboard/sites/s_app/indexing/watched'],
+      ['beta-feedback', 'run'],
     ])
   })
 
   it.each([
-    ['IndexNow is verified', INDEXNOW_VERIFIED, WATCHING_NONE, ['beta-feedback', 'watched-urls']],
-    ['the Site watches a URL', INDEXNOW_PENDING, WATCHING_ONE, ['beta-feedback', 'indexnow']],
+    ['IndexNow is verified', INDEXNOW_VERIFIED, WATCHING_NONE, ['watched-urls', 'beta-feedback']],
+    ['the Site watches a URL', INDEXNOW_PENDING, WATCHING_ONE, ['indexnow', 'beta-feedback']],
     ['both are set up', INDEXNOW_VERIFIED, WATCHING_ONE, ['beta-feedback']],
   ])('drops each Site offer once it is set up: %s', async (_case, indexNow, watched, keys) => {
     engine.indexNow.mockResolvedValue(indexNow)
@@ -144,7 +152,7 @@ describe('site overview setup offers', () => {
     engine.indexNow.mockRejectedValue(new Error('engine down'))
     engine.watched.mockResolvedValue(WATCHING_NONE)
     const failed = await mount({ siteId: 's_app', gscdumpSiteId: 's_engine' })
-    expect(setupOffers(failed).map(([key]) => key)).toEqual(['beta-feedback', 'watched-urls'])
+    expect(setupOffers(failed).map(([key]) => key)).toEqual(['watched-urls', 'beta-feedback'])
 
     engine.canWrite = false
     engine.indexNow.mockClear()

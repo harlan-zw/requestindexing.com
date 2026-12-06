@@ -67,6 +67,12 @@ describe('indexNowSetupCompletion', () => {
     expect(indexNowSetupCompletion({ _tag: 'ready', value: { _tag: 'connected' } })).toEqual({ _tag: 'complete' })
   })
 
+  it('suppresses IndexNow for Blogger blogspot hosts', () => {
+    expect(indexNowSetupCompletion({ _tag: 'ready', value: { _tag: 'disconnected', host: 'demo.blogspot.com' } })).toEqual({ _tag: 'unavailable' })
+    expect(indexNowSetupCompletion({ _tag: 'ready', value: { _tag: 'disconnected', host: 'demo.blogspot.co.uk' } })).toEqual({ _tag: 'unavailable' })
+    expect(indexNowSetupCompletion({ _tag: 'ready', value: { _tag: 'disconnected', host: 'alpha.example' } })).toEqual({ _tag: 'pending' })
+  })
+
   it('waits only while the read runs, and shows no card without a Site, write access, or a read', () => {
     expect(indexNowSetupCompletion({ _tag: 'checking' })).toEqual({ _tag: 'unknown' })
     for (const read of [{ _tag: 'no-site' }, { _tag: 'read-only' }, { _tag: 'read-failed' }] as const)
@@ -85,21 +91,26 @@ describe('watchedUrlsSetupCompletion', () => {
 describe('buildOverviewSetupOffers', () => {
   const pending = { _tag: 'pending' } as const
   const copy = resolveProShellCopy(PRO_SHELL_COPY_OVERRIDES)
-  function offers(siteId: string | null) {
+  function offers(siteId: string | null, siteHost?: string | null) {
     return buildOverviewSetupOffers({
       routes: PRO_SHELL_ROUTES,
       shellCopy: copy.setupOffers,
       copy: REQUEST_INDEXING_SETUP_OFFER_COPY,
       feedbackAction: copy.feedback.action,
       siteId,
+      siteHost,
       completion: { bing: pending, anotherSite: pending, indexNow: pending, watchedUrls: pending },
     })
   }
 
-  it('leads with Beta feedback then IndexNow, and never offers the agent skill, MCP, or API', () => {
-    expect(selectSetupOffers(offers('site_app_1'), new Set()).map(offer => offer.key)).toEqual(['beta-feedback', 'indexnow', 'bing', 'watched-urls'])
-    expect(selectSetupOffers(offers('site_app_1'), new Set(['beta-feedback'])).map(offer => offer.key)).toEqual(['indexnow', 'bing', 'watched-urls', 'another-site'])
-    expect(selectSetupOffers(offers('site_app_1'), new Set(['beta-feedback', 'indexnow'])).map(offer => offer.key)).toEqual(['bing', 'watched-urls', 'another-site'])
+  it('leads with actionable indexing offers and places Beta feedback last, never offering agent skill, MCP, or API', () => {
+    expect(selectSetupOffers(offers('site_app_1'), new Set()).map(offer => offer.key)).toEqual(['indexnow', 'bing', 'watched-urls', 'another-site'])
+    expect(selectSetupOffers(offers('site_app_1'), new Set(['indexnow'])).map(offer => offer.key)).toEqual(['bing', 'watched-urls', 'another-site', 'beta-feedback'])
+    expect(selectSetupOffers(offers('site_app_1'), new Set(['indexnow', 'bing'])).map(offer => offer.key)).toEqual(['watched-urls', 'another-site', 'beta-feedback'])
+  })
+
+  it('suppresses IndexNow on the dashboard home when the target Site is on blogspot.com', () => {
+    expect(selectSetupOffers(offers('site_app_1', 'demo.blogspot.com'), new Set()).map(offer => offer.key)).toEqual(['bing', 'watched-urls', 'another-site', 'beta-feedback'])
   })
 
   it('runs Beta feedback in place and opens IndexNow and Watched URLs by the Site app id', () => {
@@ -110,18 +121,19 @@ describe('buildOverviewSetupOffers', () => {
   })
 
   it('keeps Beta feedback and the shell offers without a linked Site', () => {
-    expect(offers(null).map(offer => offer.key)).toEqual(['beta-feedback', 'bing', 'another-site'])
+    expect(selectSetupOffers(offers(null), new Set()).map(offer => offer.key)).toEqual(['bing', 'another-site', 'beta-feedback'])
   })
 })
 
 describe('buildSiteSetupOffers', () => {
   const pending = { _tag: 'pending' } as const
   const feedbackAction = resolveProShellCopy(PRO_SHELL_COPY_OVERRIDES).feedback.action
-  function siteOffers(siteId: string) {
+  function siteOffers(siteId: string, siteHost?: string | null) {
     return buildSiteSetupOffers({
       copy: REQUEST_INDEXING_SETUP_OFFER_COPY,
       feedbackAction,
       siteId,
+      siteHost,
       completion: { indexNow: pending, watchedUrls: pending },
     })
   }
@@ -129,18 +141,25 @@ describe('buildSiteSetupOffers', () => {
     return offers.find(offer => offer.key === key)!.dismissKey
   }
 
-  it('offers Beta feedback plus the Site\'s IndexNow and Watched URLs, opened by its app id', () => {
+  it('offers the Site\'s IndexNow and Watched URLs before Beta feedback, opened by its app id', () => {
     expect(selectSetupOffers(siteOffers('site_app_1'), new Set()).map(offer => [offer.key, offer.action])).toEqual([
-      ['beta-feedback', { _tag: 'Run', pending: false }],
       ['indexnow', { _tag: 'Link', to: '/pro/dashboard/sites/site_app_1/indexing/indexnow' }],
       ['watched-urls', { _tag: 'Link', to: '/pro/dashboard/sites/site_app_1/indexing/watched' }],
+      ['beta-feedback', { _tag: 'Run', pending: false }],
+    ])
+  })
+
+  it('suppresses IndexNow for a blogspot.com Site while keeping Watched URLs and Beta feedback', () => {
+    expect(selectSetupOffers(siteOffers('site_app_1', 'https://demo.blogspot.com/'), new Set()).map(offer => offer.key)).toEqual([
+      'watched-urls',
+      'beta-feedback',
     ])
   })
 
   it('keeps Site-offer dismissals per Site and Beta feedback account-wide', () => {
     const dismissed = new Set([dismissKey(siteOffers('site_a'), 'indexnow')])
-    expect(selectSetupOffers(siteOffers('site_a'), dismissed).map(offer => offer.key)).toEqual(['beta-feedback', 'watched-urls'])
-    expect(selectSetupOffers(siteOffers('site_b'), dismissed).map(offer => offer.key)).toEqual(['beta-feedback', 'indexnow', 'watched-urls'])
+    expect(selectSetupOffers(siteOffers('site_a'), dismissed).map(offer => offer.key)).toEqual(['watched-urls', 'beta-feedback'])
+    expect(selectSetupOffers(siteOffers('site_b'), dismissed).map(offer => offer.key)).toEqual(['indexnow', 'watched-urls', 'beta-feedback'])
 
     const dismissedFeedback = new Set([dismissKey(siteOffers('site_a'), 'beta-feedback')])
     expect(selectSetupOffers(siteOffers('site_b'), dismissedFeedback).map(offer => offer.key)).toEqual(['indexnow', 'watched-urls'])
