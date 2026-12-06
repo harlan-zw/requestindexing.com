@@ -9,6 +9,9 @@ const fixture = vi.hoisted(() => ({
   sitemapError: null as Error | null,
   submissionError: null as Error | null,
   rows: [] as Record<string, unknown>[],
+  changes: null as Record<string, unknown> | null,
+  liveness: null as Record<string, unknown> | null,
+  siteDomain: 'old.example' as string | null,
   gscdumpSiteId: 'engine-site' as string | null,
   isRefused: false,
   isAwaitingLink: false,
@@ -18,20 +21,20 @@ const fixture = vi.hoisted(() => ({
 vi.mock('#layers/pro-gsc/app/composables/useProGscdump', () => ({
   useProGscdumpSitemaps: () => ({ data: ref({ sitemaps: fixture.rows, history: [], meta: { siteUrl: 'sc-domain:example.com' } }), error: ref(fixture.sitemapError), status: ref('success'), refresh: vi.fn() }),
   useProGscdumpSitemapSubmission: () => ({ data: ref({ searchEngine: 'google', gscPropertyUrl: 'sc-domain:example.com', callerCanAct: true, state: { _tag: 'no-sitemap-found', checkedOn: '2026-10-05' } }), error: ref(fixture.submissionError), status: ref('success'), refresh: vi.fn() }),
-  useProGscdumpSitemapChanges: () => ({ data: ref(null), error: ref(null), status: ref('success'), refresh: vi.fn() }),
+  useProGscdumpSitemapChanges: () => ({ data: ref(fixture.changes), error: ref(null), status: ref('success'), refresh: vi.fn() }),
 }))
 vi.mock('#layers/pro-gsc/app/composables/useProGscdump/useProGscdump', () => ({ useProGscdump: () => ({}) }))
 vi.mock('#layers/pro-gsc/app/components/pro/ProDateRangePicker.vue', () => ({ default: defineComponent({ render: () => null }) }))
 
 Object.assign(globalThis, {
   definePageMeta: () => {},
-  useSite: () => ({ siteId: ref('app-site'), gscdumpSiteId: ref(fixture.gscdumpSiteId), site: ref({ teamId: 1, domain: 'old.example', syncStatus: fixture.siteSyncStatus }), isRefused: ref(fixture.isRefused), isAwaitingLink: ref(fixture.isAwaitingLink), isLifecycleSettled: ref(fixture.settled), gscData: ref({ sitemapStatus: fixture.sitemapStatus }), gscStatusError: ref(fixture.lifecycleError), refreshGscStatus: vi.fn() }),
+  useSite: () => ({ siteId: ref('app-site'), gscdumpSiteId: ref(fixture.gscdumpSiteId), site: ref({ teamId: 1, domain: fixture.siteDomain, syncStatus: fixture.siteSyncStatus }), isRefused: ref(fixture.isRefused), isAwaitingLink: ref(fixture.isAwaitingLink), isLifecycleSettled: ref(fixture.settled), gscData: ref({ sitemapStatus: fixture.sitemapStatus }), gscStatusError: ref(fixture.lifecycleError), refreshGscStatus: vi.fn() }),
   useRoute: () => ({ path: '/pro/dashboard/sites/app-site/indexing/sitemaps', query: {} }),
   useProFetch: () => vi.fn(),
   useCaller: () => ({ isAdmin: ref(true) }),
   useTeamPolicy: () => ({ can: () => true }),
   useSitePeriod: () => ({ period: ref('28d'), compareMode: ref('none'), stableData: ref(false) }),
-  useAsyncData: () => ({ data: ref(null), error: ref(null), status: ref('success'), refresh: vi.fn() }),
+  useAsyncData: () => ({ data: ref(fixture.liveness), error: ref(null), status: ref('success'), refresh: vi.fn() }),
   formatDate: (date: string | null) => date ?? 'Unknown',
 })
 
@@ -56,7 +59,17 @@ async function render() {
     props: ['links'],
     setup: props => () => h('ul', (props.links as Array<{ label: string }> | undefined)?.map(link => h('li', link.label))),
   }))
-  for (const name of ['UiFactsGrid', 'UiDataList', 'UiSkeleton', 'UCheckbox'])
+  app.component('UiFactsGrid', defineComponent({
+    props: ['facts'],
+    setup: props => () => h('dl', (props.facts as Array<{ label: string, value?: string, status?: string }> | undefined)?.map(fact =>
+      h('div', { 'data-fact': fact.label, 'data-status': fact.status ?? '' }, `${fact.label}: ${fact.value ?? ''}`),
+    )),
+  }))
+  app.component('UiDataList', defineComponent({
+    props: ['items'],
+    setup: (props, { slots }) => () => h('div', { 'data-testid': 'recent-changes' }, (props.items as unknown[] | undefined)?.map(item => slots.default?.({ item }))),
+  }))
+  for (const name of ['UiSkeleton', 'UCheckbox'])
     app.component(name, defineComponent({ render: () => null }))
   return renderToString(app)
 }
@@ -68,6 +81,9 @@ beforeEach(() => {
   fixture.sitemapError = null
   fixture.submissionError = null
   fixture.rows = []
+  fixture.changes = null
+  fixture.liveness = null
+  fixture.siteDomain = 'old.example'
   fixture.gscdumpSiteId = 'engine-site'
   fixture.isRefused = false
   fixture.isAwaitingLink = false
@@ -176,4 +192,73 @@ it('formats raw sitemap fetch errors and flags cross-host sitemaps', async () =>
   fixture.rows = [{ path: 'https://new.example/sitemap.xml', urlCount: 0, errors: 0, warnings: 0, lastError: null }]
   const crossHostHtml = await render()
   expect(crossHostHtml).toContain('These sitemaps belong to new.example instead of old.example.')
+})
+
+it('decodes percent-encoded UTF-8 paths in recent URL changes while keeping raw hrefs intact', async () => {
+  fixture.sitemapStatus = 'ready'
+  fixture.siteDomain = 'example.com'
+  fixture.rows = [{ path: 'https://example.com/sitemap.xml', urlCount: 2, errors: 0, warnings: 0 }]
+  fixture.changes = {
+    added: [
+      { url: 'https://example.com/%ec%95%a0%ed%94%8c/%ec%95%88%eb%85%95', sitemap: 'https://example.com/sitemap.xml', firstSeenAt: 1_730_000_000 },
+      { url: 'https://example.com/%e1%80%80%e1%80%99%e1%80%ba%e1%80%b8', sitemap: 'https://example.com/sitemap.xml', firstSeenAt: 1_729_000_000 },
+    ],
+    removed: [
+      { url: 'https://example.com/broken/%ZZ', sitemap: 'https://example.com/sitemap.xml', removedAt: 1_728_000_000 },
+    ],
+    updated: [],
+    completeness: { _tag: 'complete', scannedUrls: 3 },
+    generation: null,
+  }
+  const html = await render()
+  expect(html).toContain('/애플/안녕')
+  expect(html).toContain('/ကမ်း')
+  expect(html).toContain('/broken/%ZZ')
+  expect(html).toContain('href="https://example.com/%ec%95%a0%ed%94%8c/%ec%95%88%eb%85%95"')
+})
+
+it('does not show green Reachable HTTP 200 or Issue evidence when a sitemap only has lastError and zero reported issues', async () => {
+  fixture.sitemapStatus = 'ready'
+  fixture.siteDomain = 'example.com'
+  fixture.rows = [{ path: 'https://example.com/sitemap.xml', urlCount: 0, errors: 0, warnings: 0, lastError: 'http: HTTP 404: <none>' }]
+  fixture.liveness = { status: 'reachable', statusCode: 200, durationMs: 120, checkedAt: '2026-12-01T00:00:00.000Z', url: 'https://example.com/sitemap.xml' }
+
+  const html = await render()
+  expect(html).not.toContain('Reachable · HTTP 200')
+  expect(html).not.toContain('data-fact="Reachability" data-status="success"')
+  expect(html).not.toContain('Google reports this count.')
+  expect(html).toContain('Last fetch error: HTTP 404')
+})
+
+it('shows Issue evidence only when Search Console reports errors or warnings', async () => {
+  fixture.sitemapStatus = 'ready'
+  fixture.siteDomain = 'example.com'
+  fixture.rows = [{ path: 'https://example.com/sitemap.xml', urlCount: 10, errors: 1, warnings: 0, lastError: null }]
+  const html = await render()
+  expect(html).toContain('Google reports this count.')
+})
+
+it('prefers live in-host sitemaps over off-host errored sitemaps as default selection', async () => {
+  fixture.sitemapStatus = 'ready'
+  fixture.siteDomain = 'www.example.com'
+  fixture.rows = [
+    { path: 'https://example.com/sitemap.xml', urlCount: 0, isIndex: false, errors: 0, warnings: 0, lastError: 'http: HTTP 404: <none>', lastDownloaded: '2024-06-01T00:00:00.000Z' },
+    { path: 'https://www.example.com/sitemap-index.xml', urlCount: 250, isIndex: true, errors: 0, warnings: 0, lastError: null, lastDownloaded: '2026-12-01T00:00:00.000Z' },
+    { path: 'https://www.example.com/sitemap-0.xml', urlCount: 250, isIndex: false, errors: 0, warnings: 0, lastError: null, lastDownloaded: '2026-12-01T00:00:00.000Z' },
+  ]
+  const html = await render()
+  expect(html).toMatch(/<h2[^>]*>https:\/\/www\.example\.com\/sitemap-index\.xml<\/h2>/)
+})
+
+it('marks off-host sitemap reachability as not checked instead of showing the in-host HTTP 200 probe', async () => {
+  fixture.sitemapStatus = 'ready'
+  fixture.siteDomain = 'www.example.com'
+  fixture.rows = [{ path: 'https://example.com/sitemap.xml', urlCount: 0, errors: 0, warnings: 0, lastError: 'http: HTTP 404: <none>' }]
+  fixture.liveness = { status: 'reachable', statusCode: 200, durationMs: 90, checkedAt: '2026-12-01T00:00:00.000Z', url: 'https://www.example.com/sitemap.xml' }
+
+  const html = await render()
+  expect(html).toContain('Reachability: Not checked (different host)')
+  expect(html).not.toContain('Reachable · HTTP 200')
+  expect(html).not.toContain('Google reports this count.')
+  expect(html).toContain('Last fetch error: HTTP 404')
 })

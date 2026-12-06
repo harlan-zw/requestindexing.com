@@ -13,6 +13,7 @@ const refresh = vi.hoisted(() => ({
 const fixture = vi.hoisted(() => ({
   diagnostics: null as Record<string, unknown> | null,
   sitemaps: null as Record<string, unknown> | null,
+  urlsResponse: { urls: [] as Record<string, unknown>[], pagination: { total: 0, hasMore: false } },
   error: null as Error | null,
   sitemapsError: null as Error | null,
   processing: 1,
@@ -35,7 +36,7 @@ vi.mock('#layers/pro-gsc/app/composables/useProGscdump', () => ({
   useProGscdumpIndexing: () => ({ data: ref({ meta: { indexingStatus: fixture.indexingStatus, inspectedCount: 0, sitemapTotal: 0 }, trend: [] }), status: ref('success'), error: ref(null), refresh: refresh.progress }),
   useProGscdumpIndexingDiagnostics: () => ({ data: ref(fixture.diagnostics), status: ref('success'), error: ref(fixture.error), refresh: refresh.diagnostics }),
   useProGscdumpSitemaps: () => ({ data: ref(fixture.sitemaps), status: ref(fixture.sitemapsError ? 'error' : 'success'), error: ref(fixture.sitemapsError), refresh: refresh.sitemaps }),
-  useProGscdumpIndexingUrls: () => ({ data: ref({ urls: [], pagination: { total: 0, hasMore: false } }), status: ref('success'), error: ref(null), refresh: refresh.urls }),
+  useProGscdumpIndexingUrls: () => ({ data: ref(fixture.urlsResponse), status: ref('success'), error: ref(null), refresh: refresh.urls }),
 }))
 
 // The shared sections read this app's `proIndexing.copy` from app.config.
@@ -106,7 +107,11 @@ async function render(interact?: (container: HTMLElement) => Promise<void>) {
     setup: (props, { slots }) => () => h('div', [props.title, props.description, slots.action?.()]),
   }))
   app.component('UiButton', defineComponent({ props: ['to'], setup: (props, { slots }) => () => h('button', { 'data-to': props.to }, slots.default?.()) }))
-  for (const name of ['UiSkeleton', 'UiStat', 'UiFactsGrid', 'ProFunnel', 'UiProgressPercent'])
+  app.component('ProFunnel', defineComponent({
+    props: ['steps'],
+    setup: props => () => h('div', { 'data-testid': 'indexing-funnel' }, (props.steps as Array<{ label: string, displayValue?: string }> | undefined)?.map(step => h('span', `${step.label}:${step.displayValue}`))),
+  }))
+  for (const name of ['UiSkeleton', 'UiStat', 'UiFactsGrid', 'UiProgressPercent'])
     app.component(name, defineComponent({ render: () => null }))
   const container = document.createElement('div')
   app.mount(container)
@@ -123,6 +128,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   fixture.diagnostics = { summary: { totalUrls: 0, indexed: 0, indexedPercent: 0 }, issues: [], meta: { indexingStatus: 'pending' } }
   fixture.sitemaps = { sitemaps: [], history: [] }
+  fixture.urlsResponse = { urls: [], pagination: { total: 0, hasMore: false } }
   fixture.error = null
   fixture.sitemapsError = null
   fixture.processing = 1
@@ -337,4 +343,44 @@ it('renders Search Console access lost as a UiAlert when permission is lost', as
   fixture.isPermissionLost = true
   const html = await render()
   expect(html).toContain('Search Console access lost')
+})
+
+it('renders the full 4-stage funnel from site-wide diagnostics stages even when over 500 URLs exist', async () => {
+  fixture.lifecyclePhase = 'ready'
+  fixture.sitemapPhase = 'ready'
+  fixture.indexingStatus = 'complete'
+  fixture.diagnostics = {
+    summary: { totalUrls: 1997, indexed: 1200, indexedPercent: 60 },
+    issues: [{ type: 'crawled_not_indexed', count: 500 }],
+    stages: { inspected: 1997, crawled: 1850, indexable: 1700, indexed: 1200 },
+    meta: { indexingStatus: 'complete' },
+  }
+  fixture.sitemaps = { sitemaps: [{ path: 'https://example.com/sitemap.xml', urlCount: 1997, lastDownloaded: new Date().toISOString(), isIndex: false, errors: 0, warnings: 0 }], history: [] }
+  fixture.urlsResponse = { urls: Array.from({ length: 500 }, () => ({ verdict: 'PASS' })), pagination: { total: 1997, hasMore: true } }
+
+  const html = await render()
+  expect(html).toContain('data-testid="indexing-funnel"')
+  expect(html).toContain('Inspected:1,997')
+  expect(html).toContain('Crawled:1,850')
+  expect(html).toContain('Indexable:1,700')
+  expect(html).toContain('Indexed:1,200')
+  expect(html).not.toContain('needs all inspected rows')
+})
+
+it('replaces raw row-cap jargon with plain-English copy when site-wide stages are absent on >500 URL sites', async () => {
+  fixture.lifecyclePhase = 'ready'
+  fixture.sitemapPhase = 'ready'
+  fixture.indexingStatus = 'complete'
+  fixture.diagnostics = {
+    summary: { totalUrls: 1997, indexed: 1200, indexedPercent: 60 },
+    issues: [{ type: 'crawled_not_indexed', count: 500 }],
+    meta: { indexingStatus: 'complete' },
+  }
+  fixture.sitemaps = { sitemaps: [{ path: 'https://example.com/sitemap.xml', urlCount: 1997, lastDownloaded: new Date().toISOString(), isIndex: false, errors: 0, warnings: 0 }], history: [] }
+  fixture.urlsResponse = { urls: Array.from({ length: 500 }, () => ({ verdict: 'PASS' })), pagination: { total: 1997, hasMore: true } }
+
+  const html = await render()
+  expect(html).not.toContain('needs all inspected rows')
+  expect(html).not.toContain('500 of 1,997 are loaded')
+  expect(html).toContain('Stage breakdown is waiting for a site-wide summary.')
 })

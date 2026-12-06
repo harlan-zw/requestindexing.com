@@ -1,5 +1,6 @@
 import type { GscdumpSitemapChangesResponse } from '@gscdump/contracts'
 import type { IndexNowVerificationDiagnosticV1 } from '@gscdump/contracts/v1'
+import { decodeDisplayPath } from './url-display'
 
 export type IndexNowVerificationDiagnostic = IndexNowVerificationDiagnosticV1
 
@@ -259,8 +260,10 @@ export interface IndexNowChangedUrlSampleItem {
 function formatSamplePath(url: string): string {
   const parsed = URL.parse(url)
   if (!parsed)
-    return url
-  return `${parsed.pathname || '/'}${parsed.search}`
+    return decodeDisplayPath(url)
+  const pathname = decodeDisplayPath(parsed.pathname || '/')
+  const search = parsed.search ? decodeDisplayPath(parsed.search) : ''
+  return `${pathname}${search}`
 }
 
 export interface IndexNowChangedUrlSample {

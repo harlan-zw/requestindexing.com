@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import type { GscdumpSitemapFeed } from '@gscdump/contracts'
 import type { GscdumpV1OperationResponse } from '@gscdump/sdk/v1'
 import type { FactItem } from '@nuxtseo/design-system/app/components/data/UiFactsGrid.vue'
 import type { SemanticStatus } from '@nuxtseo/design-system/app/composables/semanticColors'
@@ -7,15 +8,22 @@ import type { SitemapLiveness } from '#layers/indexing/shared/contracts/sitemap-
 import type { GscdumpSitemapChangesResponse } from '#layers/pro-gsc/shared/gscdump-api'
 import { gscConsoleUrl } from '@gscdump/sdk/gsc-console-url'
 import { classifyCurrentSitemapDrop } from '@gscdump/sdk/indexing'
-import { getPath } from '@nuxtseo/design-system/app/composables/formatting'
 import { sameSitemapIdentity } from 'gscdump/sitemap-identity'
 import { withQuery } from 'ufo'
 import { sitemapChangeCoverageView } from '#layers/indexing/app/internal/sitemap-window-math'
+import { isSitemapOnSiteHost, selectDefaultSitemapPath } from '#layers/indexing/app/utils/sitemap-default'
+import {
+  resolveEffectiveSitemapLiveness,
+  resolveSitemapIssueEvidence,
+  resolveSitemapReachabilityFact,
+  resolveSitemapVerdict,
+} from '#layers/indexing/app/utils/sitemap-detail'
 import { resolveSitemapEmptyState } from '#layers/indexing/app/utils/sitemap-empty-state'
 import { resolveSitemapPublicationNotice } from '#layers/indexing/app/utils/sitemap-publication-notice'
 import { buildSitemapRailLabels } from '#layers/indexing/app/utils/sitemap-rail-label'
 import { sitemapLivenessSchema } from '#layers/indexing/shared/contracts/sitemap-liveness'
 import { detectCrossHostSitemapTarget, formatSitemapError } from '#layers/indexing/shared/sitemap-error'
+import { formatSitemapChangePath } from '#layers/indexing/shared/url-display'
 import ProDateRangePicker from '#layers/pro-gsc/app/components/pro/ProDateRangePicker.vue'
 import { periodToDateRange } from '#layers/pro-gsc/app/composables/useGscPeriod'
 import {
@@ -80,6 +88,7 @@ interface SitemapRow {
   lastDownloaded: string | null
   lastError: string | null
   isPending: boolean
+  feed: GscdumpSitemapFeed | null
 }
 
 const rows = computed<SitemapRow[]>(() => {
@@ -96,11 +105,16 @@ const rows = computed<SitemapRow[]>(() => {
     lastDownloaded: sitemap.lastDownloaded ?? null,
     lastError: formatSitemapError(sitemap.lastError),
     isPending: sitemap.isPending ?? false,
+    feed: sitemap.feed ?? null,
   }))
 })
 
+const registeredSiteHost = computed(() =>
+  site.value?.domain || site.value?.url || sitemapsData.value?.meta?.siteUrl || null,
+)
+
 const crossHostTarget = computed(() => detectCrossHostSitemapTarget({
-  siteHost: site.value?.domain || site.value?.url || sitemapsData.value?.meta.siteUrl,
+  siteHost: registeredSiteHost.value,
   sitemapStatus: gscData.value?.sitemapStatus ?? null,
   sitemaps: sitemapsData.value?.sitemaps ?? null,
 }))
@@ -135,27 +149,42 @@ const problemsOnly = computed({
     else
       delete query.health
     const selectedPath = typeof query.sitemap === 'string' ? query.sitemap : null
-    const firstProblem = problemRows.value[0]
-    if (value && firstProblem && !problemRows.value.some(row => row.path === selectedPath))
-      query.sitemap = firstProblem.path
+    const firstProblemPath = selectDefaultSitemapPath(problemRows.value, { siteHost: registeredSiteHost.value })
+    if (value && firstProblemPath && !problemRows.value.some(row => row.path === selectedPath))
+      query.sitemap = firstProblemPath
     void navigateTo({ path: route.path, query }, { replace: true })
   },
 })
-const visibleSitemapRows = computed(() =>
-  [...(problemsOnly.value ? problemRows.value : rows.value)]
+const visibleSitemapRows = computed(() => {
+  const siteHost = registeredSiteHost.value
+  return [...(problemsOnly.value ? problemRows.value : rows.value)]
     .sort((left, right) =>
-      sitemapSeverityRank(left) - sitemapSeverityRank(right)
+      Number(left.feed?._tag === 'dropped') - Number(right.feed?._tag === 'dropped')
+      || Number(!isSitemapOnSiteHost(left.path, siteHost)) - Number(!isSitemapOnSiteHost(right.path, siteHost))
+      || sitemapSeverityRank(left) - sitemapSeverityRank(right)
       || left.name.localeCompare(right.name),
-    ),
+    )
+})
+const defaultSitemapPath = computed(() =>
+  selectDefaultSitemapPath(visibleSitemapRows.value, { siteHost: registeredSiteHost.value }),
 )
 const selectedSitemap = computed(() => {
   const requested = typeof route.query.sitemap === 'string' ? route.query.sitemap : null
-  return visibleSitemapRows.value.find(row => row.path === requested)
+  const requestedRow = requested ? visibleSitemapRows.value.find(row => row.path === requested) : null
+  if (requestedRow)
+    return requestedRow
+  const preferredRow = defaultSitemapPath.value
+    ? visibleSitemapRows.value.find(row => row.path === defaultSitemapPath.value)
+    : null
+  return preferredRow
     ?? visibleSitemapRows.value[0]
     ?? rows.value[0]
     ?? null
 })
 const selectedSitemapPath = computed(() => selectedSitemap.value?.path ?? '')
+const selectedSitemapOnSiteHost = computed(() =>
+  selectedSitemap.value ? isSitemapOnSiteHost(selectedSitemap.value.path, registeredSiteHost.value) : true,
+)
 
 function issueBadge(row: SitemapRow): string | undefined {
   const counts = [
@@ -204,9 +233,9 @@ const {
   status: livenessStatus,
   refresh: refreshLiveness,
 } = useAsyncData<unknown>(
-  computed(() => livenessReady.value ? `sitemap-liveness:${siteId.value}:${selectedSitemapPath.value}` : `sitemap-liveness:${siteId.value}:waiting`),
+  computed(() => livenessReady.value && selectedSitemapOnSiteHost.value ? `sitemap-liveness:${siteId.value}:${selectedSitemapPath.value}` : `sitemap-liveness:${siteId.value}:waiting`),
   async () => {
-    if (!livenessReady.value || !selectedSitemap.value)
+    if (!livenessReady.value || !selectedSitemap.value || !selectedSitemapOnSiteHost.value)
       return null
     const base = `/api/pro/sites/${siteId.value}/sitemap-liveness`
     return proFetch(selectedSitemap.value ? withQuery(base, { sitemap: selectedSitemap.value.path }) : base)
@@ -384,15 +413,12 @@ const selectedIssueSummary = computed(() => {
   ].filter((value): value is string => Boolean(value))
   return parts.length ? parts.join(' · ') : 'No reported issues'
 })
-const selectedHasIssues = computed(() =>
-  Boolean(
-    selectedSitemap.value
-    && (selectedSitemap.value.errors > 0 || selectedSitemap.value.warnings > 0 || selectedSitemap.value.lastError),
-  ),
+const effectiveLivenessData = computed(() =>
+  resolveEffectiveSitemapLiveness(selectedSitemap.value, livenessData.value, registeredSiteHost.value),
 )
 const selectedHasErrorSurface = computed(() =>
   Boolean(
-    (livenessData.value && livenessData.value.status !== 'reachable')
+    (effectiveLivenessData.value && effectiveLivenessData.value.status !== 'reachable')
     || (selectedSitemap.value && (selectedSitemap.value.errors > 0 || selectedSitemap.value.lastError)),
   ),
 )
@@ -400,28 +426,17 @@ const selectedHasErrorSurface = computed(() =>
 // nuxtseo.com backs this panel with its own crawl report, which names the
 // warning categories Search Console withholds. This app runs no crawler, so
 // the honest answer is that Google reports the count and nothing more.
-const issueEvidence = computed(() => selectedHasIssues.value
-  ? 'Google reports this count. The Search Console feed carries no warning categories or affected URLs for a sitemap.'
-  : null)
+const issueEvidence = computed(() => resolveSitemapIssueEvidence(selectedSitemap.value))
 
-const reachabilityFact = computed<FactItem>(() => {
-  if (livenessUnavailable.value)
-    return { label: 'Reachability', value: 'Check unavailable', status: 'warning' }
-  if (livenessPending.value)
-    return { label: 'Reachability', loading: true }
-  const live = livenessData.value
-  if (!live)
-    return { label: 'Reachability', value: 'Checking', status: 'neutral' }
-  if (live.status === 'reachable')
-    return { label: 'Reachability', value: `Reachable · HTTP ${live.statusCode ?? 200}`, status: 'success' }
-  if (live.status === 'timeout')
-    return { label: 'Reachability', value: 'Timed out', status: 'warning' }
-  return {
-    label: 'Reachability',
-    value: live.statusCode ? `HTTP ${live.statusCode}` : 'Unreachable',
-    status: 'error',
-  }
-})
+const reachabilityFact = computed<FactItem>(() =>
+  resolveSitemapReachabilityFact({
+    selected: selectedSitemap.value,
+    liveness: livenessData.value,
+    livenessPending: livenessPending.value,
+    livenessUnavailable: livenessUnavailable.value,
+    siteHost: registeredSiteHost.value,
+  }),
+)
 
 const selectedFacts = computed<FactItem[]>(() => {
   const selected = selectedSitemap.value
@@ -442,29 +457,14 @@ const selectedFacts = computed<FactItem[]>(() => {
   ]
 })
 
-const selectedVerdict = computed(() => {
-  const selected = selectedSitemap.value
-  if (!selected)
-    return ''
-  const live = livenessData.value
-  if (live && live.status !== 'reachable') {
-    const state = live.statusCode
-      ? `returns HTTP ${live.statusCode}`
-      : live.status === 'timeout' ? 'is timing out' : 'is unreachable'
-    return `${selected.path} ${state}.`
-  }
-  if (selected.lastError)
-    return `The last sitemap fetch failed: ${selected.lastError}`
-  if (selected.errors > 0)
-    return `${selected.errors} error${selected.errors === 1 ? '' : 's'} reported for ${selected.path}.`
-  if (selected.warnings > 0)
-    return `${selected.warnings} warning${selected.warnings === 1 ? '' : 's'} reported for ${selected.path}.`
-  if (selected.isPending)
-    return `${selected.path} is waiting for Google to process it.`
-  if (live?.status === 'reachable')
-    return `${selected.path} is reachable. Last recorded fetch: ${selected.urlCount.toLocaleString()} URLs on ${formatDate(selected.lastDownloaded)}.`
-  return `${selected.path} has no reported sitemap issues.`
-})
+const selectedVerdict = computed(() =>
+  resolveSitemapVerdict({
+    selected: selectedSitemap.value,
+    liveness: livenessData.value,
+    siteHost: registeredSiteHost.value,
+    formattedLastDownloaded: formatDate(selectedSitemap.value?.lastDownloaded ?? null),
+  }),
+)
 
 const searchConsoleSitemapsTo = computed(() => {
   const siteUrl = submissionData.value?.gscPropertyUrl ?? sitemapsData.value?.meta.gscPropertyUrl ?? sitemapsData.value?.meta.siteUrl
@@ -516,8 +516,7 @@ const selectedChangeCoverage = computed(() => {
 })
 
 function displayUrl(url: string): string {
-  const path = getPath(url)
-  return path && path !== '/' ? path : url
+  return formatSitemapChangePath(url)
 }
 
 function changeDate(timestamp: number): string {
@@ -765,7 +764,7 @@ const isConnected = computed(() => Boolean(gscdumpSiteId.value))
           />
 
           <UiAlert
-            v-if="livenessUnavailable"
+            v-if="livenessUnavailable && selectedSitemapOnSiteHost"
             status="warning"
             title="Live sitemap check unavailable"
             description="Stored Search Console evidence is still shown for this sitemap."
