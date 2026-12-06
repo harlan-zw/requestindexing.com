@@ -55,14 +55,22 @@ const sources = computed(() => {
   if (!gscdumpSiteId)
     return [search]
 
+  const indexingSummary = indexing?._tag === 'Ok' || indexing?._tag === 'Stale' ? indexing.value : null
+  const indexingStatus = indexingSummary
+    ? indexingSummary.notIndexed > 0
+      ? `${indexingSummary.notIndexed.toLocaleString('en-US')} not indexed`
+      : indexingSummary.indexedPercent >= 100
+        ? 'All indexed'
+        : indexingSummary.indexedPercent > 0
+          ? `${Math.round(indexingSummary.indexedPercent)}% indexed`
+          : ''
+    : ''
   const indexingSource = {
     id: 'indexing',
     label: 'Indexing',
     icon: 'database',
     to: `${row.to}/indexing`,
-    status: (indexing?._tag === 'Ok' || indexing?._tag === 'Stale') && indexing.value?.notIndexed
-      ? `${indexing.value.notIndexed.toLocaleString('en-US')} not indexed`
-      : '',
+    status: indexingStatus,
     detail: '',
     class: 'text-muted',
   }

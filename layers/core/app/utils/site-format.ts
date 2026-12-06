@@ -46,6 +46,38 @@ export function siteLabel(site: { domain?: string | null, property?: string | nu
   return useFriendlySiteUrl(source)
 }
 
+function siteHostLabel(site: { domain?: string | null, property?: string | null }): string {
+  const source = site.domain || site.property || ''
+  if (!source)
+    return ''
+  return withoutTrailingSlash(
+    source
+      .replace(/^https?:\/\//i, '')
+      .replace(/^sc-domain:/i, ''),
+  )
+}
+
+/**
+ * Display labels for a Site roster, preserving `www.` whenever two Sites share
+ * the same stripped label (for example `alpha.example` and `www.alpha.example`).
+ */
+export function siteRosterLabels<T extends { domain?: string | null, property?: string | null }>(sites: readonly T[]): string[] {
+  const baseLabels = sites.map(siteLabel)
+  const counts = new Map<string, number>()
+  for (const label of baseLabels) {
+    if (!label)
+      continue
+    const key = label.toLowerCase()
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+  }
+  return sites.map((site, index) => {
+    const base = baseLabels[index]!
+    if (!base || (counts.get(base.toLowerCase()) ?? 0) <= 1)
+      return base
+    return siteHostLabel(site)
+  })
+}
+
 /**
  * Strips the Search Console `sc-domain:` prefix, leaving a bare hostname for
  * the favicon proxy. `sites.domain` is a nullable column, so a null hostname

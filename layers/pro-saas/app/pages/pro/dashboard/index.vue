@@ -4,6 +4,7 @@ import type { OverviewSnapshotKey, OverviewSnapshotSite } from '#layers/pro-gsc/
 import { useProShellOnboardingFlow, useProShellOnboardingSteps } from '@nuxtseo/pro-shell/app/composables/useProShellOnboarding'
 import { useJobListener } from '~~/layers/core/app/composables/events'
 import { fetchSites } from '~~/layers/core/app/composables/fetch'
+import { siteRosterLabels } from '~~/layers/core/app/utils/site-format'
 import { isOverviewReadTarget, overviewFleetRows, overviewSiteLabel, soleSiteLandingPath } from '#layers/pro-gsc/app/components/overview/overview-sites'
 import { overviewReadRange, overviewSiteClicks, overviewSnapshotCards } from '#layers/pro-gsc/app/components/overview/overview-snapshot'
 import ProOverviewOnboardingCard from '#layers/pro-gsc/app/components/overview/ProOverviewOnboardingCard.vue'
@@ -82,12 +83,17 @@ const entries = computed<OverviewSiteEntry[]>(() => sites.value.map((site): Over
 
 const fleetRows = computed(() => overviewFleetRows(entries.value))
 
+const rosterLabels = computed(() => {
+  const labels = siteRosterLabels(sites.value)
+  return new Map(sites.value.map((site, index) => [site.siteId, labels[index]!]))
+})
+
 const snapshotSites = computed<OverviewSnapshotSite[]>(() => sites.value.flatMap((site) => {
   const read = reads.value[site.siteId]
   if (!read)
     return []
   return [{
-    label: overviewSiteLabel(site),
+    label: rosterLabels.value.get(site.siteId) || overviewSiteLabel(site),
     daily: read.daily._tag === 'Ok' || read.daily._tag === 'Stale' ? read.daily.value : null,
     indexing: read.indexing._tag === 'Ok' || read.indexing._tag === 'Stale' ? read.indexing.value : null,
   }]
