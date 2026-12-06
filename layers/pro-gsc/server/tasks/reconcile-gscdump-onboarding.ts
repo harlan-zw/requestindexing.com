@@ -1,7 +1,8 @@
-import { and, eq, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNotNull, isNull, lt, lte, notInArray, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { logger } from '~~/shared/server/logger'
 import { sites, teams, users } from '#layers/pro-saas/server/database'
+import { GSC_CONNECTION_LOST_COOLDOWN_MS, GSC_CONNECTION_LOST_THRESHOLD_MS } from '../../shared/utils/gsc-connection-lost'
 import { unreportedGscdumpLink } from '../utils/gscdump-site-access'
 import { reconcileGscdumpOnboardingForUser } from '../utils/reconcile-gscdump-onboarding'
 import { notRefused } from '../utils/site-registration-refusal'
@@ -16,6 +17,15 @@ import { syncUserGscdumpTeams } from '../utils/sync-user-gscdump-teams'
  */
 const USERS_PER_RUN = 10
 
+/** Already-linked users checked for Search Console auth health per hourly run. */
+const AUTH_SWEEP_USERS_PER_RUN = 10
+
+const AUTH_HEALTH_CURSOR_KEY = 'auth-health-cursor-v1'
+
+const authHealthCursor = z.object({
+  afterUserId: z.number().int().nonnegative().default(0),
+})
+
 const rolloutPayload = z.object({
   repairPersonalTeams: z.boolean().optional(),
   afterUserId: z.number().int().nonnegative().default(0),
@@ -23,7 +33,14 @@ const rolloutPayload = z.object({
 
 type ReconcileTaskResult
   = | { usersProcessed: number, nextAfterUserId: number | null }
-    | { usersProcessed: number, usersFailed: number, attemptedSites: number, linkedSites: number }
+    | {
+      usersProcessed: number
+      usersFailed: number
+      attemptedSites: number
+      linkedSites: number
+      authSweepProcessed: number
+      authSweepFailed: number
+    }
 
 const repairProgress = z.discriminatedUnion('_tag', [
   z.object({ _tag: z.literal('Pending'), afterUserId: z.number().int().nonnegative(), retryUserIds: z.array(z.number().int().positive()).default([]) }),
@@ -101,6 +118,101 @@ async function advancePersonalTeamRepair(db: ReturnType<typeof useDrizzle>) {
     : { _tag: 'Pending', afterUserId: batch.nextAfterUserId, retryUserIds })
 }
 
+async function sweepLinkedAuthHealth(
+  db: ReturnType<typeof useDrizzle>,
+  processedUserIds: Set<number>,
+  now: Date,
+): Promise<{ authSweepProcessed: number, authSweepFailed: number }> {
+  const storage = useStorage('gscdump-rollout')
+  const thresholdCutoff = new Date(now.getTime() - GSC_CONNECTION_LOST_THRESHOLD_MS)
+  const cooldownCutoff = new Date(now.getTime() - GSC_CONNECTION_LOST_COOLDOWN_MS)
+
+  // Prioritize users whose auth failure has already crossed 24 hours and is
+  // eligible to notify, so dark accounts never wait for a full cursor rotation.
+  const dueRows = await db.select({
+    userId: users.userId,
+    gscdumpUserId: users.gscdumpUserId,
+  })
+    .from(users)
+    .where(and(
+      isNotNull(users.gscdumpUserId),
+      isNotNull(users.gscAuthFailingSince),
+      lte(users.gscAuthFailingSince, thresholdCutoff),
+      or(
+        isNull(users.gscConnectionLostNotifiedAt),
+        and(
+          lt(users.gscConnectionLostNotifiedAt, users.gscAuthFailingSince),
+          lte(users.gscConnectionLostNotifiedAt, cooldownCutoff),
+        ),
+      ),
+      processedUserIds.size ? notInArray(users.userId, [...processedUserIds]) : undefined,
+    ))
+    .orderBy(asc(users.gscAuthFailingSince), asc(users.userId))
+    .limit(AUTH_SWEEP_USERS_PER_RUN)
+    .all()
+
+  const candidates = [...dueRows]
+  const seenIds = new Set<number>([...processedUserIds, ...dueRows.map(row => row.userId)])
+  const remaining = AUTH_SWEEP_USERS_PER_RUN - candidates.length
+
+  let nextAfterUserId: number | null = null
+  if (remaining > 0) {
+    const saved = await storage.getItem(AUTH_HEALTH_CURSOR_KEY).catch((error: unknown) => {
+      logger.error('[gscdump reconcile task] auth-health cursor read failed:', error)
+      return null
+    })
+    const parsed = authHealthCursor.safeParse(saved)
+    const afterUserId = parsed.success ? parsed.data.afterUserId : 0
+
+    const fetchPage = (after: number) => db.select({
+      userId: users.userId,
+      gscdumpUserId: users.gscdumpUserId,
+    })
+      .from(users)
+      .where(and(
+        isNotNull(users.gscdumpUserId),
+        gt(users.userId, after),
+        seenIds.size ? notInArray(users.userId, [...seenIds]) : undefined,
+      ))
+      .orderBy(asc(users.userId))
+      .limit(remaining)
+      .all()
+
+    let page = await fetchPage(afterUserId)
+    if (page.length === 0 && afterUserId > 0)
+      page = await fetchPage(0)
+
+    candidates.push(...page)
+    nextAfterUserId = page.length === remaining ? page.at(-1)!.userId : 0
+  }
+
+  let authSweepFailed = 0
+  for (const row of candidates) {
+    if (!row.gscdumpUserId)
+      continue
+    const ok = await reconcileGscdumpOnboardingForUser({
+      userId: row.userId,
+      gscdumpUserId: row.gscdumpUserId,
+      authHealthOnly: true,
+      waitForReady: false,
+      now,
+    }).then(() => true).catch((error: unknown) => {
+      logger.error('[gscdump reconcile task] auth-health check failed:', row.userId, row.gscdumpUserId, error)
+      return false
+    })
+    if (!ok)
+      authSweepFailed++
+  }
+
+  if (nextAfterUserId !== null) {
+    await storage.setItem(AUTH_HEALTH_CURSOR_KEY, { afterUserId: nextAfterUserId }).catch((error: unknown) => {
+      logger.error('[gscdump reconcile task] auth-health cursor save failed:', error)
+    })
+  }
+
+  return { authSweepProcessed: candidates.length, authSweepFailed }
+}
+
 // Scheduled hourly in `nuxt.config.ts`. A site stays unlinked when its Search
 // Console property is verified after the site was added, or when gscdump could
 // not read the grant at the time. Neither sends this app a signal it would act
@@ -108,7 +220,7 @@ async function advancePersonalTeamRepair(db: ReturnType<typeof useDrizzle>) {
 export default defineTask<ReconcileTaskResult>({
   meta: {
     name: 'reconcile-gscdump-onboarding',
-    description: 'Link unlinked team sites, and relink sites whose gscdump Site this partner cannot read.',
+    description: 'Link unlinked team sites, relink unreadable sites, and sweep already-linked users for Search Console auth health.',
   },
   async run({ payload }: { payload?: unknown } = {}) {
     const db = useDrizzle()
@@ -117,6 +229,7 @@ export default defineTask<ReconcileTaskResult>({
     if (rollout.repairPersonalTeams) {
       return { result: await repairPersonalTeamBatch(db, rollout.afterUserId) }
     }
+    const now = new Date()
     // A recovered account stays selected until its full writable-Team repair
     // succeeds. Otherwise select users with an unlinked Site on their current
     // Team, or a linked Site gscdump has not reported on. Random order keeps
@@ -146,15 +259,18 @@ export default defineTask<ReconcileTaskResult>({
     let usersFailed = 0
     let attemptedSites = 0
     let linkedSites = 0
+    const processedUserIds = new Set<number>()
 
     // One user at a time, so a run never bursts past the per-minute limits.
     for (const row of rows) {
       if (!row.gscdumpUserId)
         continue
+      processedUserIds.add(row.userId)
       const result = await reconcileGscdumpOnboardingForUser({
         userId: row.userId,
         gscdumpUserId: row.gscdumpUserId,
         waitForReady: false,
+        now,
         ...(row.gscdumpRecoveryLinkReconcileUserId === row.gscdumpUserId && { linkScope: 'all' }),
       }).catch((error: unknown) => {
         // One user's failure (a 429, an engine error) must not stop the batch.
@@ -170,7 +286,19 @@ export default defineTask<ReconcileTaskResult>({
       linkedSites += result.linkedSites
     }
 
-    const summary = { usersProcessed: rows.length, usersFailed, attemptedSites, linkedSites }
+    const authSweep = await sweepLinkedAuthHealth(db, processedUserIds, now).catch((error: unknown) => {
+      logger.error('[gscdump reconcile task] auth-health sweep failed:', error)
+      return { authSweepProcessed: 0, authSweepFailed: 0 }
+    })
+
+    const summary = {
+      usersProcessed: rows.length,
+      usersFailed,
+      attemptedSites,
+      linkedSites,
+      authSweepProcessed: authSweep.authSweepProcessed,
+      authSweepFailed: authSweep.authSweepFailed,
+    }
     // Historical recoveries have no pending marker or unreported Site. The
     // production schedule must scan them independently of the routine query.
     await advancePersonalTeamRepair(db).catch((error: unknown) => {

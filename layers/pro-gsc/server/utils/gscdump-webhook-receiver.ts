@@ -6,6 +6,7 @@ import type { CanonicalWebhookEnvelope, UserAllowanceNoticeData } from '@gscdump
 import type { EmailSendResult } from '~~/layers/core/server/utils/email'
 import { parseWebhookPayload, verifyWebhookSignature } from '@gscdump/sdk/webhook'
 import { allowanceNoticeEmail } from '../../shared/entitlement-copy'
+import { resolveSiteAuthFailedLabel, siteAuthFailedDedupeKey, siteAuthFailedEmail } from '../../shared/utils/gsc-connection-lost'
 
 /** One claim per delivery id. gscdump reuses the id when it retries. */
 export interface DeliveryClaims {
@@ -77,4 +78,58 @@ export async function deliverAllowanceNotice(notice: UserAllowanceNoticeData, de
 
   const email = allowanceNoticeEmail(notice, { manageSitesUrl: deps.manageSitesUrl })
   return deps.send({ to: recipient.email, subject: email.subject, textBody: email.textBody })
+}
+
+export interface SiteAuthFailedDedupe {
+  hasSent: (key: string) => Promise<boolean>
+  markSent: (key: string, sentAt: string) => Promise<void>
+}
+
+export interface SiteAuthFailedNoticeDeps {
+  findRecipient: (gscdumpUserId: string) => Promise<{ userId: number, email: string } | null>
+  findSiteLabel: (gscdumpSiteId: string) => Promise<string | null>
+  dedupe: SiteAuthFailedDedupe
+  send: (message: EmailMessage) => Promise<EmailSendResult>
+  integrationsUrl: string
+  now?: Date
+}
+
+export type SiteAuthFailedNoticeOutcome
+  = | EmailSendResult
+    | { _tag: 'UnknownUser' }
+    | { _tag: 'MissingSiteId' }
+    | { _tag: 'Deduped' }
+
+/**
+ * Send one deduped email when a property loses Search Console access
+ * (`site.auth.failed`). Records the dedupe key only when the mailer confirms
+ * `Sent`, so a skipped dev send or failed Postmark call stays retryable.
+ */
+export async function deliverSiteAuthFailedNotice(
+  input: { userId: string | null, siteId?: string, data: Record<string, unknown> },
+  deps: SiteAuthFailedNoticeDeps,
+): Promise<SiteAuthFailedNoticeOutcome> {
+  if (!input.siteId)
+    return { _tag: 'MissingSiteId' }
+  if (!input.userId)
+    return { _tag: 'UnknownUser' }
+
+  const recipient = await deps.findRecipient(input.userId)
+  if (!recipient)
+    return { _tag: 'UnknownUser' }
+
+  const key = siteAuthFailedDedupeKey(recipient.userId, input.siteId)
+  if (await deps.dedupe.hasSent(key))
+    return { _tag: 'Deduped' }
+
+  const storedLabel = await deps.findSiteLabel(input.siteId)
+  const siteLabel = resolveSiteAuthFailedLabel({
+    domain: storedLabel,
+    eventSiteUrl: input.data.siteUrl,
+  })
+  const email = siteAuthFailedEmail({ siteLabel, integrationsUrl: deps.integrationsUrl })
+  const result = await deps.send({ to: recipient.email, subject: email.subject, textBody: email.textBody })
+  if (result._tag === 'Sent')
+    await deps.dedupe.markSent(key, (deps.now ?? new Date()).toISOString())
+  return result
 }

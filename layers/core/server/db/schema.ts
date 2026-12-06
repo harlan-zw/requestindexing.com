@@ -71,6 +71,12 @@ export const users = sqliteTable('users', {
   // A recovered engine account needs one full Site-link pass. The engine id
   // binds this request to its replacement, so an older worker cannot clear it.
   gscdumpRecoveryLinkReconcileUserId: text('gscdump_recovery_link_reconcile_user_id'),
+  // Search Console connection-lost episode tracking. `gscAuthFailingSince`
+  // records when gscdump first reported `reauth_required` or `refresh_missing`
+  // and clears on OAuth reconnect or a healthy `ready` read.
+  // `gscConnectionLostNotifiedAt` enforces the 30-day reconnect email cooldown.
+  gscAuthFailingSince: integer('gsc_auth_failing_since', { mode: 'timestamp' }),
+  gscConnectionLostNotifiedAt: integer('gsc_connection_lost_notified_at', { mode: 'timestamp' }),
 
   // Agent-native auth: per-user API key for MCP/CLI/webhook hosts.
   // Nullable for additive migration; backfilled via nanoid in 0004 then enforced.

@@ -2,7 +2,7 @@
 // exported core: verify, parse, dedupe by delivery id, then one email.
 import type { EmailMessage } from './gscdump-webhook-receiver'
 import { describe, expect, it } from 'vitest'
-import { deliverAllowanceNotice, receiveGscdumpDelivery } from './gscdump-webhook-receiver'
+import { deliverAllowanceNotice, deliverSiteAuthFailedNotice, receiveGscdumpDelivery } from './gscdump-webhook-receiver'
 
 const SECRET = 'whsec_test_secret'
 
@@ -140,5 +140,79 @@ describe('deliverAllowanceNotice', () => {
     )
 
     expect(outcome).toEqual({ _tag: 'Skipped', reason: 'dev' })
+  })
+})
+
+describe('deliverSiteAuthFailedNotice', () => {
+  function memoryDedupe() {
+    const seen = new Map<string, string>()
+    return {
+      seen,
+      hasSent: async (key: string) => seen.has(key),
+      markSent: async (key: string, sentAt: string) => {
+        seen.set(key, sentAt)
+      },
+    }
+  }
+
+  it('sends one permission-lost email and dedupes later notices for the same user and site', async () => {
+    const sent: EmailMessage[] = []
+    const dedupe = memoryDedupe()
+    const deps = {
+      findRecipient: async (gscdumpUserId: string) => gscdumpUserId === 'u_ada' ? { userId: 7, email: 'ada@example.test' } : null,
+      findSiteLabel: async () => 'alpha.example',
+      dedupe,
+      send: async (message: EmailMessage) => {
+        sent.push(message)
+        return { _tag: 'Sent' as const }
+      },
+      integrationsUrl: 'https://requestindexing.com/pro/dashboard/integrations',
+      now: new Date('2026-11-01T00:00:00.000Z'),
+    }
+
+    const first = await deliverSiteAuthFailedNotice({ userId: 'u_ada', siteId: 's_alpha', data: {} }, deps)
+    const second = await deliverSiteAuthFailedNotice({ userId: 'u_ada', siteId: 's_alpha', data: {} }, deps)
+
+    expect(first).toEqual({ _tag: 'Sent' })
+    expect(second).toEqual({ _tag: 'Deduped' })
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({
+      to: 'ada@example.test',
+      subject: 'Search Console access lost for alpha.example',
+    })
+    expect(sent[0]!.textBody).toContain('https://requestindexing.com/pro/dashboard/integrations')
+    expect(dedupe.seen.has('site-auth-failed:7:s_alpha')).toBe(true)
+  })
+
+  it('does not record the dedupe key when the mailer skips or is not configured', async () => {
+    const dedupe = memoryDedupe()
+
+    const outcome = await deliverSiteAuthFailedNotice(
+      { userId: 'u_ada', siteId: 's_alpha', data: { siteUrl: 'https://alpha.example/' } },
+      {
+        findRecipient: async () => ({ userId: 7, email: 'ada@example.test' }),
+        findSiteLabel: async () => null,
+        dedupe,
+        send: async () => ({ _tag: 'Skipped', reason: 'dev' }),
+        integrationsUrl: 'https://requestindexing.com/pro/dashboard/integrations',
+      },
+    )
+
+    expect(outcome).toEqual({ _tag: 'Skipped', reason: 'dev' })
+    expect(dedupe.seen.size).toBe(0)
+  })
+
+  it('skips when the delivery has no siteId or unknown user', async () => {
+    const dedupe = memoryDedupe()
+    const baseDeps = {
+      findRecipient: async () => null,
+      findSiteLabel: async () => null,
+      dedupe,
+      send: async () => ({ _tag: 'Sent' as const }),
+      integrationsUrl: 'https://requestindexing.com/pro/dashboard/integrations',
+    }
+
+    expect(await deliverSiteAuthFailedNotice({ userId: 'u_ada', siteId: undefined, data: {} }, baseDeps)).toEqual({ _tag: 'MissingSiteId' })
+    expect(await deliverSiteAuthFailedNotice({ userId: 'u_missing', siteId: 's_alpha', data: {} }, baseDeps)).toEqual({ _tag: 'UnknownUser' })
   })
 })

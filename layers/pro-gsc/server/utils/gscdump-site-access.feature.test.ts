@@ -63,9 +63,15 @@ describe('a linked Site this partner cannot read', () => {
     db = proDatabase(sqlite) as unknown as ProDatabase
     vi.stubGlobal('useDrizzle', () => db)
     rolloutProgress = { _tag: 'Complete' }
+    const kvExtras = new Map<string, unknown>()
     vi.stubGlobal('useStorage', () => ({
-      getItem: async () => rolloutProgress,
-      setItem: async (_key: string, value: unknown) => { rolloutProgress = value },
+      getItem: async (key: string) => key === 'personal-teams-v1' ? rolloutProgress : (kvExtras.get(key) ?? null),
+      setItem: async (key: string, value: unknown) => {
+        if (key === 'personal-teams-v1')
+          rolloutProgress = value
+        else
+          kvExtras.set(key, value)
+      },
     }))
     gscdump.lifecycleSiteIds = []
     gscdump.readable = new Set()
@@ -212,11 +218,24 @@ describe('a linked Site this partner cannot read', () => {
 
   it('replays the scan when saving its failed owners and cursor fails', async () => {
     rolloutProgress = null
-    const save = vi.fn(async (_key: string, value: unknown) => {
-      rolloutProgress = value
+    const kvExtras = new Map<string, unknown>()
+    let failRolloutSaveOnce = true
+    const save = vi.fn(async (key: string, value: unknown) => {
+      if (key === 'personal-teams-v1') {
+        if (failRolloutSaveOnce) {
+          failRolloutSaveOnce = false
+          throw new Error('KV unavailable')
+        }
+        rolloutProgress = value
+      }
+      else {
+        kvExtras.set(key, value)
+      }
     })
-    save.mockRejectedValueOnce(new Error('KV unavailable'))
-    vi.stubGlobal('useStorage', () => ({ getItem: async () => rolloutProgress, setItem: save }))
+    vi.stubGlobal('useStorage', () => ({
+      getItem: async (key: string) => key === 'personal-teams-v1' ? rolloutProgress : (kvExtras.get(key) ?? null),
+      setItem: save,
+    }))
     gscdump.createTeam.mockResolvedValue(null)
 
     await reconcileTask.run!({ payload: {} } as never)

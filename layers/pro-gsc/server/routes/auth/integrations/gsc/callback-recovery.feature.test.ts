@@ -109,4 +109,24 @@ describe('reconnecting a stale engine account', () => {
     await reconnect()
     expect(storedConnection()).toEqual({ userId: 'u_deleted', apiKey: 'gsd_stale', recoveryUserId: null })
   })
+
+  it('clears gscAuthFailingSince on a successful OAuth reconnect and preserves it when gscdump sync fails', async () => {
+    const failingEpoch = Math.floor(Date.UTC(2026, 10, 1) / 1000)
+    const notifiedEpoch = Math.floor(Date.UTC(2026, 10, 2) / 1000)
+    sqlite.prepare('UPDATE users SET gsc_auth_failing_since = ?, gsc_connection_lost_notified_at = ? WHERE user_id = 42')
+      .run(failingEpoch, notifiedEpoch)
+
+    state.probe.mockResolvedValue('error')
+    state.updateTokens.mockRejectedValueOnce(createError({ statusCode: 503, message: 'Unavailable' }))
+    state.updateTokens.mockRejectedValueOnce(createError({ statusCode: 503, message: 'Unavailable' }))
+    await reconnect()
+    expect(sqlite.prepare('SELECT gsc_auth_failing_since AS failingSince, gsc_connection_lost_notified_at AS notifiedAt FROM users WHERE user_id = 42').get())
+      .toEqual({ failingSince: failingEpoch, notifiedAt: notifiedEpoch })
+
+    state.probe.mockResolvedValue('ok')
+    state.updateTokens.mockResolvedValue({ userId: 'u_deleted', updated: true, sites: [] })
+    await reconnect()
+    expect(sqlite.prepare('SELECT gsc_auth_failing_since AS failingSince, gsc_connection_lost_notified_at AS notifiedAt FROM users WHERE user_id = 42').get())
+      .toEqual({ failingSince: null, notifiedAt: notifiedEpoch })
+  })
 })

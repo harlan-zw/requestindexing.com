@@ -9,6 +9,7 @@
 
 import type { UiNavSetup } from '@nuxtseo/design-system/app/shared/nav'
 import type { SiteFleetRow } from '~~/layers/core/app/types/data'
+import type { GscIntegrationState } from '#layers/pro-gsc/shared/gsc-integration-state'
 import type { ProSiteNavLink } from './useProSiteNav'
 import { computed } from 'vue'
 import { useProBingIntegration } from '#layers/pro-gsc/app/composables/useProGscdump'
@@ -23,28 +24,30 @@ export interface ProNavSetupChip {
 }
 
 export interface ProNavSetupBadges {
-  /** Search Console is not connected for this account. */
+  /** Search Console is not connected or needs reconnecting for this account. */
   gscSetup: ProNavSetupChip | null
+}
+
+export function gscNavSetupChip(state: GscIntegrationState): ProNavSetupChip | null {
+  if (state._tag === 'reconnect-required') {
+    return {
+      verb: 'Reconnect',
+      tooltip: 'Search Console needs reconnecting to resume data collection',
+      tone: 'warning',
+    }
+  }
+  if (state._tag === 'disconnected') {
+    return {
+      verb: 'Connect',
+      tooltip: 'Connect Google Search Console to load this Site\'s search data',
+    }
+  }
+  return null
 }
 
 export function useProNavSetupBadges() {
   const { session } = useUserSession()
   const gscConnected = computed(() => !!(session.value as { gscConnected?: boolean } | undefined)?.gscConnected)
-
-  const gscSetup = computed<ProNavSetupChip | null>(() => gscConnected.value
-    ? null
-    : {
-        verb: 'Connect',
-        tooltip: 'Connect Google Search Console to load this Site\'s search data',
-      })
-
-  // Stubs. nuxtseo.com resolves these from modules this app does not carry:
-  // `web-analytics` (pro-analytics), `mentions` (pro-dataforseo) and the open
-  // action count (pro-actions). Declared so the decorator below keeps the same
-  // shape as upstream, and so adding one later is a single edit here.
-  const analyticsSetup = computed<ProNavSetupChip | null>(() => null)
-  const mentionsSetup = computed<ProNavSetupChip | null>(() => null)
-  const openActionBadge = computed<string | undefined>(() => undefined)
 
   // Integrations still owed a connect step, from the same projections the
   // Integrations page renders, so the rail entry cannot disagree with the
@@ -55,6 +58,17 @@ export function useProNavSetupBadges() {
     accountStatus: session.value?.gscdumpAccountStatus ?? null,
     queryStatus: 'idle',
   }))
+
+  const gscSetup = computed<ProNavSetupChip | null>(() => gscNavSetupChip(gscIntegration.value))
+
+  // Stubs. nuxtseo.com resolves these from modules this app does not carry:
+  // `web-analytics` (pro-analytics), `mentions` (pro-dataforseo) and the open
+  // action count (pro-actions). Declared so the decorator below keeps the same
+  // shape as upstream, and so adding one later is a single edit here.
+  const analyticsSetup = computed<ProNavSetupChip | null>(() => null)
+  const mentionsSetup = computed<ProNavSetupChip | null>(() => null)
+  const openActionBadge = computed<string | undefined>(() => undefined)
+
   // The dashboard layout owns the Site roster (`fetchSites`, key `sites`).
   // Reading its cached payload here costs no request of its own.
   const { data: roster } = useNuxtData<{ sites: SiteFleetRow[] }>('sites')
