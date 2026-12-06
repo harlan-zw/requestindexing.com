@@ -1,5 +1,6 @@
 import type { ProShellFleetSiteRow, ProShellTone } from '@nuxtseo/pro-shell/shared/fleet-sites'
 import type { SiteFleetRow } from '~~/layers/core/app/types'
+import type { OverviewIndexing } from './overview-snapshot'
 import { siteLabel } from '~~/layers/core/app/utils/site-format'
 import { HELD_LABEL, holdMessage, SITE_LINK_REFUSED, SITE_NOT_LINKED_LABEL } from '../../../shared/entitlement-copy'
 import { inactiveSiteStatus } from '../../../shared/site-status'
@@ -199,4 +200,37 @@ export function overviewFleetRows(entries: readonly OverviewSiteEntry[]): Overvi
  */
 export function soleSiteLandingPath(sites: readonly Pick<OverviewSite, 'siteId'>[]): string | null {
   return sites.length === 1 ? `${siteRoute(sites[0]!)}/indexing` : null
+}
+
+/**
+ * Concise Indexing status for a Dashboard Site card. Only reports `All indexed`
+ * when the Site is synced and full sitemap inspection is complete, never while
+ * only a partial sample has been inspected.
+ */
+export function overviewIndexingStatusLabel(
+  summary: OverviewIndexing | null,
+  syncStatus: OverviewSite['syncStatus'],
+): string {
+  if (!summary)
+    return ''
+  if (summary.notIndexed > 0)
+    return `${summary.notIndexed.toLocaleString('en-US')} not indexed`
+  const hasCompleteSitemapCoverage = summary.sitemapTotal == null
+    || summary.sitemapTotal === 0
+    || (summary.inspectedCount != null && summary.inspectedCount >= summary.sitemapTotal)
+  const isComplete = syncStatus === 'synced'
+    && summary.indexingStatus === 'complete'
+    && hasCompleteSitemapCoverage
+  if (summary.indexedPercent >= 100) {
+    if (isComplete && (summary.indexed == null || summary.indexed > 0))
+      return 'All indexed'
+    if (summary.indexed != null && summary.indexed > 0)
+      return `${summary.indexed.toLocaleString('en-US')} indexed`
+    if (summary.inspectedCount != null && summary.inspectedCount > 0)
+      return `${summary.inspectedCount.toLocaleString('en-US')} indexed`
+    return 'Checking coverage'
+  }
+  if (summary.indexedPercent > 0)
+    return `${Math.round(summary.indexedPercent)}% indexed`
+  return ''
 }

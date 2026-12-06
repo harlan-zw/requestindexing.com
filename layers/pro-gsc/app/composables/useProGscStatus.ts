@@ -6,6 +6,7 @@ import { lifecycleSiteToSyncStatus } from '@gscdump/sdk/lifecycle'
 import { useDocumentVisibility, useTimeoutFn } from '@vueuse/core'
 import { computed, effectScope, getCurrentInstance, getCurrentScope, onMounted, onScopeDispose, ref, shallowRef, toValue, watch } from 'vue'
 import { useProSiteInjection } from '#layers/pro-saas/app/composables/useProSiteInjection'
+import { hasUsableGoogleGrant } from '#layers/pro-saas/shared/onboarding'
 import { useGscInvalidationMap } from '../internal/composables/useGscInvalidation'
 import { useGscQueryIdentity } from './useGscQueryIdentity'
 
@@ -75,6 +76,20 @@ export function computeIsNotConnected(gscdumpSiteId: string | null | undefined):
  */
 export function computeIsRefused(gscdumpSiteId: string | null | undefined, syncStatus: string | null | undefined): boolean {
   return !gscdumpSiteId && syncStatus === 'refused'
+}
+
+/**
+ * True when a Site has no gscdump link (`gscdumpSiteId === null`) even though
+ * the user's account already holds a usable Search Console grant (not refused,
+ * not needing reauth). Re-running Google OAuth will not link the Site; Manage
+ * Sites owns linking and allowance checks.
+ */
+export function computeIsAwaitingLink(input: {
+  gscdumpSiteId: string | null | undefined
+  syncStatus: string | null | undefined
+  gscAccountConnected: boolean
+}): boolean {
+  return !input.gscdumpSiteId && input.syncStatus !== 'refused' && input.gscAccountConnected
 }
 
 async function readSyncStatus(proFetch: ReturnType<typeof useProFetch>, siteId: string): Promise<GscSyncStatus | null> {
@@ -274,6 +289,7 @@ export function useProGscStatus(siteId: MaybeRefOrGetter<string>) {
   const nuxtApp = useNuxtApp()
   const proFetch = useProFetch()
   const { site } = useProSiteInjection(siteId)
+  const { session } = useUserSession()
   const identity = useGscQueryIdentity()
   const invalidation = useGscInvalidationMap()
   const gscdumpSiteId = computed(() => site.value?.gscdumpSiteId)
@@ -401,6 +417,15 @@ export function useProGscStatus(siteId: MaybeRefOrGetter<string>) {
   // for a Site that does not exist (D5).
   const isNotConnected = computed(() => !!site.value && computeIsNotConnected(gscdumpSiteId.value))
   const isRefused = computed(() => !!site.value && computeIsRefused(gscdumpSiteId.value, site.value.syncStatus))
+  const hasUsableGscAccount = computed(() => hasUsableGoogleGrant({
+    gscdumpConnected: !!(session.value?.gscdumpConnected ?? session.value?.gscConnected),
+    accountStatus: session.value?.gscdumpAccountStatus ?? null,
+  }))
+  const isAwaitingLink = computed(() => !!site.value && computeIsAwaitingLink({
+    gscdumpSiteId: gscdumpSiteId.value,
+    syncStatus: site.value.syncStatus,
+    gscAccountConnected: hasUsableGscAccount.value,
+  }))
 
   const isTokenRevoked = computed(() => {
     return !!error.value && 'code' in error.value && error.value.code === 'AUTH'
@@ -457,6 +482,7 @@ export function useProGscStatus(siteId: MaybeRefOrGetter<string>) {
     error,
     isNotConnected,
     isRefused,
+    isAwaitingLink,
     /** A lifecycle read has finished, with a result or a failure. */
     isLifecycleSettled: computed(() => settled.value),
     isTokenRevoked,

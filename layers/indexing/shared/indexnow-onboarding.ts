@@ -16,13 +16,21 @@ export interface IndexNowVerificationFailure {
 }
 
 const BLOGGER_HOST_RE = /\.blogspot\.[a-z.]{2,}$/i
+const WORDPRESS_COM_HOST_RE = /\.wordpress\.com$/i
 
 /** Detect hosted platforms that cannot serve root static `.txt` key files. */
 export function detectUnsupportedIndexNowHost(host: string): IndexNowUnsupportedHostNotice | null {
-  if (BLOGGER_HOST_RE.test(host.trim())) {
+  const normalized = host.trim().replace(/\.+$/, '')
+  if (BLOGGER_HOST_RE.test(normalized)) {
     return {
       title: 'Blogger hosts cannot serve root key files',
       detail: 'Blogger (blogspot.com) does not allow hosting a plain-text file at the site root, so IndexNow verification cannot pass on this host.',
+    }
+  }
+  if (WORDPRESS_COM_HOST_RE.test(normalized)) {
+    return {
+      title: 'WordPress.com hosts cannot serve root key files',
+      detail: 'Hosted WordPress.com subdomains (wordpress.com) do not allow serving a plain-text file at the site root, so IndexNow verification cannot pass on this host.',
     }
   }
   return null

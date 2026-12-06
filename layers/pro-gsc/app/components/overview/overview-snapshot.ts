@@ -42,6 +42,10 @@ export interface OverviewDay {
 export interface OverviewIndexing {
   indexedPercent: number
   notIndexed: number
+  indexed?: number
+  indexingStatus?: 'pending' | 'partial' | 'complete'
+  inspectedCount?: number
+  sitemapTotal?: number
 }
 
 function shiftDay(date: string, days: number): string {

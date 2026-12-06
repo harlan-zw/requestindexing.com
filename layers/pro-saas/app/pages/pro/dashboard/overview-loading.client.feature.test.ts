@@ -353,16 +353,28 @@ describe('dashboard reads publish independently', () => {
     expect(host.querySelector('[data-site="www"] h3')?.textContent?.trim()).toBe('www.alpha.example')
   })
 
-  it('shows All indexed instead of a blank Indexing cell when all inspected URLs are indexed', async () => {
+  it('shows All indexed only when inspection coverage is complete, and shows partial counts instead during partial inspection', async () => {
     engine.daily.mockResolvedValue(daily(42))
-    engine.indexing.mockImplementation(({ params }: { params: { siteId: string } }) =>
-      Promise.resolve(params.siteId === 's_a'
-        ? { summary: { indexedPercent: 100, notIndexed: 0 } }
-        : { summary: { indexedPercent: 0, notIndexed: 0 } }),
-    )
+    engine.indexing.mockImplementation(({ params }: { params: { siteId: string } }) => {
+      if (params.siteId === 's_a') {
+        return Promise.resolve({
+          summary: { indexed: 10, indexedPercent: 100, notIndexed: 0 },
+          meta: { indexingStatus: 'complete', inspectedCount: 10, sitemapTotal: 10 },
+        })
+      }
+      if (params.siteId === 's_b') {
+        return Promise.resolve({
+          summary: { indexed: 16, indexedPercent: 100, notIndexed: 0 },
+          meta: { indexingStatus: 'partial', inspectedCount: 16, sitemapTotal: 114 },
+        })
+      }
+      return Promise.resolve({ summary: { indexed: 0, indexedPercent: 0, notIndexed: 0 } })
+    })
     const host = await mount()
     expect(host.querySelector('[data-site="a"] a[href="/pro/dashboard/sites/a/indexing"]')?.textContent).toContain('All indexed')
-    expect(host.querySelector('[data-site="b"] a[href="/pro/dashboard/sites/b/indexing"]')?.textContent).not.toContain('All indexed')
-    expect(host.querySelector('[data-site="b"] a[href="/pro/dashboard/sites/b/indexing"]')?.textContent).not.toContain('not indexed')
+    const partialCell = host.querySelector('[data-site="b"] a[href="/pro/dashboard/sites/b/indexing"]')?.textContent
+    expect(partialCell).toContain('16 indexed')
+    expect(partialCell).not.toContain('All indexed')
+    expect(partialCell).not.toContain('not indexed')
   })
 })

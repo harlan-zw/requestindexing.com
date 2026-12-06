@@ -11,6 +11,7 @@ const fixture = vi.hoisted(() => ({
   rows: [] as Record<string, unknown>[],
   gscdumpSiteId: 'engine-site' as string | null,
   isRefused: false,
+  isAwaitingLink: false,
   siteSyncStatus: 'synced' as string | null,
 }))
 
@@ -24,7 +25,7 @@ vi.mock('#layers/pro-gsc/app/components/pro/ProDateRangePicker.vue', () => ({ de
 
 Object.assign(globalThis, {
   definePageMeta: () => {},
-  useSite: () => ({ siteId: ref('app-site'), gscdumpSiteId: ref(fixture.gscdumpSiteId), site: ref({ teamId: 1, syncStatus: fixture.siteSyncStatus }), isRefused: ref(fixture.isRefused), isLifecycleSettled: ref(fixture.settled), gscData: ref({ sitemapStatus: fixture.sitemapStatus }), gscStatusError: ref(fixture.lifecycleError), refreshGscStatus: vi.fn() }),
+  useSite: () => ({ siteId: ref('app-site'), gscdumpSiteId: ref(fixture.gscdumpSiteId), site: ref({ teamId: 1, domain: 'old.example', syncStatus: fixture.siteSyncStatus }), isRefused: ref(fixture.isRefused), isAwaitingLink: ref(fixture.isAwaitingLink), isLifecycleSettled: ref(fixture.settled), gscData: ref({ sitemapStatus: fixture.sitemapStatus }), gscStatusError: ref(fixture.lifecycleError), refreshGscStatus: vi.fn() }),
   useRoute: () => ({ path: '/pro/dashboard/sites/app-site/indexing/sitemaps', query: {} }),
   useProFetch: () => vi.fn(),
   useCaller: () => ({ isAdmin: ref(true) }),
@@ -48,7 +49,7 @@ async function render() {
   }
   app.component('UiEntitySummary', defineComponent({
     props: ['heading', 'emphasis'],
-    setup: (props, { slots }) => () => h('div', { 'data-emphasis': String(props.emphasis ?? true) }, [props.heading, slots.facts?.()]),
+    setup: (props, { slots }) => () => h('div', { 'data-emphasis': String(props.emphasis ?? true) }, [slots.heading?.() ?? props.heading, slots.facts?.()]),
   }))
   app.component('UiButton', defineComponent({ setup: (_, { slots }) => () => h('button', slots.default?.()) }))
   app.component('UiNavList', defineComponent({
@@ -69,6 +70,7 @@ beforeEach(() => {
   fixture.rows = []
   fixture.gscdumpSiteId = 'engine-site'
   fixture.isRefused = false
+  fixture.isAwaitingLink = false
   fixture.siteSyncStatus = 'synced'
 })
 
@@ -152,4 +154,26 @@ it('shows Site not linked with Manage Sites for a refused Site instead of Connec
   expect(html).toContain('Site not linked')
   expect(html).toContain('Manage Sites')
   expect(html).not.toContain('Connect Search Console')
+})
+
+it('shows Site not linked yet with Manage Sites for an awaiting-link Site on a connected account', async () => {
+  fixture.gscdumpSiteId = null
+  fixture.isAwaitingLink = true
+  fixture.siteSyncStatus = null
+  const html = await render()
+  expect(html).toContain('Site not linked yet')
+  expect(html).toContain('Manage Sites')
+  expect(html).not.toContain('Connect Search Console')
+})
+
+it('formats raw sitemap fetch errors and flags cross-host sitemaps', async () => {
+  fixture.sitemapStatus = 'ready'
+  fixture.rows = [{ path: 'https://new.example/sitemap.xml', urlCount: 0, errors: 0, warnings: 0, lastError: 'http: HTTP 526: <none>' }]
+  const errorHtml = await render()
+  expect(errorHtml).toContain('Invalid or expired SSL certificate (HTTP 526)')
+  expect(errorHtml).not.toContain('<none>')
+
+  fixture.rows = [{ path: 'https://new.example/sitemap.xml', urlCount: 0, errors: 0, warnings: 0, lastError: null }]
+  const crossHostHtml = await render()
+  expect(crossHostHtml).toContain('These sitemaps belong to new.example instead of old.example.')
 })

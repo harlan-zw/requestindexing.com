@@ -197,4 +197,25 @@ describe('useProGscStatus', () => {
     lifecycle.site.value = { publicId: 'ri_unlinked', gscdumpSiteId: null, gscdumpSiteUrl: null, syncStatus: 'idle' }
     expect(status.isRefused.value).toBe(false)
   })
+
+  it('marks a null-status unlinked Site as awaiting link when the account already has a usable Search Console grant', () => {
+    const session = ref<{ user?: { id: number }, gscdumpConnected?: boolean, gscdumpAccountStatus?: string | null }>({
+      user: { id: 1 },
+      gscdumpConnected: true,
+      gscdumpAccountStatus: 'ready',
+    })
+    vi.stubGlobal('useUserSession', () => ({ session, loggedIn: ref(true) }))
+    lifecycle.site.value = { publicId: 'ri_waiting', gscdumpSiteId: null, gscdumpSiteUrl: null, syncStatus: null }
+    const status = useStatus()
+    expect(status.isAwaitingLink.value).toBe(true)
+    expect(status.isRefused.value).toBe(false)
+
+    // Needs reauth is not a usable grant.
+    session.value = { user: { id: 1 }, gscdumpConnected: true, gscdumpAccountStatus: 'reauth_required' }
+    expect(status.isAwaitingLink.value).toBe(false)
+
+    // Unconnected account is not awaiting link.
+    session.value = { user: { id: 1 }, gscdumpConnected: false, gscdumpAccountStatus: null }
+    expect(status.isAwaitingLink.value).toBe(false)
+  })
 })

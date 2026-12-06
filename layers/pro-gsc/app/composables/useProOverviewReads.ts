@@ -71,7 +71,14 @@ export function useProOverviewReads(
     return gscdump.getSiteIndexing({ params: { siteId: gscdumpSiteId }, query: { days: 28 } }, true)
       .then(result => ({
         _tag: 'Ok' as const,
-        value: { indexedPercent: result.summary.indexedPercent, notIndexed: result.summary.notIndexed },
+        value: {
+          indexedPercent: result.summary.indexedPercent,
+          notIndexed: result.summary.notIndexed,
+          ...(result.summary.indexed !== undefined ? { indexed: result.summary.indexed } : {}),
+          ...(result.meta?.indexingStatus !== undefined ? { indexingStatus: result.meta.indexingStatus } : {}),
+          ...(result.meta?.inspectedCount !== undefined ? { inspectedCount: result.meta.inspectedCount } : {}),
+          ...(result.meta?.sitemapTotal !== undefined ? { sitemapTotal: result.meta.sitemapTotal } : {}),
+        },
       }))
       // A 404 means gscdump holds no indexing summary for the Site. That is
       // "no summary", not a failure, so the band leaves the Site out quietly.
