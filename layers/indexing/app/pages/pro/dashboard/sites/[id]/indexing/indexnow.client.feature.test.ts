@@ -230,6 +230,25 @@ describe('indexNow page', () => {
     expect(host.textContent).toContain(`curl -fsSL https://example.com/${key}.txt`)
   })
 
+  it('decodes percent-encoded UTF-8 paths in the right-rail sitemap changes sample while keeping raw URL titles', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'example.com' }
+    sitemapChangesData.value = {
+      added: [
+        { url: 'https://example.com/%ec%95%a0%ed%94%8c/%ec%95%88%eb%85%95', firstSeenAt: 3000 },
+        { url: 'https://example.com/%e1%80%80%e1%80%99%e1%80%ba%e1%80%b8', firstSeenAt: 2000 },
+      ],
+      removed: [{ url: 'https://example.com/raw/%ZZ', removedAt: 1000 }],
+      summary: { period: { days: 30, start: '2026-11-02', end: '2026-12-02' }, totalAdded: 2, totalRemoved: 1, totalUpdated: 0 },
+    }
+    const host = mount()
+    await nextTick()
+    const rail = host.querySelector('[data-testid="indexnow-changed-urls-sample"]')
+    expect(rail?.textContent).toContain('/애플/안녕')
+    expect(rail?.textContent).toContain('/ကမ်း')
+    expect(rail?.textContent).toContain('/raw/%ZZ')
+    expect(rail?.querySelector('[title="https://example.com/%ec%95%a0%ed%94%8c/%ec%95%88%eb%85%95"]')).not.toBeNull()
+  })
+
   it('persists the unsaved draft key across reloads until regenerated or saved', async () => {
     connectionData.value = { _tag: 'disconnected', host: 'example.com' }
     const first = mount()

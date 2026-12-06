@@ -6,7 +6,7 @@ import type { IndexingSite } from '@nuxtseo/pro-indexing/shared/source'
 import type { SitemapLiveness } from '#layers/indexing/shared/contracts/sitemap-liveness'
 import type { FreeAllowanceView } from '#layers/pro-gsc/shared/free-allowance'
 import type { FunnelStep } from '#layers/pro-saas/app/components/pro/ProFunnel.vue'
-import { buildIndexingOverviewModel, countInspectionStages, indexCohortFilterValue, selectIndexCohortLead, selectIndexingRegressionLead, sitemapHistoryCollapsed } from '@gscdump/sdk/indexing'
+import { buildIndexingOverviewModel, indexCohortFilterValue, selectIndexCohortLead, selectIndexingRegressionLead, sitemapHistoryCollapsed } from '@gscdump/sdk/indexing'
 import { useIndexingSource } from '@nuxtseo/pro-indexing/app/composables/useIndexingSource'
 import { resolveProIndexingCopy } from '@nuxtseo/pro-indexing/shared/copy'
 import { buildIndexingCoverageTrend } from '@nuxtseo/pro-indexing/shared/coverage-trend'
@@ -16,7 +16,9 @@ import { ConnectSearchConsoleButton, IndexingCohortList, IndexingCoverageTrend, 
 import { INDEXING_OVERVIEW_URLS_LIMIT } from '#layers/indexing/app/composables/useRequestIndexingSource'
 import { PRO_INDEXING_COPY_OVERRIDES } from '#layers/indexing/app/pro-indexing'
 import { formatIndexingFreshness, resolveIndexingFreshness } from '#layers/indexing/app/utils/indexing-freshness'
+import { describeUnavailableInspectionStages, resolveInspectionStages } from '#layers/indexing/app/utils/indexing-stages'
 import { requestIndexingTrustGate } from '#layers/indexing/app/utils/indexing-trust'
+import { selectDefaultSitemapPath } from '#layers/indexing/app/utils/sitemap-default'
 import { sitemapLivenessSchema } from '#layers/indexing/shared/contracts/sitemap-liveness'
 import { diagnoseIndexing } from '#layers/indexing/shared/indexing-diagnosis'
 import ProSiteSetupOffers from '#layers/pro-gsc/app/components/overview/ProSiteSetupOffers.vue'
@@ -226,7 +228,14 @@ async function retryOverview() {
   ])
 }
 
-const primarySitemap = computed(() => scopedSitemaps.value[0] ?? null)
+const primarySitemap = computed(() => {
+  const preferredPath = selectDefaultSitemapPath(scopedSitemaps.value, {
+    siteHost: site.value?.domain || site.value?.url || sitemapsData.value?.meta?.siteUrl || null,
+  })
+  return (preferredPath ? scopedSitemaps.value.find(sitemap => sitemap.path === preferredPath) : null)
+    ?? scopedSitemaps.value[0]
+    ?? null
+})
 const primarySitemapUrl = computed(() => primarySitemap.value?.path)
 const livenessReadySite = ref('')
 const livenessReady = computed(() => !!gscdumpSiteId.value && (
@@ -287,16 +296,13 @@ const trust = computed(() => {
   })
 })
 
-const inspectionStages = computed<InspectionStageCounts>(() => {
-  const response = indexingUrlsData.value
-  if (!response)
-    return { _tag: 'unavailable', reason: 'partial_rows' }
-  return countInspectionStages({
-    urls: response.urls,
-    pagination: response.pagination,
+const inspectionStages = computed<InspectionStageCounts>(() =>
+  resolveInspectionStages({
+    diagnostics: diagnosticsData.value as { stages?: unknown } | null | undefined,
+    urlsResponse: indexingUrlsData.value,
     inspectedCount: inspectedCount.value,
-  })
-})
+  }),
+)
 
 const overviewModel = computed(() => {
   if (overviewError.value && !hasRequiredOverviewEvidence.value)
@@ -436,16 +442,11 @@ const funnelUnavailableReason = computed(() => {
   const model = overviewModel.value
   if (model?._tag !== 'diagnosis' || model.stages._tag === 'available')
     return null
-  if (indexingUrlsStatus.value === 'pending' || indexingUrlsStatus.value === 'idle')
-    return 'Building the stage funnel from URL Inspection evidence.'
-  if (indexingUrlsError.value)
-    return 'The stage funnel is unavailable because URL Inspection rows failed to load.'
-  if (model.stages.reason === 'partial_rows') {
-    const loaded = indexingUrlsData.value?.urls.length ?? 0
-    const total = indexingUrlsData.value?.pagination.total ?? model.scope.inspected
-    return `The stage funnel needs all inspected rows; ${loaded.toLocaleString()} of ${total.toLocaleString()} are loaded.`
-  }
-  return 'The stage funnel is waiting for the URL rows and diagnosis snapshot to agree.'
+  return describeUnavailableInspectionStages({
+    reason: model.stages.reason,
+    urlsStatus: indexingUrlsStatus.value,
+    urlsError: indexingUrlsError.value,
+  })
 })
 
 const coverageTrendState = computed<IndexingCoverageTrendViewState>(() => {
