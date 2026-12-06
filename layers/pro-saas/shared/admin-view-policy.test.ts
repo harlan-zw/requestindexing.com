@@ -53,6 +53,8 @@ describe('isAdminViewRequestAllowed', () => {
     ['GET', '/pro/dashboard/usage'],
     ['GET', '/pro/dashboard/sites/s_123/settings'],
     ['GET', '/api/_auth/session'],
+    ['GET', '/api/favicon'],
+    ['GET', '/api/favicon?domain=alpha.example'],
     ['GET', '/api/sites/list'],
     ['GET', '/api/pro/sites/s_123'],
     ['GET', '/api/pro/sites/s_123/indexing/cohorts'],

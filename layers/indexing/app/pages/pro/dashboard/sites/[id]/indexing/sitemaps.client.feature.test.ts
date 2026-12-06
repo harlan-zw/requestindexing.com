@@ -9,6 +9,9 @@ const fixture = vi.hoisted(() => ({
   sitemapError: null as Error | null,
   submissionError: null as Error | null,
   rows: [] as Record<string, unknown>[],
+  gscdumpSiteId: 'engine-site' as string | null,
+  isRefused: false,
+  siteSyncStatus: 'synced' as string | null,
 }))
 
 vi.mock('#layers/pro-gsc/app/composables/useProGscdump', () => ({
@@ -21,7 +24,7 @@ vi.mock('#layers/pro-gsc/app/components/pro/ProDateRangePicker.vue', () => ({ de
 
 Object.assign(globalThis, {
   definePageMeta: () => {},
-  useSite: () => ({ siteId: ref('app-site'), gscdumpSiteId: ref('engine-site'), site: ref({ teamId: 1 }), isLifecycleSettled: ref(fixture.settled), gscData: ref({ sitemapStatus: fixture.sitemapStatus }), gscStatusError: ref(fixture.lifecycleError), refreshGscStatus: vi.fn() }),
+  useSite: () => ({ siteId: ref('app-site'), gscdumpSiteId: ref(fixture.gscdumpSiteId), site: ref({ teamId: 1, syncStatus: fixture.siteSyncStatus }), isRefused: ref(fixture.isRefused), isLifecycleSettled: ref(fixture.settled), gscData: ref({ sitemapStatus: fixture.sitemapStatus }), gscStatusError: ref(fixture.lifecycleError), refreshGscStatus: vi.fn() }),
   useRoute: () => ({ path: '/pro/dashboard/sites/app-site/indexing/sitemaps', query: {} }),
   useProFetch: () => vi.fn(),
   useCaller: () => ({ isAdmin: ref(true) }),
@@ -43,9 +46,16 @@ async function render() {
       setup: (props, { slots }) => () => h('div', [props.title, props.description, slots.default?.(), slots.action?.()]),
     }))
   }
-  app.component('UiEntitySummary', defineComponent({ props: ['heading'], setup: props => () => h('div', props.heading) }))
+  app.component('UiEntitySummary', defineComponent({
+    props: ['heading', 'emphasis'],
+    setup: (props, { slots }) => () => h('div', { 'data-emphasis': String(props.emphasis ?? true) }, [props.heading, slots.facts?.()]),
+  }))
   app.component('UiButton', defineComponent({ setup: (_, { slots }) => () => h('button', slots.default?.()) }))
-  for (const name of ['UiNavList', 'UiFactsGrid', 'UiDataList', 'UiSkeleton', 'UCheckbox'])
+  app.component('UiNavList', defineComponent({
+    props: ['links'],
+    setup: props => () => h('ul', (props.links as Array<{ label: string }> | undefined)?.map(link => h('li', link.label))),
+  }))
+  for (const name of ['UiFactsGrid', 'UiDataList', 'UiSkeleton', 'UCheckbox'])
     app.component(name, defineComponent({ render: () => null }))
   return renderToString(app)
 }
@@ -57,6 +67,9 @@ beforeEach(() => {
   fixture.sitemapError = null
   fixture.submissionError = null
   fixture.rows = []
+  fixture.gscdumpSiteId = 'engine-site'
+  fixture.isRefused = false
+  fixture.siteSyncStatus = 'synced'
 })
 
 it.each(['unknown', 'discovering', 'syncing'])('waits while authoritative sitemap collection is %s', async (status) => {
@@ -109,4 +122,34 @@ it('preserves observed rows and surfaces lifecycle refresh failure', async () =>
   const html = await render()
   expect(html).toContain('https://example.com/sitemap.xml')
   expect(html).toContain('Latest sitemap refresh failed')
+})
+
+it('disambiguates colliding /sitemap.xml rail labels across subdomains and query strings', async () => {
+  fixture.rows = [
+    { path: 'https://alpha.example/sitemap.xml', urlCount: 10, errors: 0, warnings: 0 },
+    { path: 'https://a.alpha.example/sitemap.xml', urlCount: 5, errors: 0, warnings: 0 },
+    { path: 'https://blog.alpha.example/sitemap.xml', urlCount: 8, errors: 0, warnings: 0 },
+    { path: 'https://alpha.example/sitemap.xml?purge1', urlCount: 10, errors: 0, warnings: 0 },
+  ]
+  const html = await render()
+  expect(html).toContain('<li>a.alpha.example/sitemap.xml</li>')
+  expect(html).toContain('<li>alpha.example/sitemap.xml</li>')
+  expect(html).toContain('<li>alpha.example/sitemap.xml?purge1</li>')
+  expect(html).toContain('<li>blog.alpha.example/sitemap.xml</li>')
+})
+
+it('drops primary emphasis styling on errored sitemaps', async () => {
+  fixture.rows = [{ path: 'https://alpha.example/sitemap.xml', urlCount: 0, errors: 2, warnings: 0 }]
+  const html = await render()
+  expect(html).toContain('data-emphasis="false"')
+})
+
+it('shows Site not linked with Manage Sites for a refused Site instead of Connect Search Console', async () => {
+  fixture.gscdumpSiteId = null
+  fixture.isRefused = true
+  fixture.siteSyncStatus = 'refused'
+  const html = await render()
+  expect(html).toContain('Site not linked')
+  expect(html).toContain('Manage Sites')
+  expect(html).not.toContain('Connect Search Console')
 })

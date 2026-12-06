@@ -173,6 +173,30 @@ describe('probeSitemap', () => {
     expect(result).toMatchObject({ status: 'error', statusCode: null, durationMs: 0 })
     expect(calls).toEqual([])
   })
+
+  it('propagates internal Worker public egress errors instead of returning unreachable', async () => {
+    const { fetch } = stubFetch({
+      'https://alpha.example/sitemap.xml': async () => {
+        throw new Error('Public egress requires a tagged Cloudflare production deployment')
+      },
+    })
+
+    await expect(probeSitemap('https://alpha.example', { fetch, now: clock() }))
+      .rejects
+      .toThrow('Public egress requires a tagged Cloudflare production deployment')
+  })
+
+  it('still classifies ordinary origin network errors as unreachable', async () => {
+    const { fetch } = stubFetch({
+      'https://alpha.example/sitemap.xml': async () => {
+        throw new TypeError('fetch failed')
+      },
+    })
+
+    const result = await probeSitemap('https://alpha.example', { fetch, now: clock() })
+
+    expect(result).toMatchObject({ status: 'error', statusCode: null })
+  })
 })
 
 describe('isPublicProbeTarget', () => {

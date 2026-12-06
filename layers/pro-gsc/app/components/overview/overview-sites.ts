@@ -104,7 +104,13 @@ export function overviewSiteStatus(site: OverviewSite): OverviewSiteStatus {
     return { label: HELD_LABEL, tone: 'warning', urgent: true, summary: holdMessage(site.hold), action: null }
   switch (site.syncStatus) {
     case 'refused':
-      return { label: SITE_NOT_LINKED_LABEL, tone: 'error', urgent: true, summary: SITE_LINK_REFUSED, action: null }
+      return {
+        label: SITE_NOT_LINKED_LABEL,
+        tone: 'error',
+        urgent: true,
+        summary: SITE_LINK_REFUSED,
+        action: 'Open Manage Sites to review or remove this Site.',
+      }
     case 'error':
       return { label: 'Sync failed', tone: 'error', urgent: true, summary: 'The last Search Console sync failed.', action: 'Open the Site to see the error and retry.' }
     case 'partial':

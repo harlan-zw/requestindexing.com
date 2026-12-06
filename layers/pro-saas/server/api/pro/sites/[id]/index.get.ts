@@ -36,6 +36,7 @@ export default defineProApiHandler(async (event) => {
       sitemaps: site.sitemaps ?? [],
       gscdumpSiteId: site.gscdumpSiteId,
       gscdumpSiteUrl: site.gscdumpSiteUrl,
+      syncStatus: site.gscdumpSyncStatus,
       lastSynced: site.lastSynced,
       isSynced: site.isSynced,
     },

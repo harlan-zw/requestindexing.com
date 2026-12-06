@@ -22,6 +22,10 @@ const fixture = vi.hoisted(() => ({
   settled: true,
   indexingStatus: 'pending',
   lifecycleError: false,
+  gscdumpSiteId: 'engine-site' as string | null,
+  isNotConnected: false,
+  isRefused: false,
+  siteSyncStatus: 'synced' as string | null,
 }))
 
 vi.mock('#layers/pro-gsc/app/composables/useProGscdump', () => ({
@@ -70,10 +74,11 @@ Object.assign(globalThis, {
   definePageMeta: () => {},
   useSite: () => ({
     siteId: ref('app-site'),
-    site: ref({ teamId: 1 }),
-    siteName: ref('example.com'),
-    gscdumpSiteId: ref('engine-site'),
-    isNotConnected: ref(false),
+    site: ref({ teamId: 1, syncStatus: fixture.siteSyncStatus }),
+    siteName: ref('alpha.example'),
+    gscdumpSiteId: ref(fixture.gscdumpSiteId),
+    isNotConnected: ref(fixture.isNotConnected),
+    isRefused: ref(fixture.isRefused),
     isLifecycleSettled: ref(fixture.settled),
     hold: ref(null),
     gscStatusError: ref(fixture.lifecycleError),
@@ -123,6 +128,10 @@ beforeEach(() => {
   fixture.settled = true
   fixture.indexingStatus = 'pending'
   fixture.lifecycleError = false
+  fixture.gscdumpSiteId = 'engine-site'
+  fixture.isNotConnected = false
+  fixture.isRefused = false
+  fixture.siteSyncStatus = 'synced'
 })
 
 it('waits for authoritative first collection instead of diagnosing an undiscovered sitemap as missing', async () => {
@@ -284,4 +293,19 @@ it('hides the 5-URL First Site sample once full indexing diagnosis data is ready
   const html = await render()
   expect(html).toContain('77 of 252 inspected URLs indexed site-wide.')
   expect(html).not.toContain('data-testid="first-site-report"')
+})
+
+it('shows a Site not linked refusal notice with Manage Sites instead of Connect Search Console for a refused Site', async () => {
+  fixture.gscdumpSiteId = null
+  fixture.isNotConnected = true
+  fixture.isRefused = true
+  fixture.siteSyncStatus = 'refused'
+  fixture.diagnostics = null
+  fixture.sitemaps = null
+  const html = await render()
+  expect(html).toContain('Site not linked')
+  expect(html).toContain('Manage Sites')
+  expect(html).toContain('data-to="/pro/dashboard/sites"')
+  expect(html).not.toContain('Connect Search Console')
+  expect(html).not.toContain('Search Console is not connected')
 })

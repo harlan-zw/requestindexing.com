@@ -7,12 +7,13 @@ import type { SitemapLiveness } from '#layers/indexing/shared/contracts/sitemap-
 import type { GscdumpSitemapChangesResponse } from '#layers/pro-gsc/shared/gscdump-api'
 import { gscConsoleUrl } from '@gscdump/sdk/gsc-console-url'
 import { classifyCurrentSitemapDrop } from '@gscdump/sdk/indexing'
-import { getPath, getSitemapName } from '@nuxtseo/design-system/app/composables/formatting'
+import { getPath } from '@nuxtseo/design-system/app/composables/formatting'
 import { sameSitemapIdentity } from 'gscdump/sitemap-identity'
 import { withQuery } from 'ufo'
 import { sitemapChangeCoverageView } from '#layers/indexing/app/internal/sitemap-window-math'
 import { resolveSitemapEmptyState } from '#layers/indexing/app/utils/sitemap-empty-state'
 import { resolveSitemapPublicationNotice } from '#layers/indexing/app/utils/sitemap-publication-notice'
+import { buildSitemapRailLabels } from '#layers/indexing/app/utils/sitemap-rail-label'
 import { sitemapLivenessSchema } from '#layers/indexing/shared/contracts/sitemap-liveness'
 import ProDateRangePicker from '#layers/pro-gsc/app/components/pro/ProDateRangePicker.vue'
 import { periodToDateRange } from '#layers/pro-gsc/app/composables/useGscPeriod'
@@ -22,6 +23,8 @@ import {
   useProGscdumpSitemapSubmission,
 } from '#layers/pro-gsc/app/composables/useProGscdump'
 import { useProGscdump } from '#layers/pro-gsc/app/composables/useProGscdump/useProGscdump'
+import { SITE_LINK_REFUSED } from '#layers/pro-gsc/shared/entitlement-copy'
+import { SITES_ROUTE } from '#layers/pro-saas/shared/site-lookup'
 
 definePageMeta({
   proTab: { feature: 'indexing', label: 'Sitemaps', icon: 'i-lucide-map', order: 20 },
@@ -29,7 +32,8 @@ definePageMeta({
   icon: 'i-lucide-map',
 })
 
-const { siteId, gscdumpSiteId, site, isLifecycleSettled, gscData, gscStatusError, refreshGscStatus } = useSite('Sitemaps')
+const { siteId, gscdumpSiteId, site, isRefused: siteIsRefused, isLifecycleSettled, gscData, gscStatusError, refreshGscStatus } = useSite('Sitemaps')
+const isRefused = computed(() => Boolean(siteIsRefused?.value || (!gscdumpSiteId.value && site.value?.syncStatus === 'refused')))
 const route = useRoute()
 const proFetch = useProFetch()
 const gscdump = useProGscdump()
@@ -76,10 +80,12 @@ interface SitemapRow {
   isPending: boolean
 }
 
-const rows = computed<SitemapRow[]>(() =>
-  (sitemapsData.value?.sitemaps ?? []).map(sitemap => ({
+const rows = computed<SitemapRow[]>(() => {
+  const sitemaps = sitemapsData.value?.sitemaps ?? []
+  const labels = buildSitemapRailLabels(sitemaps.map(sitemap => sitemap.path))
+  return sitemaps.map(sitemap => ({
     id: sitemap.path,
-    name: getSitemapName(sitemap.path),
+    name: labels.get(sitemap.path) ?? sitemap.path,
     path: sitemap.path,
     urlCount: sitemap.urlCount,
     isIndex: sitemap.isIndex ?? false,
@@ -88,8 +94,8 @@ const rows = computed<SitemapRow[]>(() =>
     lastDownloaded: sitemap.lastDownloaded ?? null,
     lastError: sitemap.lastError ?? null,
     isPending: sitemap.isPending ?? false,
-  })),
-)
+  }))
+})
 
 const loading = computed(() =>
   !sitemapsData.value && (sitemapsStatus.value === 'idle' || sitemapsStatus.value === 'pending'),
@@ -376,6 +382,12 @@ const selectedHasIssues = computed(() =>
     && (selectedSitemap.value.errors > 0 || selectedSitemap.value.warnings > 0 || selectedSitemap.value.lastError),
   ),
 )
+const selectedHasErrorSurface = computed(() =>
+  Boolean(
+    (livenessData.value && livenessData.value.status !== 'reachable')
+    || (selectedSitemap.value && (selectedSitemap.value.errors > 0 || selectedSitemap.value.lastError)),
+  ),
+)
 
 // nuxtseo.com backs this panel with its own crawl report, which names the
 // warning categories Search Console withholds. This app runs no crawler, so
@@ -549,6 +561,17 @@ const isConnected = computed(() => Boolean(gscdumpSiteId.value))
           </UiButton>
         </template>
       </UiAlert>
+
+      <UiEmptyState
+        v-else-if="isRefused"
+        icon="link"
+        title="Site not linked"
+        :description="SITE_LINK_REFUSED"
+      >
+        <UiButton :to="SITES_ROUTE" purpose="secondary" trailing-icon="next" class="min-h-11">
+          Manage Sites
+        </UiButton>
+      </UiEmptyState>
 
       <UiEmptyState
         v-else-if="!isConnected"
@@ -728,6 +751,7 @@ const isConnected = computed(() => Boolean(gscdumpSiteId.value))
 
           <UiEntitySummary
             stack-header-on-mobile
+            :emphasis="!selectedHasErrorSurface"
             :heading="selectedSitemap.path"
             title="Sitemap URLs"
             :value="selectedSitemap.urlCount"
@@ -770,7 +794,7 @@ const isConnected = computed(() => Boolean(gscdumpSiteId.value))
                   aria-labelledby="sitemap-issue-evidence"
                   class="border-t border-default pt-4"
                 >
-                  <h3 id="sitemap-issue-evidence" class="text-label">
+                  <h3 id="sitemap-issue-evidence" class="text-label issue-evidence-heading">
                     Issue evidence
                   </h3>
                   <p class="mt-2 text-sm text-muted">
@@ -885,3 +909,14 @@ const isConnected = computed(() => Boolean(gscdumpSiteId.value))
     </ProPageZone>
   </div>
 </template>
+
+<style scoped>
+/* `@nuxtseo/design-system`'s unlayered `.dashboard-theme :where(h1..h6)` sets
+   negative `--tracking-snug`, overriding layered `.text-label` tracking and
+   collapsing uppercase words together ("ISSUEEVIDENCE"). Restore label tracking
+   and add clear word spacing on this heading. */
+.issue-evidence-heading {
+  letter-spacing: var(--ui-label-tracking, 0.05em);
+  word-spacing: 0.15em;
+}
+</style>

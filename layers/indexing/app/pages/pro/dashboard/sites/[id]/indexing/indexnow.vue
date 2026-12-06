@@ -197,7 +197,7 @@ function downloadUrl(file: KeyFile) {
 
 function ensureInitialKey() {
   const siteId = engineId.value
-  if (!siteId || !canWrite.value || busy.value || editingKey.value || setup.value?._tag !== 'disconnected' || key.value.trim())
+  if (!siteId || !canWrite.value || busy.value || editingKey.value || setup.value?._tag !== 'disconnected' || unsupportedHostNotice.value || key.value.trim())
     return
   key.value = resolveIndexNowDraftKey(siteId, createKey, resolveBrowserDraftKeyStorage())
 }
@@ -459,6 +459,7 @@ if (typeof document !== 'undefined') {
 }
 
 const submissionsRoute = computed(() => expandProSiteRoute(proSiteFeatureManifest['indexing.submissions'].route, siteId.value))
+const sitemapsRoute = computed(() => expandProSiteRoute(proSiteFeatureManifest['indexing.sitemaps'].route, siteId.value))
 
 async function submitUrls() {
   const siteId = engineId.value
@@ -574,6 +575,41 @@ function formatDate(value: string) {
         </UiButton>
       </UiCard>
       <UiSkeleton v-else-if="!setup" :lines="4" :base="240" :range="80" />
+
+      <!-- Unsupported host (e.g. Blogger blogspot.com): cannot serve root key files -->
+      <UiCard
+        v-else-if="unsupportedHostNotice && setup._tag === 'disconnected'"
+        title="Set up IndexNow"
+        size="sm"
+        class="min-w-0"
+      >
+        <UiAlert
+          status="warning"
+          icon="caution"
+          :title="unsupportedHostNotice.title"
+          :description="unsupportedHostNotice.detail"
+          class="mb-4"
+          data-testid="indexnow-unsupported-host"
+        />
+        <p class="text-sm text-muted">
+          Submit your sitemap in Bing Webmaster Tools to notify Bing and participating search engines from this host. Move to a custom domain that serves root static files if you want to use IndexNow.
+        </p>
+        <div class="mt-4 flex flex-wrap items-center gap-2">
+          <UiButton :to="sitemapsRoute" purpose="secondary" trailing-icon="next" class="min-h-11">
+            Review sitemaps
+          </UiButton>
+          <UiButton
+            to="https://www.bing.com/webmasters"
+            external
+            target="_blank"
+            purpose="quiet"
+            trailing-icon="external"
+            class="min-h-11"
+          >
+            Open Bing Webmaster Tools
+          </UiButton>
+        </div>
+      </UiCard>
 
       <!-- Unconfigured or unverified: two-column onboarding + live "How it works" rail -->
       <section
@@ -766,7 +802,7 @@ function formatDate(value: string) {
                 Verify key
               </UiButton>
               <UiButton
-                v-if="canWrite && verificationAgentPrompt"
+                v-if="canWrite && verificationAgentPrompt && !unsupportedHostNotice"
                 type="button"
                 purpose="secondary"
                 :icon="promptCopied ? 'check' : 'copy'"
@@ -790,7 +826,7 @@ function formatDate(value: string) {
                 Change key
               </UiButton>
             </div>
-            <UiDisclosure v-if="canWrite && verificationAgentPrompt" label="Preview agent prompt">
+            <UiDisclosure v-if="canWrite && verificationAgentPrompt && !unsupportedHostNotice" label="Preview agent prompt">
               <pre class="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-default bg-muted/30 px-3.5 py-3 font-mono text-xs leading-relaxed text-default" data-testid="indexnow-agent-prompt">{{ verificationAgentPrompt }}</pre>
             </UiDisclosure>
           </div>
@@ -989,7 +1025,7 @@ function formatDate(value: string) {
       </UiCard>
     </ProPageZone>
 
-    <ProPageZone v-if="engineId && setup" tier="secondary">
+    <ProPageZone v-if="engineId && setup && !unsupportedHostNotice" tier="secondary">
       <UiCard size="lg">
         <form class="space-y-4" @submit.prevent="submitUrls">
           <UFormField label="URLs, one per line" description="Submit up to 1,000 new or changed URLs on this host." :ui="{ description: 'text-muted' }">

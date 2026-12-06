@@ -35,6 +35,16 @@ describe('overviewSiteStatus', () => {
   ] as const)('reads %s as %s', (syncStatus, label, urgent) => {
     expect(overviewSiteStatus(site({ siteId: 'a', syncStatus }))).toMatchObject({ label, urgent })
   })
+
+  it('gives a refused Site an actionable Manage Sites next step', () => {
+    const status = overviewSiteStatus(site({ siteId: 'a', syncStatus: 'refused' }))
+    expect(status).toMatchObject({
+      label: 'Not linked',
+      tone: 'error',
+      urgent: true,
+      action: 'Open Manage Sites to review or remove this Site.',
+    })
+  })
 })
 
 describe('overviewSiteStatus holds', () => {
