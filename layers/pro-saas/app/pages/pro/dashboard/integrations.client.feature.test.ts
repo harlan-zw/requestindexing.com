@@ -106,4 +106,16 @@ describe('the Search Console row', () => {
     expect(grantLinks(host).map(a => a.textContent)).toEqual(['Reconnect'])
     expect([...host.querySelectorAll('a')].find(a => a.textContent === 'Manage Sites')?.getAttribute('href')).toBe('/pro/dashboard/sites')
   })
+
+  it('counts verified deduplicated properties instead of unverified rows and apex/domain duplicates', async () => {
+    fixture.properties = [
+      { siteUrl: 'sc-domain:alpha.example', permissionLevel: 'siteOwner', syncStatus: null },
+      { siteUrl: 'https://alpha.example/', permissionLevel: 'siteOwner', syncStatus: null },
+      { siteUrl: 'https://other.example/', permissionLevel: 'siteUnverifiedUser', syncStatus: null },
+    ]
+    const host = await mount()
+
+    expect(host.textContent).toContain('0 of 1 property synced')
+    expect(host.textContent).not.toContain('0 of 3 properties synced')
+  })
 })

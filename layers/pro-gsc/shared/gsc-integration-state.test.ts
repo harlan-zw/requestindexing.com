@@ -101,4 +101,36 @@ describe('projectGscIntegrationState', () => {
     const state = projectGscIntegrationState({ ...connected, queryStatus: 'success', data: { connected: true, properties, stats } })
     expect(state).toEqual({ _tag: 'ready', stats })
   })
+
+  it('excludes unverified properties and deduplicates apex and domain properties for the same host', () => {
+    const state = projectGscIntegrationState({
+      ...connected,
+      queryStatus: 'success',
+      data: {
+        connected: true,
+        properties: [
+          { siteUrl: 'sc-domain:alpha.example', permissionLevel: 'siteOwner', syncStatus: null, canSync: false },
+          { siteUrl: 'https://alpha.example/', permissionLevel: 'siteOwner', syncStatus: null, canSync: false },
+          { siteUrl: 'https://other.example/', permissionLevel: 'siteUnverifiedUser', syncStatus: null, canSync: false },
+        ],
+      },
+    })
+    expect(state).toEqual({ _tag: 'ready', stats: { total: 1, synced: 0, syncing: 0, pending: 0, readyToSync: 0 } })
+  })
+
+  it('keeps distinct hosts separate and picks the synced status when a domain has both domain and url-prefix rows', () => {
+    const state = projectGscIntegrationState({
+      ...connected,
+      queryStatus: 'success',
+      data: {
+        connected: true,
+        properties: [
+          { siteUrl: 'sc-domain:alpha.example', permissionLevel: 'siteOwner', syncStatus: null, canSync: false },
+          { siteUrl: 'https://alpha.example/', permissionLevel: 'siteOwner', syncStatus: 'synced', canSync: false },
+          { siteUrl: 'https://www.alpha.example/', permissionLevel: 'siteOwner', syncStatus: null, canSync: true },
+        ],
+      },
+    })
+    expect(state).toEqual({ _tag: 'ready', stats: { total: 2, synced: 1, syncing: 0, pending: 0, readyToSync: 1 } })
+  })
 })

@@ -96,4 +96,22 @@ describe('gET /api/pro/gsc-properties', () => {
 
     expect(response).toMatchObject({ connected: true, properties: [], error: { reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' } })
   })
+
+  it('counts verified unique properties in stats, excluding unverified properties and apex/domain duplicates', async () => {
+    h.client = {
+      getUserLifecycle: async () => lifecycle('ready'),
+      getAvailableSites: async () => ({
+        sites: [
+          { siteUrl: 'sc-domain:alpha.example', permissionLevel: 'siteOwner', registered: false },
+          { siteUrl: 'https://alpha.example/', permissionLevel: 'siteOwner', registered: false },
+          { siteUrl: 'https://other.example/', permissionLevel: 'siteUnverifiedUser', registered: false },
+        ],
+      }),
+    }
+    const { default: properties } = await import('./gsc-properties.get')
+
+    const response = await properties(event())
+
+    expect(response.stats).toEqual({ total: 1, synced: 0, syncing: 0, pending: 0, readyToSync: 0 })
+  })
 })
