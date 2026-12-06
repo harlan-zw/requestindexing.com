@@ -80,15 +80,17 @@ export function parseOnboardingStep(value: unknown): OnboardingStep | null {
 }
 
 /**
- * The user's Search Console connection, as the wizard sees it.
+ * The user's Search Console connection, as the wizard and dashboard see it.
  *
- * `ScopeMissing` is its own state because a boolean read it as connected: an
- * account keeps its gscdump key from an earlier grant, so a user who just
- * unticked Search Console on Google's consent screen looked finished.
+ * `ScopeMissing` and `ReconnectRequired` are their own states because a boolean
+ * read them as connected or never-connected: an account keeps its gscdump key
+ * from an earlier grant, and the dashboard layout already renders a dedicated
+ * alert for each of those states.
  */
 export type GscConnection
   = | { _tag: 'Connected' }
     | { _tag: 'ScopeMissing' }
+    | { _tag: 'ReconnectRequired' }
     | { _tag: 'NotConnected' }
 
 export interface GscConnectionInput {
@@ -103,20 +105,26 @@ export interface GscConnectionInput {
   error: unknown
 }
 
+/** gscdump account states where an existing grant needs reconnecting. */
+const RECONNECT_REQUIRED_STATUSES: ReadonlySet<AccountStatus> = new Set(['reauth_required', 'refresh_missing'])
+
 /**
  * The callback's verdict outranks the stored credential. It is the only
  * evidence about the grant Google returned a moment ago. Without it, gscdump's
  * account status does: a user who unticked Search Console before the callback
  * checked the grant still holds a key, and only gscdump knows it is unusable.
  *
- * Only `scope_missing` maps to ScopeMissing, whose alert tells the user to
- * tick a box. `reauth_required`, `refresh_missing` and `disconnected` read as
- * NotConnected: the key is stored but cannot read, so the wizard offers
- * Connect again, as `hasUsableGoogleGrant` and the finish route expect.
+ * `scope_missing` maps to ScopeMissing, whose alert tells the user to tick a
+ * box. `reauth_required` and `refresh_missing` on an existing gscdump
+ * connection map to ReconnectRequired, whose layout banner asks the user to
+ * reconnect so the dashboard does not stack a duplicate first-connect card
+ * underneath it. `disconnected` still reads as NotConnected.
  */
 export function resolveGscConnection(input: GscConnectionInput): GscConnection {
   if (isGscScopeMissingError(input.error) || input.accountStatus === 'scope_missing')
     return { _tag: 'ScopeMissing' }
+  if (input.gscdumpConnected && input.accountStatus && RECONNECT_REQUIRED_STATUSES.has(input.accountStatus))
+    return { _tag: 'ReconnectRequired' }
   return hasUsableGoogleGrant(input) ? { _tag: 'Connected' } : { _tag: 'NotConnected' }
 }
 
@@ -231,7 +239,8 @@ export const FIRST_RUN_STEPS: readonly ProShellOnboardingStep[] = [
 /**
  * The dashboard home's setup card. With no Site the card offers Connect a
  * Site; with one, it offers Search Console until the account connects it. A
- * missing scope is not offered here: the layout's alert says so.
+ * missing scope or reconnect-required grant is not offered here: the layout's
+ * alert already handles it.
  */
 export const DASHBOARD_CARD_STEPS: readonly ProShellOnboardingStep[] = [
   {
