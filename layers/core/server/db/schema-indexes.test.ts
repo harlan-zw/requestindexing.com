@@ -50,6 +50,29 @@ function seedUsers(db: DatabaseSync): void {
   }
 }
 
+describe('admin user pagination', () => {
+  it.each(['ASC', 'DESC'] as const)('paginates by creation time %s without a temporary sort', (direction) => {
+    using db = migratedDatabase()
+    seedUsers(db)
+    // Permute creation times so primary key order cannot satisfy the query.
+    const fixture = Array.from({ length: ROWS }, (_, i) => ({
+      user_id: i + 1,
+      email: `user-${i + 1}@example.com`,
+      created_at: ((i + 1) * 17) % 41,
+    }))
+    const update = db.prepare('UPDATE users SET created_at = ? WHERE user_id = ?')
+    for (const row of fixture)
+      update.run(row.created_at, row.user_id)
+
+    const ordered = fixture.toSorted((a, b) => direction === 'ASC' ? a.created_at - b.created_at : b.created_at - a.created_at)
+    for (const offset of [0, 25, 50]) {
+      const query = `SELECT user_id, email, created_at FROM users ORDER BY created_at ${direction} LIMIT 25 OFFSET ${offset}`
+      expect(db.prepare(query).all()).toEqual(ordered.slice(offset, offset + 25))
+      expect(explain(db, query).filter(detail => detail.includes('USE TEMP B-TREE'))).toEqual([])
+    }
+  })
+})
+
 describe('engine mirror and account lookup indexes', () => {
   it('searches sites by gscdump_site_id instead of scanning', () => {
     const db = migratedDatabase()

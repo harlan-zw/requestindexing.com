@@ -97,6 +97,7 @@ export const users = sqliteTable('users', {
   // The webhook receiver resolves the engine user by this column on every
   // delivery; without the index each delivery read the whole table.
   gscdumpUserIdIdx: index('users_gscdump_user_id_idx').on(t.gscdumpUserId),
+  createdAtIdx: index('users_created_at_idx').on(t.createdAt),
 }))
 
 // Request Indexing's Stripe account binding. gscdump owns the usage and allowances.
