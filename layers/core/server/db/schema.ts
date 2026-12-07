@@ -329,7 +329,11 @@ export const failedJobs = sqliteTable('failed_jobs', {
   attempts: integer('attempts').notNull(),
   maxAttempts: integer('max_attempts').notNull(),
   failedAt: integer('failed_at').notNull(),
-})
+}, t => ({
+  failedAtIdx: index('failed_jobs_failed_at_idx').on(t.failedAt),
+  userFailedAtIdx: index('failed_jobs_user_failed_at_idx').on(t.userId, t.failedAt),
+  siteFailedAtIdx: index('failed_jobs_site_failed_at_idx').on(t.siteId, t.failedAt),
+}))
 
 export const googleOAuthClientsRelations = relations(googleOAuthClients, ({ many }) => ({
   googleAccounts: many(googleAccounts),
