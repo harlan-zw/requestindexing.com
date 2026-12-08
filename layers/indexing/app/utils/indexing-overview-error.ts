@@ -1,7 +1,41 @@
+import { isGscdumpV1Error } from '@gscdump/sdk/v1'
 import { parseGscdumpError } from '#layers/pro-gsc/app/composables/_gscdump-error'
 
 export type IndexingOverviewErrorKind = 'diagnosis' | 'sitemap' | 'coverage' | 'sitemap-collection'
-export type IndexingOverviewErrorAction = 'retry' | 'refresh' | 'reconnect'
+export type IndexingOverviewErrorAction = 'retry' | 'refresh' | 'reconnect' | 'sign-in'
+
+function errorTexts(error: unknown): string[] {
+  if (!error || typeof error !== 'object')
+    return []
+  const record = error as Record<string, unknown>
+  const texts: string[] = []
+  for (const key of ['statusMessage', 'message', 'code']) {
+    const value = record[key]
+    if (typeof value === 'string' && value.length > 0)
+      texts.push(value)
+  }
+  const data = record.data
+  if (data && typeof data === 'object') {
+    const dataRecord = data as Record<string, unknown>
+    for (const key of ['message', 'code', 'statusMessage']) {
+      const value = dataRecord[key]
+      if (typeof value === 'string' && value.length > 0)
+        texts.push(value)
+    }
+  }
+  return texts
+}
+
+function isIntegrationAuthError(error: unknown): boolean {
+  if (isGscdumpV1Error(error)) {
+    if (error.code !== 'response_validation' && error.code !== 'protocol_error')
+      return true
+  }
+  const combined = errorTexts(error).join(' ').toLowerCase()
+  return combined.includes('gscdump_api_key_missing')
+    || combined.includes('needs_reauth')
+    || combined.includes('invalid_grant')
+}
 
 export interface IndexingOverviewErrorInput {
   kind: IndexingOverviewErrorKind
@@ -54,13 +88,23 @@ export function resolveIndexingOverviewError(input: IndexingOverviewErrorInput):
   const parsed = input.error ? parseGscdumpError(input.error, { online: input.online }) : null
 
   if (parsed?.code === 'AUTH') {
+    if (isIntegrationAuthError(input.error)) {
+      return {
+        title,
+        description: input.hasSnapshot
+          ? 'Showing the last available indexing evidence. Reconnect Search Console to refresh it.'
+          : 'Search Console authentication expired. Reconnect Search Console to load indexing evidence.',
+        action: 'reconnect',
+        actionLabel: 'Reconnect Search Console',
+      }
+    }
     return {
       title,
       description: input.hasSnapshot
-        ? 'Showing the last available indexing evidence. Reconnect Search Console to refresh it.'
-        : 'Search Console authentication expired. Reconnect Search Console to load indexing evidence.',
-      action: 'reconnect',
-      actionLabel: 'Reconnect Search Console',
+        ? 'Showing the last available indexing evidence. Your session expired. Sign in again to refresh it.'
+        : 'Your session expired. Sign in again to load indexing evidence.',
+      action: 'sign-in',
+      actionLabel: 'Sign in',
     }
   }
 
@@ -108,8 +152,8 @@ export function resolveIndexingOverviewError(input: IndexingOverviewErrorInput):
     return {
       title,
       description: input.hasSnapshot
-        ? 'Showing the last available indexing evidence. Retry failed again. Wait a moment, or pause ad blockers and privacy extensions for this site.'
-        : 'Retry failed again. Wait a moment, or pause ad blockers and privacy extensions for this site, then retry.',
+        ? 'Showing the last available indexing evidence. Retry failed again. Wait a moment and try again, or reload the page.'
+        : 'Retry failed again. Wait a moment and try again, or reload the page.',
       action: 'retry',
       actionLabel: 'Retry loading',
     }

@@ -47,6 +47,7 @@ const isAwaitingLink = computed(() => Boolean(siteIsAwaitingLink?.value && !isRe
 const isPermissionLost = computed(() => Boolean(siteIsPermissionLost?.value || gscData.value?.permissionLost))
 const route = useRoute()
 const reconnectHref = computed(() => `/auth/integrations/gsc/connect?returnTo=${encodeURIComponent(route.fullPath)}`)
+const signInHref = computed(() => `/login?redirect=${encodeURIComponent(route.fullPath)}`)
 const proFetch = useProFetch()
 const toast = useToast()
 const teamPolicy = useTeamPolicy(() => site.value?.teamId)
@@ -707,6 +708,15 @@ const overviewErrorAction = computed(() => overviewErrorView.value?.actionLabel 
             >
               {{ overviewErrorAction }}
             </UiButton>
+            <UiButton
+              v-else-if="overviewErrorView?.action === 'sign-in'"
+              :to="signInHref"
+              purpose="secondary"
+              size="xs"
+              class="min-h-11"
+            >
+              {{ overviewErrorAction }}
+            </UiButton>
             <UiButton v-else purpose="secondary" size="xs" class="min-h-11" :loading="retryingOverview" :disabled="retryingOverview" @click="retryOverview">
               {{ overviewErrorAction }}
             </UiButton>
@@ -747,6 +757,15 @@ const overviewErrorAction = computed(() => overviewErrorView.value?.actionLabel 
               v-if="overviewErrorView?.action === 'reconnect'"
               :to="reconnectHref"
               external
+              purpose="secondary"
+              size="xs"
+              class="min-h-11"
+            >
+              {{ overviewErrorAction }}
+            </UiButton>
+            <UiButton
+              v-else-if="overviewErrorView?.action === 'sign-in'"
+              :to="signInHref"
               purpose="secondary"
               size="xs"
               class="min-h-11"

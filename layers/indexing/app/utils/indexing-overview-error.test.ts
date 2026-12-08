@@ -53,7 +53,7 @@ describe('resolveIndexingOverviewError', () => {
     })
   })
 
-  it('offers Reconnect Search Console instead of a dead Retry on expired auth', () => {
+  it('offers Reconnect Search Console on upstream integration auth expiry', () => {
     const error = new GscdumpV1Error({
       code: 'unauthorized',
       message: 'Unauthorized',
@@ -72,6 +72,41 @@ describe('resolveIndexingOverviewError', () => {
     expect(view.actionLabel).toBe('Reconnect Search Console')
   })
 
+  it('offers Sign in instead of Search Console reconnect when the app session expires', () => {
+    const appSessionError = {
+      statusCode: 401,
+      statusMessage: 'unauthorized',
+      data: { code: 'unauthorized', message: 'Unauthorized', requestId: 'req_1' },
+    }
+    const appView = resolveIndexingOverviewError({
+      kind: 'coverage',
+      error: appSessionError,
+      hasSnapshot: false,
+      online: true,
+      retryAttempts: 0,
+    })
+    expect(appView.action).toBe('sign-in')
+    expect(appView.actionLabel).toBe('Sign in')
+    expect(appView.description).toContain('session expired')
+
+    const proxySessionError = new GscdumpV1Error({
+      code: 'response_validation',
+      message: 'partner.sites.indexing.diagnostics.get: unexpected error payload',
+      status: 401,
+      retryable: false,
+      details: {},
+    })
+    const proxyView = resolveIndexingOverviewError({
+      kind: 'diagnosis',
+      error: proxySessionError,
+      hasSnapshot: false,
+      online: true,
+      retryAttempts: 0,
+    })
+    expect(proxyView.action).toBe('sign-in')
+    expect(proxyView.actionLabel).toBe('Sign in')
+  })
+
   it('keeps Refresh status for sitemap-collection failures', () => {
     const view = resolveIndexingOverviewError({
       kind: 'sitemap-collection',
@@ -88,7 +123,7 @@ describe('resolveIndexingOverviewError', () => {
     })
   })
 
-  it('escalates guidance after a failed retry on server errors', () => {
+  it('keeps server-recovery copy on 5xx retries without blaming ad blockers', () => {
     const view = resolveIndexingOverviewError({
       kind: 'diagnosis',
       error: { statusCode: 500, message: 'Internal error' },
@@ -97,6 +132,8 @@ describe('resolveIndexingOverviewError', () => {
       retryAttempts: 1,
     })
     expect(view.description).toContain('Retry failed again')
-    expect(view.description).toContain('ad blockers')
+    expect(view.description).toContain('reload the page')
+    expect(view.description).not.toContain('ad blockers')
+    expect(view.description).not.toContain('privacy extensions')
   })
 })
