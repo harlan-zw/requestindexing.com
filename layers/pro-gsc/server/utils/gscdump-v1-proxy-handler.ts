@@ -33,6 +33,22 @@ function requestIdForUpstream(requestId: string): string {
   return `req_${requestId.replace(/[^\w-]/g, '_')}`
 }
 
+function missingCredentialResponse(event: H3Event): Response {
+  const requestId = String(event.context.requestId ?? crypto.randomUUID())
+  return new Response(JSON.stringify({
+    error: {
+      code: 'unauthorized',
+      message: 'gscdump_api_key_missing',
+      requestId,
+      retryable: false,
+      details: { reason: 'gscdump_api_key_missing' },
+    },
+  }), {
+    status: 401,
+    headers: { 'content-type': 'application/json' },
+  })
+}
+
 function proxyQuery(
   event: Parameters<typeof getRequestURL>[0],
   descriptor: HttpV1OperationDefinition,
@@ -138,7 +154,7 @@ export async function handleGscdumpV1BrowserProxy(input: {
 
   const target = selectGscdumpV1ProxyTarget(operation, credentialRow?.userId ?? null)
   if (target._tag === 'self-missing')
-    throw createError({ statusCode: 401, statusMessage: 'gscdump_api_key_missing' })
+    return missingCredentialResponse(event)
   if (target._tag === 'site') {
     const teamOwner = alias(users, 'scope_team_owner')
     const siteOwner = alias(users, 'scope_site_owner')
@@ -190,7 +206,7 @@ export async function handleGscdumpV1BrowserProxy(input: {
 
   const apiKey = credentialRow?.apiKey ?? null
   if (!apiKey)
-    throw createError({ statusCode: 401, statusMessage: 'gscdump_api_key_missing' })
+    return missingCredentialResponse(event)
 
   if (descriptor.method !== 'GET')
     assertGscdumpBrowserUnsafeMethodOrigin(event)

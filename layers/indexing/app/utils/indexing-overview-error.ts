@@ -88,6 +88,16 @@ export function resolveIndexingOverviewError(input: IndexingOverviewErrorInput):
   const parsed = input.error ? parseGscdumpError(input.error, { online: input.online }) : null
 
   if (parsed?.code === 'AUTH') {
+    if (parsed.status === 403) {
+      return {
+        title,
+        description: input.hasSnapshot
+          ? 'Showing the last available indexing evidence. You do not have access to refresh this Site.'
+          : 'You do not have access to this Site\'s indexing evidence.',
+        action: 'retry',
+        actionLabel: 'Retry loading',
+      }
+    }
     if (isIntegrationAuthError(input.error)) {
       return {
         title,

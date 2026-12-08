@@ -340,6 +340,13 @@ const sitemapsLoadErrorDescription = computed(() => {
   }
   return 'Search Console sitemap evidence is unavailable.'
 })
+const submissionNetworkErrorDescription = computed(() => {
+  const cause = submissionError.value ?? gscError?.value
+  if (!cause)
+    return null
+  const parsed = parseGscdumpError(cause)
+  return parsed.code === 'NETWORK' ? parsed.message : null
+})
 
 async function retrySitemaps() {
   if (retryingSitemaps.value)
@@ -639,7 +646,7 @@ const isConnected = computed(() => Boolean(gscdumpSiteId.value))
         <UiEmptyState
           :icon="resolvedEmptyState._tag === 'install' ? 'file-x' : resolvedEmptyState._tag === 'submitted' ? 'file-check' : 'search'"
           :title="resolvedEmptyState.title"
-          :description="resolvedEmptyState.description"
+          :description="resolvedEmptyState._tag === 'retry' && submissionNetworkErrorDescription ? submissionNetworkErrorDescription : resolvedEmptyState.description"
         >
           <UiButton
             v-if="resolvedEmptyState._tag === 'retry'"

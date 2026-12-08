@@ -107,6 +107,19 @@ describe('resolveIndexingOverviewError', () => {
     expect(proxyView.actionLabel).toBe('Sign in')
   })
 
+  it('keeps access denials separate from expired sessions on 403 responses', () => {
+    const forbidden = resolveIndexingOverviewError({
+      kind: 'diagnosis',
+      error: { statusCode: 403, statusMessage: 'forbidden', message: 'Forbidden' },
+      hasSnapshot: false,
+      online: true,
+      retryAttempts: 0,
+    })
+    expect(forbidden.action).toBe('retry')
+    expect(forbidden.description).toContain('do not have access')
+    expect(forbidden.description).not.toContain('session expired')
+  })
+
   it('keeps Refresh status for sitemap-collection failures', () => {
     const view = resolveIndexingOverviewError({
       kind: 'sitemap-collection',
