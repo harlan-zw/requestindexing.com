@@ -94,7 +94,10 @@ export function isGscdumpError(error: unknown): error is GscdumpError {
   }
 }
 
-function isBrowserNetworkFailure(error: unknown): boolean {
+function isBrowserNetworkFailure(error: unknown, seen = new Set<unknown>()): boolean {
+  if (!error || seen.has(error))
+    return false
+  seen.add(error)
   if (isGscdumpV1Error(error) && error.code === 'network_error')
     return true
   if (error instanceof TypeError) {
@@ -105,12 +108,20 @@ function isBrowserNetworkFailure(error: unknown): boolean {
   const record = recordOf(error)
   if (!record)
     return false
-  const hasStatus = typeof record.statusCode === 'number' || typeof record.status === 'number'
-  if (hasStatus)
-    return false
+  // Nuxt's `useAsyncData` wraps thrown errors with `createError`, which assigns
+  // a synthetic `statusCode: 500` even when no HTTP response existed. Inspect
+  // the underlying `cause` before trusting a status code.
   const cause = record.cause
-  if (cause && cause !== error && isBrowserNetworkFailure(cause))
+  if (cause && isBrowserNetworkFailure(cause, seen))
     return true
+  const status = typeof record.statusCode === 'number'
+    ? record.statusCode
+    : typeof record.status === 'number'
+      ? record.status
+      : undefined
+  const hasHttpPayload = record.data !== undefined && record.data !== null
+  if (status !== undefined && (status !== 500 || hasHttpPayload))
+    return false
   const msg = stringField(record, 'message')?.toLowerCase() ?? ''
   return msg.includes('failed to fetch') || msg.includes('load failed') || msg.includes('networkerror') || msg.includes('network request failed')
 }

@@ -25,6 +25,38 @@ describe('parseGscdumpError', () => {
     })
   })
 
+  it('classifies Nuxt createError-wrapped transport failures with synthetic 500 as NETWORK', () => {
+    const nuxtWrapped = Object.assign(new Error('partner.sites.indexing.diagnostics.get: network request failed'), {
+      statusCode: 500,
+      status: 500,
+      cause: new TypeError('Failed to fetch'),
+    })
+
+    expect(parseGscdumpError(nuxtWrapped, { online: true })).toEqual({
+      code: 'NETWORK',
+      retry: true,
+      message: 'Could not reach Request Indexing. Check your connection, or pause ad blockers and privacy extensions for this site.',
+    })
+
+    expect(parseGscdumpError({
+      statusCode: 500,
+      message: 'partner.sites.indexing.diagnostics.get: network request failed',
+    }, { online: true })).toEqual({
+      code: 'NETWORK',
+      retry: true,
+      message: 'Could not reach Request Indexing. Check your connection, or pause ad blockers and privacy extensions for this site.',
+    })
+
+    expect(parseGscdumpError({
+      statusCode: 500,
+      message: 'Internal error',
+      data: { code: 'internal_error', message: 'Internal error' },
+    }, { online: true })).toMatchObject({
+      code: 'SERVER',
+      status: 500,
+    })
+  })
+
   it('reports offline state when navigator is offline', () => {
     expect(parseGscdumpError(new TypeError('Failed to fetch'), { online: false })).toEqual({
       code: 'NETWORK',
