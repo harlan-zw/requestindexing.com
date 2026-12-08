@@ -77,8 +77,8 @@ function portfolioKey(prefix: string, sites: readonly IndexingSite[]): string {
  */
 function useCohorts(site: SiteInput): IndexingRead<IndexCohortsResponse> {
   const proFetch = useProFetch()
-  const urls = useProGscdumpIndexingUrls(computed(() => dataId(site)), { limit: INDEXING_OVERVIEW_URLS_LIMIT }, { immediate: !!dataId(site) })
-  const diagnostics = useProGscdumpIndexingDiagnostics(computed(() => dataId(site)), { immediate: !!dataId(site) })
+  const urls = useProGscdumpIndexingUrls(computed(() => dataId(site)), { limit: INDEXING_OVERVIEW_URLS_LIMIT }, { immediate: !!dataId(site), dedupe: 'defer' })
+  const diagnostics = useProGscdumpIndexingDiagnostics(computed(() => dataId(site)), { immediate: !!dataId(site), dedupe: 'defer' })
   return useAsyncData<IndexCohortsResponse | null>(
     computed(() => `indexing-cohorts:${toValue(site)?.id ?? ''}`),
     async () => {

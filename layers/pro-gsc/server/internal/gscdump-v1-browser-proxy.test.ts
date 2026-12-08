@@ -276,15 +276,21 @@ describe('site indexing evidence observation', () => {
   it('extracts positive inspection counts and ignores empty snapshots', () => {
     expect(extractSiteIndexingEvidenceObservation('partner.sites.indexing.diagnostics.get', { summary: { totalUrls: 42 } }))
       .toEqual({ count: 42, source: 'diagnostics' })
+    expect(extractSiteIndexingEvidenceObservation('partner.sites.indexing.diagnostics.get', { data: { summary: { totalUrls: 15 } }, meta: { requestId: 'req_1' } }))
+      .toEqual({ count: 15, source: 'diagnostics' })
     expect(extractSiteIndexingEvidenceObservation('partner.sites.indexing.diagnostics.get', { summary: { totalUrls: 0 } }))
       .toBeNull()
 
     expect(extractSiteIndexingEvidenceObservation('partner.sites.indexing.urls.list', { urls: [{ url: 'https://example.com/' }] }))
       .toEqual({ count: 1, source: 'urls' })
+    expect(extractSiteIndexingEvidenceObservation('partner.sites.indexing.urls.list', { data: { urls: [{ url: 'https://example.com/' }] } }))
+      .toEqual({ count: 1, source: 'urls' })
     expect(extractSiteIndexingEvidenceObservation('partner.sites.indexing.urls.list', { urls: [] }))
       .toBeNull()
 
     expect(extractSiteIndexingEvidenceObservation('partner.sites.indexing.get', { meta: { inspectedCount: 12 } }))
+      .toEqual({ count: 12, source: 'overview' })
+    expect(extractSiteIndexingEvidenceObservation('partner.sites.indexing.get', { data: { meta: { inspectedCount: 12 } }, meta: { requestId: 'req_1' } }))
       .toEqual({ count: 12, source: 'overview' })
     expect(extractSiteIndexingEvidenceObservation('partner.sites.indexing.get', { meta: { inspectedCount: 0 } }))
       .toBeNull()

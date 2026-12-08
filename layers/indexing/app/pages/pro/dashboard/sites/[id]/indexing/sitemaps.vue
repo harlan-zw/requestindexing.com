@@ -25,6 +25,7 @@ import { sitemapLivenessSchema } from '#layers/indexing/shared/contracts/sitemap
 import { detectCrossHostSitemapTarget, formatSitemapError } from '#layers/indexing/shared/sitemap-error'
 import { formatSitemapChangePath } from '#layers/indexing/shared/url-display'
 import ProDateRangePicker from '#layers/pro-gsc/app/components/pro/ProDateRangePicker.vue'
+import { parseGscdumpError } from '#layers/pro-gsc/app/composables/_gscdump-error'
 import { periodToDateRange } from '#layers/pro-gsc/app/composables/useGscPeriod'
 import {
   useProGscdumpSitemapChanges,
@@ -329,8 +330,27 @@ const resolvedEmptyState = computed(() =>
   emptyState.value._tag === 'checking' ? null : emptyState.value,
 )
 
+const retryingSitemaps = ref(false)
+const sitemapsLoadErrorDescription = computed(() => {
+  const cause = sitemapsError.value
+  if (cause) {
+    const parsed = parseGscdumpError(cause)
+    if (parsed.code === 'NETWORK')
+      return parsed.message
+  }
+  return 'Search Console sitemap evidence is unavailable.'
+})
+
 async function retrySitemaps() {
-  await Promise.all([refreshGscStatus(), refreshDiscoveryEvidence(), refreshChanges(), refreshLiveness()])
+  if (retryingSitemaps.value)
+    return
+  retryingSitemaps.value = true
+  try {
+    await Promise.all([refreshGscStatus(), refreshDiscoveryEvidence(), refreshChanges(), refreshLiveness()])
+  }
+  finally {
+    retryingSitemaps.value = false
+  }
 }
 
 function belongsToSelectedSitemap(item: { sitemap: string }): boolean {
@@ -560,10 +580,10 @@ const isConnected = computed(() => Boolean(gscdumpSiteId.value))
         v-if="(sitemapsError || gscStatusError || gscData?.sitemapStatus === 'failed' || discoveryEvidence === 'unavailable') && rows.length === 0"
         status="error"
         title="Sitemaps could not be loaded"
-        description="Search Console sitemap evidence is unavailable."
+        :description="sitemapsLoadErrorDescription"
       >
         <template #action>
-          <UiButton purpose="secondary" size="xs" class="min-h-11" @click="retrySitemaps">
+          <UiButton purpose="secondary" size="xs" class="min-h-11" :loading="retryingSitemaps" :disabled="retryingSitemaps" @click="retrySitemaps">
             Retry
           </UiButton>
         </template>
@@ -625,6 +645,8 @@ const isConnected = computed(() => Boolean(gscdumpSiteId.value))
             v-if="resolvedEmptyState._tag === 'retry'"
             purpose="secondary"
             class="min-h-11"
+            :loading="retryingSitemaps"
+            :disabled="retryingSitemaps"
             @click="retrySitemaps()"
           >
             {{ resolvedEmptyState.actionLabel }}
@@ -748,7 +770,7 @@ const isConnected = computed(() => Boolean(gscdumpSiteId.value))
             description="Showing the last successful sitemap report."
           >
             <template #action>
-              <UiButton purpose="secondary" size="xs" class="min-h-11 sm:min-h-0" @click="retrySitemaps">
+              <UiButton purpose="secondary" size="xs" class="min-h-11 sm:min-h-0" :loading="retryingSitemaps" :disabled="retryingSitemaps" @click="retrySitemaps">
                 Retry
               </UiButton>
             </template>

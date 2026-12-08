@@ -30,6 +30,7 @@ import type { CursorStorage } from '../internal/gscdump-realtime-cursor'
 import { useEventBus } from '@vueuse/core'
 import { logWarn } from '~~/shared/logging'
 import { SITE_ACTIVITY_EVENT } from '#layers/pro-saas/shared/live-work'
+import { GSCDUMP_V1_LEGACY_API_ROOT, toBrowserGscdumpUrl } from '../../shared/gscdump-browser-proxy-path'
 import { GSCDUMP_INTEGRATION_KEY } from '../composables/useGscdumpIntegration'
 import { bumpGscInvalidation } from '../internal/composables/useGscInvalidation'
 import { createGscdumpCursorStore } from '../internal/gscdump-realtime-cursor'
@@ -114,12 +115,17 @@ export default defineNuxtPlugin({
             // proxy resolves the caller's stored credential server-side and
             // mints the realtime ticket on their behalf.
             const http = createGscdumpV1Client({
-              apiRoot: '/api/_gscdump',
+              apiRoot: GSCDUMP_V1_LEGACY_API_ROOT,
               credential: 'session-proxy',
               fetch: (request, init) => {
                 const headers = new Headers(init?.headers)
                 headers.delete('authorization')
-                return fetch(request, { ...init, headers })
+                const target = typeof request === 'string'
+                  ? toBrowserGscdumpUrl(request)
+                  : request instanceof URL
+                    ? new URL(`${toBrowserGscdumpUrl(request.pathname)}${request.search}${request.hash}`, request.origin)
+                    : request
+                return fetch(target, { ...init, headers })
               },
             })
             const userId = user.value?.id

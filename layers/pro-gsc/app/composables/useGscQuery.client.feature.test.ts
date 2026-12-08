@@ -213,7 +213,7 @@ describe('hosted query identity', () => {
     input.value.rowLimit = 50
     await settle()
     expect(reads).toHaveLength(2)
-    expect(reads[1]).toMatchObject({ path: '/api/_gscdump/analytics/v1/sites/s_one/reports', body: { state: { rowLimit: 50, searchType: 'web' } } })
+    expect(reads[1]).toMatchObject({ path: '/api/pro/gsc/search/v1/sites/s_one/reports', body: { state: { rowLimit: 50, searchType: 'web' } } })
   })
 
   it('keeps an in-flight read when its request is rebuilt with equal values', async () => {

@@ -75,6 +75,7 @@ vi.mock('#layers/pro-gsc/app/components/overview/ProSiteSetupOffers.vue', () => 
 
 Object.assign(globalThis, {
   definePageMeta: () => {},
+  useRoute: () => ({ fullPath: '/pro/dashboard/sites/app-site/indexing' }),
   useSite: () => ({
     siteId: ref('app-site'),
     site: ref({ teamId: 1, syncStatus: fixture.siteSyncStatus }),
@@ -106,7 +107,7 @@ async function render(interact?: (container: HTMLElement) => Promise<void>) {
     props: ['title', 'description'],
     setup: (props, { slots }) => () => h('div', [props.title, props.description, slots.action?.()]),
   }))
-  app.component('UiButton', defineComponent({ props: ['to'], setup: (props, { slots }) => () => h('button', { 'data-to': props.to }, slots.default?.()) }))
+  app.component('UiButton', defineComponent({ props: ['to', 'loading', 'disabled'], setup: (props, { slots }) => () => h('button', { 'data-to': props.to, 'data-loading': props.loading ? 'true' : undefined, 'disabled': props.disabled }, slots.default?.()) }))
   app.component('ProFunnel', defineComponent({
     props: ['steps'],
     setup: props => () => h('div', { 'data-testid': 'indexing-funnel' }, (props.steps as Array<{ label: string, displayValue?: string }> | undefined)?.map(step => h('span', `${step.label}:${step.displayValue}`))),
@@ -287,7 +288,7 @@ it('keeps a sitemap transport failure visible without retained sitemap evidence'
   fixture.sitemapsError = new Error('Sitemap request failed')
   const html = await render()
   expect(html).toContain('Sitemap evidence failed to load')
-  expect(html).toContain('Required indexing evidence could not be loaded')
+  expect(html).toContain('Could not reach Request Indexing.')
   expect(html).toContain('Retry loading')
   expect(html).not.toContain('Latest sitemap collection failed')
 })
@@ -383,4 +384,23 @@ it('replaces raw row-cap jargon with plain-English copy when site-wide stages ar
   expect(html).not.toContain('needs all inspected rows')
   expect(html).not.toContain('500 of 1,997 are loaded')
   expect(html).toContain('Stage breakdown is waiting for a site-wide summary.')
+})
+
+it('shows ad-blocker guidance and escalates copy after a failed manual retry', async () => {
+  fixture.diagnostics = null
+  fixture.error = new TypeError('Failed to fetch')
+
+  const html = await render(async (container) => {
+    expect(container.innerHTML).toContain('ad blockers and privacy extensions')
+    const retryButton = container.querySelector('button')
+    expect(retryButton?.textContent?.trim()).toBe('Retry loading')
+    retryButton?.click()
+    await nextTick()
+    await Promise.resolve()
+    await nextTick()
+  })
+
+  expect(refresh.diagnostics).toHaveBeenCalledTimes(1)
+  expect(html).toContain('AdGuard')
+  expect(html).toContain('The retry could not reach Request Indexing.')
 })

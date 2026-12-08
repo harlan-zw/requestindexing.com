@@ -39,7 +39,13 @@ function stringField(record: Record<string, unknown> | null | undefined, key: st
   return typeof value === 'string' && value.length > 0 ? value : undefined
 }
 
-function messageFor(kind: PartnerErrorKind, message: string): string {
+function networkErrorMessage(online: boolean): string {
+  if (!online)
+    return 'You are offline. Reconnect to the internet, then retry.'
+  return 'Could not reach Request Indexing. Check your connection, or pause ad blockers and privacy extensions for this site.'
+}
+
+function messageFor(kind: PartnerErrorKind, message: string, online: boolean): string {
   switch (kind) {
     case 'auth':
       return 'Authentication failed. Please reconnect your account.'
@@ -54,7 +60,7 @@ function messageFor(kind: PartnerErrorKind, message: string): string {
     case 'server':
       return 'Server error. Please try again later.'
     case 'network':
-      return 'Network error. Check your connection.'
+      return networkErrorMessage(online)
     case 'validation':
       return message || 'Search Console rejected this request.'
     case 'unknown':
@@ -88,9 +94,32 @@ export function isGscdumpError(error: unknown): error is GscdumpError {
   }
 }
 
-export function parseGscdumpError(error: unknown): GscdumpError {
+function isBrowserNetworkFailure(error: unknown): boolean {
+  if (isGscdumpV1Error(error) && error.code === 'network_error')
+    return true
+  if (error instanceof TypeError) {
+    const text = error.message.toLowerCase()
+    if (text.includes('failed to fetch') || text.includes('load failed') || text.includes('networkerror'))
+      return true
+  }
+  const record = recordOf(error)
+  if (!record)
+    return false
+  const hasStatus = typeof record.statusCode === 'number' || typeof record.status === 'number'
+  if (hasStatus)
+    return false
+  const cause = record.cause
+  if (cause && cause !== error && isBrowserNetworkFailure(cause))
+    return true
+  const msg = stringField(record, 'message')?.toLowerCase() ?? ''
+  return msg.includes('failed to fetch') || msg.includes('load failed') || msg.includes('networkerror') || msg.includes('network request failed')
+}
+
+export function parseGscdumpError(error: unknown, options: { online?: boolean } = {}): GscdumpError {
   if (isGscdumpError(error))
     return error
+
+  const online = options.online ?? (typeof navigator === 'undefined' ? true : navigator.onLine)
 
   if (isGscdumpV1Error(error) && error.status === 409 && error.code === 'invalid_request' && error.details.reason === 'coverage-incomplete') {
     return {
@@ -151,9 +180,17 @@ export function parseGscdumpError(error: unknown): GscdumpError {
     }
   }
 
+  if (isBrowserNetworkFailure(error)) {
+    return {
+      code: 'NETWORK',
+      message: networkErrorMessage(online),
+      retry: true,
+    }
+  }
+
   const partnerError = toPartnerError(error)
   const base = {
-    message: messageFor(partnerError.kind, partnerError.message),
+    message: messageFor(partnerError.kind, partnerError.message, online),
     status: partnerError.statusCode,
   }
 
