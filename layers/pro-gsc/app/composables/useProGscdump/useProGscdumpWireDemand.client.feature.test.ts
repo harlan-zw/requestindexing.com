@@ -56,7 +56,7 @@ it('uses the Google classification on an existing table and discards a late answ
   const view = scope.run(() => useProGscdumpData('s_one', input, { googleSlice }))!
   await settle()
   expect(reads[0]).toMatchObject({
-    path: '/api/_gscdump/analytics/v1/sites/s_one/rows',
+    path: '/api/pro/gsc/search/v1/sites/s_one/rows',
     body: {
       source: 'live',
       dimensions: ['query'],
@@ -68,7 +68,7 @@ it('uses the Google classification on an existing table and discards a late answ
   })
   googleSlice.value = null
   await settle()
-  expect(reads[1]?.path).toBe('/api/_gscdump/analytics/v1/sites/s_one/reports')
+  expect(reads[1]?.path).toBe('/api/pro/gsc/search/v1/sites/s_one/reports')
   reads[1]!.reply(response('list', 42))
   await settle()
   reads[0]!.reply(Response.json({
@@ -90,7 +90,7 @@ it('keeps a daily wire request stable across clones, property order, and omitted
   await settle()
   expect(reads).toHaveLength(1)
   expect(view.pending.value).toBe(true)
-  expect(reads[0]).toMatchObject({ path: '/api/_gscdump/analytics/v1/sites/s_one/reports/detail', body: { state: { searchType: 'web' } } })
+  expect(reads[0]).toMatchObject({ path: '/api/pro/gsc/search/v1/sites/s_one/reports/detail', body: { state: { searchType: 'web' } } })
   reads[0]!.reply(response('detail', 42))
   await settle()
   expect(view.data.value?.daily[0]?.clicks).toBe(42)
@@ -115,7 +115,7 @@ it('reads a larger SDK row window once while retaining the loaded prefix', async
   input.value.rowLimit = 50
   await settle()
   expect(reads).toHaveLength(2)
-  expect(reads[1]).toMatchObject({ path: '/api/_gscdump/analytics/v1/sites/s_one/reports', body: { state: { rowLimit: 50 } } })
+  expect(reads[1]).toMatchObject({ path: '/api/pro/gsc/search/v1/sites/s_one/reports', body: { state: { rowLimit: 50 } } })
   expect(view.data.value?.rows[0]?.clicks).toBe(42)
   expect(view.pending.value).toBe(true)
   input.value.range.end = '2026-10-27'

@@ -1,6 +1,6 @@
 // Typed v1 client, session-proxied. The browser never holds a gscdump API
 // key: requests go same-origin to the v1 proxy
-// (`server/api/_gscdump/[surface]/v1/[...path].ts`), which authenticates the
+// (`server/api/pro/gsc/[surface]/v1/[...path].ts`), which authenticates the
 // session, resolves the caller's stored gscdump credential server-side, and
 // forwards upstream. `'session-proxy'` only satisfies the SDK's transport
 // shape; the proxy discards it and never echoes the real credential back.
@@ -21,17 +21,23 @@ import type {
   GscdumpSitemapsResponse,
 } from '../../../shared/gscdump-api'
 import { createGscdumpV1Client } from '@gscdump/sdk/v1'
+import { GSCDUMP_V1_LEGACY_API_ROOT, toBrowserGscdumpUrl } from '../../../shared/gscdump-browser-proxy-path'
 import { showGscdumpErrorToast } from '../../utils/gscdump-toast'
 import { parseGscdumpError } from '../_gscdump-error'
 
 function createV1Client() {
   return createGscdumpV1Client({
-    apiRoot: '/api/_gscdump',
+    apiRoot: GSCDUMP_V1_LEGACY_API_ROOT,
     credential: 'session-proxy',
     fetch: (request, init) => {
       const headers = new Headers(init?.headers)
       headers.delete('authorization')
-      return fetch(request, { ...init, headers })
+      const target = typeof request === 'string'
+        ? toBrowserGscdumpUrl(request)
+        : request instanceof URL
+          ? new URL(`${toBrowserGscdumpUrl(request.pathname)}${request.search}${request.hash}`, request.origin)
+          : request
+      return fetch(target, { ...init, headers })
     },
   })
 }

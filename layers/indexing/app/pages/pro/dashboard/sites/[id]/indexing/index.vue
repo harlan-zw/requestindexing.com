@@ -16,6 +16,7 @@ import { ConnectSearchConsoleButton, IndexingCohortList, IndexingCoverageTrend, 
 import { INDEXING_OVERVIEW_URLS_LIMIT } from '#layers/indexing/app/composables/useRequestIndexingSource'
 import { PRO_INDEXING_COPY_OVERRIDES } from '#layers/indexing/app/pro-indexing'
 import { formatIndexingFreshness, resolveIndexingFreshness } from '#layers/indexing/app/utils/indexing-freshness'
+import { resolveIndexingOverviewError } from '#layers/indexing/app/utils/indexing-overview-error'
 import { describeUnavailableInspectionStages, resolveInspectionStages } from '#layers/indexing/app/utils/indexing-stages'
 import { requestIndexingTrustGate } from '#layers/indexing/app/utils/indexing-trust'
 import { selectDefaultSitemapPath } from '#layers/indexing/app/utils/sitemap-default'
@@ -40,10 +41,13 @@ definePageMeta({
   icon: 'i-lucide-layout-dashboard',
 })
 
-const { siteId, site, siteName, gscdumpSiteId, isNotConnected, isRefused: siteIsRefused, isAwaitingLink: siteIsAwaitingLink, isPermissionLost: siteIsPermissionLost, isLifecycleSettled, hold, gscData, gscStatusError, refreshGscStatus } = useSite('Indexing')
+const { siteId, site, siteName, gscdumpSiteId, isNotConnected, isRefused: siteIsRefused, isAwaitingLink: siteIsAwaitingLink, isPermissionLost: siteIsPermissionLost, isLifecycleSettled, hold, gscData, gscError, gscStatusError, refreshGscStatus } = useSite('Indexing')
 const isRefused = computed(() => Boolean(siteIsRefused?.value || (!gscdumpSiteId.value && site.value?.syncStatus === 'refused')))
 const isAwaitingLink = computed(() => Boolean(siteIsAwaitingLink?.value && !isRefused.value && !gscdumpSiteId.value))
 const isPermissionLost = computed(() => Boolean(siteIsPermissionLost?.value || gscData.value?.permissionLost))
+const route = useRoute()
+const reconnectHref = computed(() => `/auth/integrations/gsc/connect?returnTo=${encodeURIComponent(route.fullPath)}`)
+const signInHref = computed(() => `/login?redirect=${encodeURIComponent(route.fullPath)}`)
 const proFetch = useProFetch()
 const toast = useToast()
 const teamPolicy = useTeamPolicy(() => site.value?.teamId)
@@ -107,19 +111,19 @@ const {
   status: diagnosticsStatus,
   error: diagnosticsError,
   refresh: refreshDiagnostics,
-} = useProGscdumpIndexingDiagnostics(computed(() => gscdumpSiteId.value ?? ''))
+} = useProGscdumpIndexingDiagnostics(computed(() => gscdumpSiteId.value ?? ''), { dedupe: 'defer' })
 const {
   data: sitemapsData,
   status: sitemapsStatus,
   error: sitemapsError,
   refresh: refreshSitemaps,
-} = useProGscdumpSitemaps(computed(() => gscdumpSiteId.value ?? undefined))
+} = useProGscdumpSitemaps(computed(() => gscdumpSiteId.value ?? undefined), { dedupe: 'defer' })
 const {
   data: indexingUrlsData,
   status: indexingUrlsStatus,
   error: indexingUrlsError,
   refresh: refreshIndexingUrls,
-} = useProGscdumpIndexingUrls(computed(() => gscdumpSiteId.value ?? ''), { limit: INDEXING_OVERVIEW_URLS_LIMIT })
+} = useProGscdumpIndexingUrls(computed(() => gscdumpSiteId.value ?? ''), { limit: INDEXING_OVERVIEW_URLS_LIMIT }, { dedupe: 'defer' })
 
 const summary = computed(() => diagnosticsData.value?.summary)
 const diagnosisMeta = computed(() => diagnosticsData.value?.meta)
@@ -203,29 +207,44 @@ const overviewError = computed<'diagnosis' | 'sitemap' | 'coverage' | 'sitemap-c
     return 'coverage'
   return sitemapSourceFailed.value ? 'sitemap-collection' : null
 })
+const overviewErrorCause = computed<unknown>(() => {
+  if (overviewError.value === 'diagnosis')
+    return diagnosticsError.value
+  if (overviewError.value === 'sitemap')
+    return sitemapsError.value
+  if (overviewError.value === 'coverage')
+    return gscError?.value ?? null
+  return null
+})
 // A successful read of empty snapshots cannot establish absence after the
 // authoritative source failed. Previously observed inspections remain useful.
 const hasRequiredOverviewEvidence = computed(() =>
   !!summary.value && !!sitemapsData.value && (!sitemapSourceFailed.value || inspectedCount.value > 0),
 )
-const overviewErrorTitle = computed(() => (
-  overviewError.value === 'diagnosis'
-    ? 'Indexing diagnosis failed to load'
-    : overviewError.value === 'sitemap'
-      ? 'Sitemap evidence failed to load'
-      : overviewError.value === 'sitemap-collection'
-        ? 'Latest sitemap collection failed'
-        : 'Indexing coverage failed to load'
-))
-const overviewErrorAction = computed(() => overviewError.value === 'sitemap-collection' ? 'Refresh status' : 'Retry loading')
+const retryingOverview = ref(false)
+const retryAttempts = ref(0)
+watch([overviewError, siteId], ([nextError], [, prevSiteId]) => {
+  if (!nextError || siteId.value !== prevSiteId)
+    retryAttempts.value = 0
+})
 async function retryOverview() {
-  await Promise.all([
-    refreshGscStatus(),
-    refreshDiagnostics(),
-    refreshSitemaps(),
-    refreshIndexingUrls(),
-    refreshIndexingProgress(),
-  ])
+  if (retryingOverview.value)
+    return
+  retryingOverview.value = true
+  try {
+    await Promise.all([
+      refreshGscStatus(),
+      refreshDiagnostics(),
+      refreshSitemaps(),
+      refreshIndexingUrls(),
+      refreshIndexingProgress(),
+    ])
+    if (overviewError.value)
+      retryAttempts.value++
+  }
+  finally {
+    retryingOverview.value = false
+  }
 }
 
 const primarySitemap = computed(() => {
@@ -581,16 +600,20 @@ const diagnosisFreshness = computed(() => {
     return age ? `refreshing · ${age}` : 'refreshing'
   return age
 })
-const overviewErrorDescription = computed(() => {
-  if (overviewError.value === 'sitemap-collection') {
-    return overviewModel.value
-      ? 'Showing the last available indexing evidence. Refresh status to check for changes.'
-      : 'Sitemap collection failed. Refresh status to check for changes.'
-  }
-  return overviewModel.value
-    ? 'Showing the last available indexing evidence. Retry to refresh it.'
-    : 'Required indexing evidence could not be loaded. Retry to rebuild the diagnosis.'
+const overviewErrorView = computed(() => {
+  if (!overviewError.value)
+    return null
+  return resolveIndexingOverviewError({
+    kind: overviewError.value,
+    error: overviewErrorCause.value,
+    hasSnapshot: !!overviewModel.value,
+    online: typeof navigator === 'undefined' ? true : navigator.onLine,
+    retryAttempts: retryAttempts.value,
+  })
 })
+const overviewErrorTitle = computed(() => overviewErrorView.value?.title ?? '')
+const overviewErrorDescription = computed(() => overviewErrorView.value?.description ?? '')
+const overviewErrorAction = computed(() => overviewErrorView.value?.actionLabel ?? 'Retry loading')
 </script>
 
 <template>
@@ -661,7 +684,7 @@ const overviewErrorDescription = computed(() => {
           data-testid="indexing-permission-lost-alert"
         >
           <template #action>
-            <UiButton purpose="secondary" size="xs" class="min-h-11" @click="retryOverview">
+            <UiButton purpose="secondary" size="xs" class="min-h-11" :loading="retryingOverview" :disabled="retryingOverview" @click="retryOverview">
               Retry
             </UiButton>
           </template>
@@ -675,7 +698,26 @@ const overviewErrorDescription = computed(() => {
           :description="overviewErrorDescription"
         >
           <template #action>
-            <UiButton purpose="secondary" size="xs" class="min-h-11" @click="retryOverview">
+            <UiButton
+              v-if="overviewErrorView?.action === 'reconnect'"
+              :to="reconnectHref"
+              external
+              purpose="secondary"
+              size="xs"
+              class="min-h-11"
+            >
+              {{ overviewErrorAction }}
+            </UiButton>
+            <UiButton
+              v-else-if="overviewErrorView?.action === 'sign-in'"
+              :to="signInHref"
+              purpose="secondary"
+              size="xs"
+              class="min-h-11"
+            >
+              {{ overviewErrorAction }}
+            </UiButton>
+            <UiButton v-else purpose="secondary" size="xs" class="min-h-11" :loading="retryingOverview" :disabled="retryingOverview" @click="retryOverview">
               {{ overviewErrorAction }}
             </UiButton>
           </template>
@@ -711,7 +753,26 @@ const overviewErrorDescription = computed(() => {
           :description="overviewErrorDescription"
         >
           <template #action>
-            <UiButton purpose="secondary" size="xs" class="min-h-11" @click="retryOverview">
+            <UiButton
+              v-if="overviewErrorView?.action === 'reconnect'"
+              :to="reconnectHref"
+              external
+              purpose="secondary"
+              size="xs"
+              class="min-h-11"
+            >
+              {{ overviewErrorAction }}
+            </UiButton>
+            <UiButton
+              v-else-if="overviewErrorView?.action === 'sign-in'"
+              :to="signInHref"
+              purpose="secondary"
+              size="xs"
+              class="min-h-11"
+            >
+              {{ overviewErrorAction }}
+            </UiButton>
+            <UiButton v-else purpose="secondary" size="xs" class="min-h-11" :loading="retryingOverview" :disabled="retryingOverview" @click="retryOverview">
               {{ overviewErrorAction }}
             </UiButton>
           </template>
@@ -732,7 +793,7 @@ const overviewErrorDescription = computed(() => {
           description="No diagnosis could be built from the current evidence. Retry the indexing checks."
         >
           <template #action>
-            <UiButton purpose="secondary" size="xs" class="min-h-11" @click="retryOverview">
+            <UiButton purpose="secondary" size="xs" class="min-h-11" :loading="retryingOverview" :disabled="retryingOverview" @click="retryOverview">
               Retry
             </UiButton>
           </template>
