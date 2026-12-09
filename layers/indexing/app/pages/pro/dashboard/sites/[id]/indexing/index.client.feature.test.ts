@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 
 const refresh = vi.hoisted(() => ({
+  site: vi.fn(),
   status: vi.fn(),
   diagnostics: vi.fn(),
   sitemaps: vi.fn(),
@@ -11,6 +12,8 @@ const refresh = vi.hoisted(() => ({
 }))
 
 const fixture = vi.hoisted(() => ({
+  site: { teamId: 1, syncStatus: 'synced' as string | null } as Record<string, unknown> | null,
+  siteStatus: 'success',
   diagnostics: null as Record<string, unknown> | null,
   sitemaps: null as Record<string, unknown> | null,
   urlsResponse: { urls: [] as Record<string, unknown>[], pagination: { total: 0, hasMore: false } },
@@ -78,7 +81,9 @@ Object.assign(globalThis, {
   useRoute: () => ({ fullPath: '/pro/dashboard/sites/app-site/indexing' }),
   useSite: () => ({
     siteId: ref('app-site'),
-    site: ref({ teamId: 1, syncStatus: fixture.siteSyncStatus }),
+    site: ref(fixture.site ? { ...fixture.site, syncStatus: fixture.siteSyncStatus } : null),
+    siteStatus: ref(fixture.siteStatus),
+    refreshSite: refresh.site,
     siteName: ref('alpha.example'),
     gscdumpSiteId: ref(fixture.gscdumpSiteId),
     isNotConnected: ref(fixture.isNotConnected),
@@ -127,6 +132,8 @@ async function render(interact?: (container: HTMLElement) => Promise<void>) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  fixture.site = { teamId: 1, syncStatus: 'synced' }
+  fixture.siteStatus = 'success'
   fixture.diagnostics = { summary: { totalUrls: 0, indexed: 0, indexedPercent: 0 }, issues: [], meta: { indexingStatus: 'pending' } }
   fixture.sitemaps = { sitemaps: [], history: [] }
   fixture.urlsResponse = { urls: [], pagination: { total: 0, hasMore: false } }
@@ -403,4 +410,29 @@ it('shows ad-blocker guidance and escalates copy after a failed manual retry', a
   expect(refresh.diagnostics).toHaveBeenCalledTimes(1)
   expect(html).toContain('AdGuard')
   expect(html).toContain('The retry could not reach Request Indexing.')
+})
+
+it('shows loading state while Site lookup is pending and retries Site lookup when missing', async () => {
+  fixture.site = null
+  fixture.siteStatus = 'pending'
+  fixture.gscdumpSiteId = null
+  fixture.settled = false
+  fixture.diagnostics = null
+  fixture.sitemaps = null
+
+  const loadingHtml = await render()
+  expect(loadingHtml).toContain('aria-busy="true"')
+  expect(loadingHtml).not.toContain('Indexing evidence is unavailable')
+
+  fixture.siteStatus = 'error'
+  await render(async (container) => {
+    const retryButton = container.querySelector('button')
+    expect(retryButton?.textContent?.trim()).toBe('Retry')
+    retryButton?.click()
+    await nextTick()
+    await Promise.resolve()
+    await nextTick()
+  })
+
+  expect(refresh.site).toHaveBeenCalledTimes(1)
 })

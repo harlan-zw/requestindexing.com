@@ -86,20 +86,28 @@ const routeSiteId = computed(() => readSiteRouteId(route.params))
 const proFetch = useProFetch()
 const [
   { data: siteData, status: sitesStatus },
-  { data: siteLookup, status: siteLookupStatus },
+  { data: siteLookup, status: siteLookupStatus, refresh: refreshSiteLookup },
 ] = await Promise.all([
   fetchSites(),
+  // Keep `immediate: true` (default) on this reactive-key `useAsyncData`:
+  // Nuxt 4's sync key watcher skips execution on key changes when
+  // `immediate` is false, leaving SPA navigations from `/pro/dashboard` to
+  // `/pro/dashboard/sites/:id/*` stuck at `idle` forever.
   useAsyncData<SiteLookup | null>(
     () => siteLookupKey(routeSiteId.value || 'none'),
     () => routeSiteId.value ? readSiteLookup(url => proFetch(url), routeSiteId.value) : Promise.resolve(null),
-    { watch: [routeSiteId], immediate: !!routeSiteId.value, dedupe: 'defer' },
+    { watch: [routeSiteId], dedupe: 'defer' },
   ),
 ])
 const sites = computed<ProNavSite[]>(() => (siteData.value?.sites ?? []) as ProNavSite[])
 const sitesLoading = computed(() => sitesStatus.value === 'pending')
 const singleSite = computed(() => sites.value.length === 1)
 
-const site = computed<SiteResource | null>(() => siteLookup.value?._tag === 'Found' ? siteLookup.value.site : null)
+const site = computed<SiteResource | null>(() => {
+  const found = siteLookup.value?._tag === 'Found' ? siteLookup.value.site : null
+  const id = routeSiteId.value
+  return found && id && (found.publicId === id || found.id === id) ? found : null
+})
 
 /**
  * The Site the sidebar is scoped to, or `null` for the fleet.
@@ -149,6 +157,7 @@ watch(siteLookup, (value) => {
 
 provide('site', site)
 provide('siteStatus', siteStatus)
+provide('refreshSite', refreshSiteLookup)
 
 // Send feedback opens from the page header, the user menu, and the dashboard
 // Next steps card. One instance feeds the nav source and the drawer so marking
