@@ -18,7 +18,7 @@ export function useSite(pageTitle?: string) {
   const route = useRoute()
   const siteId = computed(() => readSiteRouteId(route.params) ?? '')
 
-  const { site, siteStatus } = useProSiteInjection(siteId)
+  const { site, siteStatus, refreshSite } = useProSiteInjection(siteId)
 
   const gscdumpSiteId = computed(() => site.value?.gscdumpSiteId)
 
@@ -44,6 +44,7 @@ export function useSite(pageTitle?: string) {
     siteId,
     site,
     siteStatus,
+    refreshSite,
     gscdumpSiteId,
     siteName,
     isNotConnected,

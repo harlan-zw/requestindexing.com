@@ -41,7 +41,7 @@ definePageMeta({
   icon: 'i-lucide-layout-dashboard',
 })
 
-const { siteId, site, siteName, gscdumpSiteId, isNotConnected, isRefused: siteIsRefused, isAwaitingLink: siteIsAwaitingLink, isPermissionLost: siteIsPermissionLost, isLifecycleSettled, hold, gscData, gscError, gscStatusError, refreshGscStatus } = useSite('Indexing')
+const { siteId, site, siteStatus, refreshSite, siteName, gscdumpSiteId, isNotConnected, isRefused: siteIsRefused, isAwaitingLink: siteIsAwaitingLink, isPermissionLost: siteIsPermissionLost, isLifecycleSettled, hold, gscData, gscError, gscStatusError, refreshGscStatus } = useSite('Indexing')
 const isRefused = computed(() => Boolean(siteIsRefused?.value || (!gscdumpSiteId.value && site.value?.syncStatus === 'refused')))
 const isAwaitingLink = computed(() => Boolean(siteIsAwaitingLink?.value && !isRefused.value && !gscdumpSiteId.value))
 const isPermissionLost = computed(() => Boolean(siteIsPermissionLost?.value || gscData.value?.permissionLost))
@@ -232,6 +232,8 @@ async function retryOverview() {
     return
   retryingOverview.value = true
   try {
+    if (!site.value)
+      await refreshSite?.()
     await Promise.all([
       refreshGscStatus(),
       refreshDiagnostics(),
@@ -354,7 +356,8 @@ const overviewModel = computed(() => {
 const overviewLoading = computed(() =>
   !overviewModel.value
   && !overviewError.value
-  && ((!isLifecycleSettled.value && !!gscdumpSiteId.value)
+  && ((!site.value && (siteStatus?.value === 'pending' || siteStatus?.value === 'idle'))
+    || (!isLifecycleSettled.value && !!gscdumpSiteId.value)
     || [diagnosticsStatus.value, sitemapsStatus.value].some(status => status === 'pending' || status === 'idle')),
 )
 const diagnosisAlertCard = computed(() =>

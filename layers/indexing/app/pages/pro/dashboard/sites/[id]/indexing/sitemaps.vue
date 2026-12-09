@@ -42,7 +42,7 @@ definePageMeta({
   icon: 'i-lucide-map',
 })
 
-const { siteId, gscdumpSiteId, site, isRefused: siteIsRefused, isAwaitingLink: siteIsAwaitingLink, isLifecycleSettled, gscData, gscError, gscStatusError, refreshGscStatus } = useSite('Sitemaps')
+const { siteId, gscdumpSiteId, site, refreshSite, isRefused: siteIsRefused, isAwaitingLink: siteIsAwaitingLink, isLifecycleSettled, gscData, gscError, gscStatusError, refreshGscStatus } = useSite('Sitemaps')
 const isRefused = computed(() => Boolean(siteIsRefused?.value || (!gscdumpSiteId.value && site.value?.syncStatus === 'refused')))
 const isAwaitingLink = computed(() => Boolean(siteIsAwaitingLink?.value && !isRefused.value && !gscdumpSiteId.value))
 const route = useRoute()
@@ -353,6 +353,8 @@ async function retrySitemaps() {
     return
   retryingSitemaps.value = true
   try {
+    if (!site.value)
+      await refreshSite?.()
     await Promise.all([refreshGscStatus(), refreshDiscoveryEvidence(), refreshChanges(), refreshLiveness()])
   }
   finally {

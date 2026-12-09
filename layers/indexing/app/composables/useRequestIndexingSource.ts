@@ -77,8 +77,8 @@ function portfolioKey(prefix: string, sites: readonly IndexingSite[]): string {
  */
 function useCohorts(site: SiteInput): IndexingRead<IndexCohortsResponse> {
   const proFetch = useProFetch()
-  const urls = useProGscdumpIndexingUrls(computed(() => dataId(site)), { limit: INDEXING_OVERVIEW_URLS_LIMIT }, { immediate: !!dataId(site), dedupe: 'defer' })
-  const diagnostics = useProGscdumpIndexingDiagnostics(computed(() => dataId(site)), { immediate: !!dataId(site), dedupe: 'defer' })
+  const urls = useProGscdumpIndexingUrls(computed(() => dataId(site)), { limit: INDEXING_OVERVIEW_URLS_LIMIT }, { dedupe: 'defer' })
+  const diagnostics = useProGscdumpIndexingDiagnostics(computed(() => dataId(site)), { dedupe: 'defer' })
   return useAsyncData<IndexCohortsResponse | null>(
     computed(() => `indexing-cohorts:${toValue(site)?.id ?? ''}`),
     async () => {
@@ -123,7 +123,7 @@ function useUrls(site: SiteInput, params: MaybeRefOrGetter<IndexingUrlsReadParam
   const gscdumpRead = useProGscdumpIndexingUrls(
     computed(() => cohort.value ? '' : dataId(site)),
     gscdumpParams,
-    { immediate: !!dataId(site) && !cohort.value, seedFromSsrPayload: true },
+    { seedFromSsrPayload: true },
   )
   const cohortRead = useAsyncData<GscdumpIndexingUrlsResponse | null>(
     computed(() => `indexing-cohort-urls:${toValue(site)?.id ?? ''}:${cohort.value ? indexCohortFilterValue(cohort.value) : ''}:${JSON.stringify(gscdumpParams.value)}`),
@@ -198,7 +198,7 @@ function useChangesRollup(portfolio: () => readonly IndexingSite[]): IndexingRea
 export function useRequestIndexingSource(options: RequestIndexingSourceOptions = {}): IndexingSource {
   const { portfolio, canInspect = true } = options
   return {
-    diagnostics: site => useProGscdumpIndexingDiagnostics(computed(() => dataId(site)), { immediate: !!dataId(site) }),
+    diagnostics: site => useProGscdumpIndexingDiagnostics(computed(() => dataId(site))),
     urls: (site, params) => useUrls(site, params),
     diagnose: input => diagnoseIndexing(input),
     ...(canInspect
@@ -213,7 +213,6 @@ export function useRequestIndexingSource(options: RequestIndexingSourceOptions =
     // Site id, which reads nothing.
     canonicalMismatches: (site, enabled) => useProGscdumpCanonicalMismatches(
       computed(() => toValue(enabled) ? dataId(site) : ''),
-      { immediate: !!dataId(site) && toValue(enabled) },
     ),
     cohorts: site => useCohorts(site),
     // Built from the receipt lists until gscdump.com serves the Submission

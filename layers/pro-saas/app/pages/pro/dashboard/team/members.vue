@@ -53,9 +53,12 @@ const inviteCopy = useProShellCopy().invite
 const inviteOpen = ref(false)
 
 interface PendingInvitation { teamInvitationId: number, email: string, role: TeamRole, token: string, expiresAt: string | number }
-const { data: pending, refresh: refreshPending } = useLazyFetch<{ invitations: PendingInvitation[] }>(
-  () => `/api/pro/teams/${teamId.value}/invitations`,
-  { $fetch: proFetch, server: false, immediate: !!teamId.value, watch: [teamId] },
+const { data: pending, refresh: refreshPending } = useAsyncData<{ invitations: PendingInvitation[] }>(
+  () => `team-invitations:${teamId.value ?? 'none'}`,
+  () => teamId.value
+    ? proFetch<{ invitations: PendingInvitation[] }>(`/api/pro/teams/${teamId.value}/invitations`)
+    : Promise.resolve({ invitations: [] }),
+  { server: false, watch: [teamId] },
 )
 const pendingInvitations = computed(() => pending.value?.invitations ?? [])
 
