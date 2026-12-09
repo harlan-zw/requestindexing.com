@@ -14,6 +14,7 @@ import { ProError } from '#layers/pro-saas/shared/errors'
 const bodySchema = z.object({
   url: z.string().trim().min(1).max(2048),
   propertyUrl: z.string().min(1).max(2048).optional(),
+  keepHost: z.boolean().optional(),
 })
 
 /**
@@ -30,7 +31,7 @@ export default defineProApiHandler({
     .get()
 
   const task = body.propertyUrl ? await loadPageTask(event) : null
-  const result = await registerSite(event, ctx, { url: body.url, propertyUrl: body.propertyUrl, ...(task?._tag === 'Available' && task.task.ownerId === caller.user.id ? { pageUrl: task.task.url } : {}) }, {
+  const result = await registerSite(event, ctx, { url: body.url, propertyUrl: body.propertyUrl, keepHost: body.keepHost, ...(task?._tag === 'Available' && task.task.ownerId === caller.user.id ? { pageUrl: task.task.url } : {}) }, {
     readSiteAllowance: async () => {
       const read = await readOptionalUserEntitlements(user?.gscdumpUserId, useGscdumpClient)
       if (read._tag === 'Unavailable')

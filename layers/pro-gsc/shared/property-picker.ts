@@ -6,7 +6,9 @@
 // branches inline in the template; here they are a pure function, so the
 // wizard's skip and the template read one answer.
 
+import { detectPreviewSiteSignals, isKnownPreviewHost } from '@nuxtseo/pro-shell/shared/preview-site'
 import { isVerifiedGscPermission } from 'gscdump'
+import { pagePropertyCoversUrl } from '#layers/pro-saas/shared/page-task'
 import { parseSiteUrlInput } from '#layers/pro-saas/shared/site-url'
 
 type QueryStatus = 'idle' | 'pending' | 'success' | 'error'
@@ -23,6 +25,8 @@ export interface PickerProperty {
   domain: string
   /** Google lists the property for this account but has not verified it. */
   verified: boolean
+  /** Ephemeral preview or staging mirror demoted below real production hosts. */
+  preview: boolean
 }
 
 export type PropertyPickerState
@@ -69,13 +73,35 @@ function rank(siteUrl: string): number {
   return siteUrl.startsWith('https://') ? 1 : 2
 }
 
+const EXTRA_PREVIEW_SUFFIXES = [
+  '.lovable.app',
+  '.bolt.host',
+] as const
+
+/** True when a host looks like an ephemeral preview or staging mirror. */
+export function isPreviewMirrorHost(host: string): boolean {
+  const lower = host.trim().toLowerCase().replace(/\.+$/, '')
+  if (!lower)
+    return false
+  if (EXTRA_PREVIEW_SUFFIXES.some(suffix => lower.endsWith(suffix) && lower.length > suffix.length))
+    return true
+  if (isKnownPreviewHost(lower))
+    return true
+  return detectPreviewSiteSignals({ url: lower }).classification === 'likely_preview'
+}
+
 function pickerProperties(response: PropertyPickerResponse, connectedDomains: ReadonlySet<string>): PickerProperty[] {
   const byDomain = new Map<string, PickerProperty>()
   for (const property of response.properties) {
     const parsed = parseSiteUrlInput(property.siteUrl)
     if (parsed._tag === 'Err' || connectedDomains.has(parsed.domain))
       continue
-    const candidate = { siteUrl: property.siteUrl, domain: parsed.domain, verified: isVerifiedGscPermission(property.permissionLevel) }
+    const candidate: PickerProperty = {
+      siteUrl: property.siteUrl,
+      domain: parsed.domain,
+      verified: isVerifiedGscPermission(property.permissionLevel),
+      preview: isPreviewMirrorHost(parsed.domain),
+    }
     const current = byDomain.get(parsed.domain)
     // A verified row beats an unverified one, then the wider property wins.
     if (!current
@@ -84,7 +110,11 @@ function pickerProperties(response: PropertyPickerResponse, connectedDomains: Re
       byDomain.set(parsed.domain, candidate)
     }
   }
-  return [...byDomain.values()].sort((a, b) => Number(b.verified) - Number(a.verified) || a.domain.localeCompare(b.domain))
+  return [...byDomain.values()].sort((a, b) =>
+    Number(b.verified) - Number(a.verified)
+    || Number(a.preview) - Number(b.preview)
+    || a.domain.localeCompare(b.domain),
+  )
 }
 
 export function projectPropertyPicker(input: PropertyPickerInput): PropertyPickerState {
@@ -131,8 +161,42 @@ export function filterPickerProperties(properties: readonly PickerProperty[], qu
   return properties.filter(property =>
     property.domain.toLowerCase().includes(normalized)
     || property.siteUrl.toLowerCase().includes(normalized)
-    || propertyKindLabel(property.siteUrl).toLowerCase().includes(normalized),
+    || propertyKindLabel(property.siteUrl).toLowerCase().includes(normalized)
+    || (property.preview && ('preview'.includes(normalized) || 'staging'.includes(normalized))),
   )
+}
+
+export type ConnectRedirectGuard
+  = | { readonly _tag: 'already-connected', readonly from: string, readonly to: string }
+    | { readonly _tag: 'connect-target', readonly from: string, readonly to: string, readonly targetSiteUrl: string }
+    | { readonly _tag: 'verify-target', readonly from: string, readonly to: string }
+
+function verifiedPropertyCoversTargetOrigin(siteUrl: string, targetHost: string): boolean {
+  const normalizedTarget = targetHost.trim().toLowerCase().replace(/\.+$/, '')
+  if (!normalizedTarget)
+    return false
+  return pagePropertyCoversUrl(`https://${normalizedTarget}/`, siteUrl)
+}
+
+/**
+ * Classifies what Connect a Site should recommend when a chosen host
+ * permanently redirects to its apex/www sibling or a migrated custom domain.
+ */
+export function resolveConnectRedirectGuard(input: {
+  readonly from: string
+  readonly to: string
+  readonly properties: ReadonlyArray<{ siteUrl: string, permissionLevel: string }>
+  readonly connectedDomains: ReadonlySet<string>
+}): ConnectRedirectGuard {
+  if (input.connectedDomains.has(input.to))
+    return { _tag: 'already-connected', from: input.from, to: input.to }
+  const covering = input.properties
+    .filter(property => isVerifiedGscPermission(property.permissionLevel) && verifiedPropertyCoversTargetOrigin(property.siteUrl, input.to))
+    .sort((a, b) => rank(a.siteUrl) - rank(b.siteUrl))
+  const best = covering[0]
+  if (best)
+    return { _tag: 'connect-target', from: input.from, to: input.to, targetSiteUrl: best.siteUrl }
+  return { _tag: 'verify-target', from: input.from, to: input.to }
 }
 
 /**

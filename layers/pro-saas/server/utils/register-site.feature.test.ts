@@ -281,4 +281,18 @@ describe('registerSite and Search Console ownership', () => {
       gscProperty: expect.objectContaining({ siteUrl: 'sc-domain:example.com' }),
     }))
   })
+
+  it('keeps the explicitly requested host when keepHost is true', async () => {
+    const probeCanonicalHost = vi.fn(async () => ({ _tag: 'host-redirects' as const, from: 'example.com', to: 'www.example.com' }))
+    const result = await registerSite({} as H3Event, ctx, { url: 'sc-domain:example.com', keepHost: true }, {
+      readSiteAllowance: async () => ({ _tag: 'Uncapped' }),
+      readSearchConsoleProperties: owns(property('sc-domain:example.com')),
+      probeCanonicalHost,
+    })
+
+    expect(result._tag).toBe('Ok')
+    if (result._tag === 'Ok')
+      expect(result.site.domain).toBe('example.com')
+    expect(probeCanonicalHost).not.toHaveBeenCalled()
+  })
 })

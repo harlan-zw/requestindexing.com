@@ -36,6 +36,7 @@ const failed = ref(false)
 const view = computed(() => viewAutomaticSending(connection))
 const isOn = computed(() => connection._tag !== 'disconnected' && connection.automaticSending._tag === 'on')
 const switchDisabled = computed(() => !canWrite || busy.value || connection._tag === 'disconnected' || (!isOn.value && preventTurnOn))
+const showTurnOnAction = computed(() => !bare && connection._tag === 'connected' && !isOn.value && canWrite)
 const lines = computed(() => describeAutomaticSending(view.value))
 
 async function change(value: boolean) {
@@ -87,6 +88,19 @@ async function change(value: boolean) {
     <p v-for="line in lines" :key="line" class="text-base text-muted">
       {{ line }}
     </p>
+    <div v-if="showTurnOnAction">
+      <UiButton
+        purpose="cta"
+        size="sm"
+        class="min-h-11"
+        :disabled="switchDisabled"
+        :loading="busy"
+        data-testid="indexnow-turn-on-automatic-sending"
+        @click="change(true)"
+      >
+        Turn on automatic sending
+      </UiButton>
+    </div>
     <p v-if="failed" role="status" class="text-base text-error">
       {{ AUTOMATIC_SENDING_COPY.changeFailed }}
     </p>

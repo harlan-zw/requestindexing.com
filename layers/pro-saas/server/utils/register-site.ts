@@ -19,6 +19,8 @@ export interface RegisterSiteInput {
   url: string
   propertyUrl?: string
   pageUrl?: string
+  /** Keep the requested host without auto-promoting apex <-> www redirects. */
+  keepHost?: boolean
 }
 
 export interface RegisterSiteDeps {
@@ -108,7 +110,7 @@ export async function registerSite(
     return { _tag: 'PropertyRefused', refusal: match.refusal }
 
   let target = parsed
-  if (deps.probeCanonicalHost && !input.pageUrl && match.property.siteUrl.startsWith('sc-domain:')) {
+  if (deps.probeCanonicalHost && !input.pageUrl && !input.keepHost && match.property.siteUrl.startsWith('sc-domain:')) {
     const redirect = await deps.probeCanonicalHost(parsed.domain)
     if (redirect && redirect.to !== parsed.domain && matchGscSite(`https://${redirect.to}`, match.property.siteUrl)) {
       target = { _tag: 'Ok', domain: redirect.to, origin: `https://${redirect.to}` }

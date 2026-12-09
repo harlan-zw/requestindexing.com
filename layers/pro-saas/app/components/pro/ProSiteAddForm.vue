@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SiteAllowance } from '#layers/pro-gsc/shared/free-allowance'
 
-import type { PropertyPickerResponse } from '#layers/pro-gsc/shared/property-picker'
+import type { ConnectRedirectGuard, PropertyPickerResponse } from '#layers/pro-gsc/shared/property-picker'
 import { useIntervalFn } from '@vueuse/core'
 import { isVerifiedGscPermission, pickBestGscProperty } from 'gscdump'
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
@@ -15,6 +15,7 @@ import {
   PROPERTY_PICKER_FILTER_THRESHOLD,
   propertyKindLabel,
   propertyPickerBlocksConnect,
+  resolveConnectRedirectGuard,
 } from '#layers/pro-gsc/shared/property-picker'
 import { sitePropertyRefusalMessage } from '#layers/pro-gsc/shared/site-property'
 import { PAGE_SETUP_COPY, pagePropertyCoversUrl } from '#layers/pro-saas/shared/page-task'
@@ -224,6 +225,7 @@ const targetRefusal = computed(() => {
 
 const url = ref('')
 const submitting = ref<string | null>(null)
+const pendingRedirect = ref<{ guard: ConnectRedirectGuard, source: 'field' | 'list', origin: string } | null>(null)
 // A refusal shows where the attempt started: under the field for a typed
 // address, above the list for a row. `domain` is set when Add and verify can
 // fix the refusal: no property covers the address, or its property is not
@@ -250,10 +252,25 @@ function visibleError(source: 'field' | 'list'): string | undefined {
 const fieldError = computed(() => visibleError('field') || typedError.value || undefined)
 const listError = computed(() => visibleError('list'))
 
-async function connect(value: string, source: 'field' | 'list') {
+async function checkHostRedirect(domain: string): Promise<{ _tag: 'host-redirects', from: string, to: string } | null> {
+  const res = await getAppFetch()<{ redirect?: { _tag: 'host-redirects', from: string, to: string } | null }>('/api/pro/gsc-host-check', {
+    query: { host: domain },
+  }).catch(() => {
+    // Advisory connect-time redirect hint; connecting proceeds if the probe fails.
+    return null
+  })
+  return res?.redirect?._tag === 'host-redirects' && res.redirect.to !== domain ? res.redirect : null
+}
+
+async function connect(
+  value: string,
+  source: 'field' | 'list',
+  options: { skipRedirectCheck?: boolean, keepHost?: boolean } = {},
+) {
   if (submitting.value || atLimit.value)
     return
   connectError.value = null
+  pendingRedirect.value = null
 
   const parsed = parseSiteUrlInput(value)
   if (parsed._tag === 'Err') {
@@ -263,7 +280,29 @@ async function connect(value: string, source: 'field' | 'list') {
 
   submitting.value = parsed.domain
   try {
-    const { site } = await getAppFetch()<{ site: { id: string, domain: string | null } }>('/api/pro/sites', { method: 'POST', body: { url: parsed.origin, ...(targetUrl && selectedProperty.value ? { propertyUrl: selectedProperty.value } : {}) } })
+    if (!options.skipRedirectCheck && !targetUrl) {
+      const redirect = await checkHostRedirect(parsed.domain)
+      if (redirect) {
+        pendingRedirect.value = {
+          guard: resolveConnectRedirectGuard({
+            from: redirect.from,
+            to: redirect.to,
+            properties: gsc.value?.properties ?? [],
+            connectedDomains: connectedDomains.value,
+          }),
+          source,
+          origin: parsed.origin,
+        }
+        return
+      }
+    }
+
+    const body: { url: string, propertyUrl?: string, keepHost?: boolean } = {
+      url: parsed.origin,
+      ...(targetUrl && selectedProperty.value ? { propertyUrl: selectedProperty.value } : {}),
+      ...(options.keepHost ? { keepHost: true } : {}),
+    }
+    const { site } = await getAppFetch()<{ site: { id: string, domain: string | null } }>('/api/pro/sites', { method: 'POST', body })
     url.value = ''
     await rereadAfterConnect()
     toast.add({ title: `Connected ${parsed.domain}`, color: 'success' })
@@ -361,6 +400,68 @@ async function connect(value: string, source: 'field' | 'list') {
       </div>
 
       <ProAlert v-if="listError" color="error" :title="listError" />
+
+      <div
+        v-if="pendingRedirect"
+        class="space-y-3 rounded-lg border border-warning/40 bg-elevated p-4"
+        data-testid="gsc-connect-redirect-warning"
+        role="alert"
+      >
+        <div class="space-y-1">
+          <p class="text-sm font-medium text-highlighted">
+            {{ pendingRedirect.guard.from }} redirects to {{ pendingRedirect.guard.to }}
+          </p>
+          <p class="text-sm text-muted">
+            <template v-if="pendingRedirect.guard._tag === 'already-connected'">
+              {{ pendingRedirect.guard.to }} is already connected to this Team. Search Console data, sitemaps, and automatic sending follow the exact host.
+            </template>
+            <template v-else-if="pendingRedirect.guard._tag === 'connect-target'">
+              Search Console data, sitemaps, and automatic sending follow the exact host. Connect {{ pendingRedirect.guard.to }} to track the canonical host.
+            </template>
+            <template v-else>
+              Search Console data, sitemaps, and automatic sending follow the exact host. Verify {{ pendingRedirect.guard.to }} in Search Console first, or connect {{ pendingRedirect.guard.from }} anyway.
+            </template>
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <UButton
+            v-if="pendingRedirect.guard._tag === 'connect-target'"
+            color="primary"
+            size="sm"
+            class="min-h-11"
+            :label="`Connect ${pendingRedirect.guard.to}`"
+            :loading="submitting === pendingRedirect.guard.to"
+            :disabled="atLimit || !!submitting"
+            @click="connect(`https://${pendingRedirect.guard.to}`, pendingRedirect.source, { skipRedirectCheck: true })"
+          />
+          <ProGscAddVerify
+            v-else-if="pendingRedirect.guard._tag === 'verify-target'"
+            :domain="pendingRedirect.guard.to"
+            :gsc-return-to="gscReturnTo"
+            :label="`Verify ${pendingRedirect.guard.to}`"
+            @verified="pendingRedirect = null"
+          />
+          <UButton
+            color="neutral"
+            variant="subtle"
+            size="sm"
+            class="min-h-11"
+            :label="`Connect ${pendingRedirect.guard.from} anyway`"
+            :loading="submitting === pendingRedirect.guard.from"
+            :disabled="atLimit || !!submitting"
+            @click="connect(pendingRedirect.origin, pendingRedirect.source, { skipRedirectCheck: true, keepHost: true })"
+          />
+          <UButton
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            class="min-h-11"
+            label="Cancel"
+            :disabled="!!submitting"
+            @click="pendingRedirect = null"
+          />
+        </div>
+      </div>
 
       <p v-if="picker._tag === 'Loading'" class="text-sm text-muted" role="status" aria-live="polite">
         Reading your Search Console properties.
@@ -475,9 +576,21 @@ async function connect(value: string, source: 'field' | 'list') {
                   :label="propertyKindLabel(property.siteUrl)"
                   class="shrink-0"
                 />
+                <UBadge
+                  v-if="property.preview"
+                  color="warning"
+                  variant="subtle"
+                  size="sm"
+                  label="Preview"
+                  class="shrink-0"
+                  data-testid="gsc-property-preview-badge"
+                />
               </div>
               <div v-if="!property.verified" class="text-xs text-warning">
                 Unverified for this Google account. Select Verify here, or verify it in Search Console and refresh the list.
+              </div>
+              <div v-else-if="property.preview" class="text-xs text-muted">
+                Preview or staging host. Connect your production domain first if you have one.
               </div>
             </div>
             <ProGscAddVerify

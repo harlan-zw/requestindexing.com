@@ -4,9 +4,25 @@ import { decodeDisplayPath } from './url-display'
 
 export type IndexNowVerificationDiagnostic = IndexNowVerificationDiagnosticV1
 
+export type IndexNowUnsupportedPlatform = 'blogger' | 'canva' | 'wix' | 'wordpress-com'
+
 export interface IndexNowUnsupportedHostNotice {
+  readonly platform: IndexNowUnsupportedPlatform
   readonly title: string
   readonly detail: string
+  readonly guidance: string
+}
+
+export type IndexNowWordPressPlugin = 'aioseo' | 'rank-math' | 'yoast' | 'indexnow'
+
+export type IndexNowHostHint
+  = | { readonly _tag: 'unsupported', readonly platform: 'wix' | 'canva' | 'blogger' }
+    | { readonly _tag: 'wordpress', readonly plugin: IndexNowWordPressPlugin, readonly existingKeyLocation: string | null }
+
+export interface IndexNowWordPressNotice {
+  readonly title: string
+  readonly detail: string
+  readonly existingKeyLocation: string | null
 }
 
 export interface IndexNowVerificationFailure {
@@ -17,24 +33,88 @@ export interface IndexNowVerificationFailure {
 }
 
 const BLOGGER_HOST_RE = /\.blogspot\.[a-z.]{2,}$/i
+const CANVA_HOST_RE = /\.canva\.site$/i
+const WIX_HOST_RE = /\.(?:wixsite\.com|wixstudio\.(?:com|io))$/i
 const WORDPRESS_COM_HOST_RE = /\.wordpress\.com$/i
+const CHAT_BUILDER_HOST_RE = /\.(?:lovable\.app|bolt\.host|v0\.dev)$/i
+
+export function unsupportedHostNoticeForPlatform(platform: IndexNowUnsupportedPlatform): IndexNowUnsupportedHostNotice {
+  switch (platform) {
+    case 'blogger':
+      return {
+        platform: 'blogger',
+        title: 'Blogger hosts cannot serve root key files',
+        detail: 'Blogger (blogspot.com) does not allow hosting a plain-text file at the site root, so IndexNow verification cannot pass on this host.',
+        guidance: 'Import your site into Bing Webmaster Tools from Search Console to notify Bing, or move to a custom domain that serves root static files.',
+      }
+    case 'canva':
+      return {
+        platform: 'canva',
+        title: 'Canva Websites cannot serve root key files',
+        detail: 'Canva Websites (canva.site) block plain-text files at the site root, so IndexNow verification cannot pass on this host.',
+        guidance: 'Import your site into Bing Webmaster Tools from Search Console to notify Bing, or move to a custom host that serves root static files.',
+      }
+    case 'wix':
+      return {
+        platform: 'wix',
+        title: 'Wix hosts cannot serve custom root key files',
+        detail: 'Wix and Wix Studio block uploading plain-text files at the site root, so external IndexNow keys cannot verify on this host.',
+        guidance: 'Turn on Wix\'s built-in IndexNow integration in Wix SEO settings, or import your site into Bing Webmaster Tools from Search Console.',
+      }
+    case 'wordpress-com':
+      return {
+        platform: 'wordpress-com',
+        title: 'WordPress.com hosts cannot serve root key files',
+        detail: 'Hosted WordPress.com subdomains (wordpress.com) do not allow serving a plain-text file at the site root, so IndexNow verification cannot pass on this host.',
+        guidance: 'Import your site into Bing Webmaster Tools from Search Console to notify Bing, or move to a custom host that serves root static files.',
+      }
+  }
+}
 
 /** Detect hosted platforms that cannot serve root static `.txt` key files. */
 export function detectUnsupportedIndexNowHost(host: string): IndexNowUnsupportedHostNotice | null {
   const normalized = host.trim().replace(/\.+$/, '')
-  if (BLOGGER_HOST_RE.test(normalized)) {
-    return {
-      title: 'Blogger hosts cannot serve root key files',
-      detail: 'Blogger (blogspot.com) does not allow hosting a plain-text file at the site root, so IndexNow verification cannot pass on this host.',
-    }
-  }
-  if (WORDPRESS_COM_HOST_RE.test(normalized)) {
-    return {
-      title: 'WordPress.com hosts cannot serve root key files',
-      detail: 'Hosted WordPress.com subdomains (wordpress.com) do not allow serving a plain-text file at the site root, so IndexNow verification cannot pass on this host.',
-    }
-  }
+  if (BLOGGER_HOST_RE.test(normalized))
+    return unsupportedHostNoticeForPlatform('blogger')
+  if (CANVA_HOST_RE.test(normalized))
+    return unsupportedHostNoticeForPlatform('canva')
+  if (WIX_HOST_RE.test(normalized))
+    return unsupportedHostNoticeForPlatform('wix')
+  if (WORDPRESS_COM_HOST_RE.test(normalized))
+    return unsupportedHostNoticeForPlatform('wordpress-com')
   return null
+}
+
+/** True when a host runs on an AI chat builder (Lovable, Bolt, v0). */
+export function isChatBuilderHost(host: string): boolean {
+  const normalized = host.trim().replace(/\.+$/, '')
+  return CHAT_BUILDER_HOST_RE.test(normalized)
+}
+
+const WORDPRESS_PLUGIN_NAMES: Record<IndexNowWordPressPlugin, string> = {
+  'aioseo': 'All in One SEO (AIOSEO)',
+  'rank-math': 'Rank Math',
+  'yoast': 'Yoast SEO',
+  'indexnow': 'WordPress IndexNow',
+}
+
+/** Concise guidance when a WordPress SEO or IndexNow plugin is detected. */
+export function describeWordPressIndexNowNotice(
+  hint: Extract<IndexNowHostHint, { _tag: 'wordpress' }>,
+): IndexNowWordPressNotice {
+  const name = WORDPRESS_PLUGIN_NAMES[hint.plugin]
+  if (hint.existingKeyLocation) {
+    return {
+      title: `${name} detected on this WordPress Site`,
+      detail: `An existing IndexNow key file was found at ${hint.existingKeyLocation}. Paste that existing key below instead of creating a second one.`,
+      existingKeyLocation: hint.existingKeyLocation,
+    }
+  }
+  return {
+    title: `${name} detected on this WordPress Site`,
+    detail: `If ${name} already manages an IndexNow key in WordPress, paste that existing key below instead of creating a second one.`,
+    existingKeyLocation: null,
+  }
 }
 
 export function formatIndexNowDiagnostic(diagnostic: IndexNowVerificationDiagnostic | null | undefined): string | null {
@@ -210,21 +290,65 @@ export interface IndexNowAgentPromptInput {
   readonly diagnostic?: IndexNowVerificationDiagnostic | null
 }
 
+function isSafePathSegment(segment: string): boolean {
+  return Boolean(segment)
+    && segment !== '.'
+    && segment !== '..'
+    && segment.trim() === segment
+    && !segment.endsWith('.')
+    && !/[<>:"/\\|?*]/.test(segment)
+    && !Array.from(segment).some(character => character.charCodeAt(0) < 32)
+}
+
+function resolvePublicKeyFilePath(address: string, filename: string | null | undefined, requiresRouteHelp?: boolean): string | null {
+  if (requiresRouteHelp)
+    return null
+  const parsed = URL.parse(address)
+  if (!parsed)
+    return filename && isSafePathSegment(filename) ? `public/${filename}` : null
+  if (parsed.search || parsed.hash)
+    return null
+  const rawSegments = parsed.pathname.split('/').filter(Boolean)
+  if (!rawSegments.length)
+    return null
+  const decoded: string[] = []
+  for (const raw of rawSegments) {
+    try {
+      const segment = decodeURIComponent(raw)
+      if (!isSafePathSegment(segment))
+        return null
+      decoded.push(segment)
+    }
+    catch {
+      return null
+    }
+  }
+  return `public/${decoded.join('/')}`
+}
+
+function promptPathWithQuery(address: string, filename: string | null | undefined): string {
+  const parsed = URL.parse(address)
+  if (!parsed)
+    return `/${filename ?? 'indexnow-key.txt'}`
+  return `${parsed.pathname}${parsed.search}`
+}
+
 /**
  * Builds a copy-ready setup prompt for a coding agent (Claude Code, Cursor,
  * Codex, etc.) so the user can delegate IndexNow key-file setup in one paste.
  */
 export function buildIndexNowAgentPrompt(input: IndexNowAgentPromptInput): string {
-  const pathname = URL.parse(input.address)?.pathname ?? `/${input.filename ?? 'indexnow-key.txt'}`
+  const pathname = promptPathWithQuery(input.address, input.filename)
+  const publicPath = resolvePublicKeyFilePath(input.address, input.filename, input.requiresRouteHelp)
   const failure = describeIndexNowVerificationFailure(input.failureReason, input.host, input.diagnostic)
   const failureLine = failure
     ? `Last verification check failed: ${failure.title}${failure.observed ? ` (${failure.observed})` : ''}. ${failure.detail}`
     : null
 
   if (input.key) {
-    const placement = input.requiresRouteHelp || !input.filename
+    const placement = !publicPath
       ? `Add a route that serves this key as UTF-8 plain text (Content-Type: text/plain; charset=utf-8) at ${pathname}.`
-      : `In Nuxt, Vite, Next.js, or Astro, save it at public/${input.filename} so it is served at ${pathname}.`
+      : `In Nuxt, Vite, Next.js, or Astro, save it at ${publicPath} so it is served at ${pathname}.`
     return [
       `Set up IndexNow key verification for ${input.host}.`,
       ...(failureLine ? ['', failureLine] : []),
@@ -233,7 +357,7 @@ export function buildIndexNowAgentPrompt(input: IndexNowAgentPromptInput): strin
       input.key,
       `2. ${placement}`,
       '3. Deploy the change and verify the live response without following redirects:',
-      `curl -i -sS ${input.address}`,
+      `curl -i -sS '${input.address.replaceAll('\'', '\'\\\'\'')}'`,
       '4. Confirm HTTP 200 and that the body matches the key exactly, then return to Request Indexing to verify the key file.',
     ].join('\n')
   }
@@ -247,6 +371,45 @@ export function buildIndexNowAgentPrompt(input: IndexNowAgentPromptInput): strin
     '3. Deploy the change and verify the live response without following redirects:',
     `curl -i -sS ${input.address}`,
     '4. Return to Request Indexing and click "Verify key".',
+  ].join('\n')
+}
+
+/**
+ * Builds a one-paste setup prompt for AI chat builders (Lovable, Bolt, v0)
+ * that requires no shell or `curl` commands.
+ */
+export function buildIndexNowChatBuilderPrompt(input: IndexNowAgentPromptInput): string {
+  const pathname = promptPathWithQuery(input.address, input.filename)
+  const publicPath = resolvePublicKeyFilePath(input.address, input.filename, input.requiresRouteHelp)
+  const failure = describeIndexNowVerificationFailure(input.failureReason, input.host, input.diagnostic)
+  const failureLine = failure
+    ? `Last verification check failed: ${failure.title}${failure.observed ? ` (${failure.observed})` : ''}. ${failure.detail}`
+    : null
+
+  if (input.key) {
+    const fileInstruction = !publicPath
+      ? `Serve a plain-text response (Content-Type: text/plain) at ${pathname} on ${input.host}.`
+      : `Create a plain-text file at ${publicPath} so it is served at ${input.address}.`
+    return [
+      fileInstruction,
+      ...(failureLine ? ['', failureLine] : []),
+      '',
+      'Put only this exact IndexNow key in the file, with no HTML, quotes, or extra lines:',
+      input.key,
+      '',
+      `Publish the site, then open ${input.address} in a browser to confirm it shows only that key.`,
+    ].join('\n')
+  }
+
+  const updateInstruction = publicPath
+    ? `Place the file at ${publicPath} so ${pathname} returns only the saved IndexNow key, then publish the site and verify it in Request Indexing.`
+    : `Serve ${pathname} as UTF-8 plain text returning only the saved IndexNow key, then publish the site and verify it in Request Indexing.`
+
+  return [
+    `Update the IndexNow key file at ${input.address} so it serves UTF-8 plain text (no HTML or redirect).`,
+    ...(failureLine ? ['', failureLine] : []),
+    '',
+    updateInstruction,
   ].join('\n')
 }
 

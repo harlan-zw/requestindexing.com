@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { IndexNowConnectionV1, IndexNowSubmissionReceiptV1 } from '@gscdump/contracts/v1/http'
 import type { GscdumpV1OperationResponse } from '@gscdump/sdk/v1'
+import type { IndexNowHostHint } from '#layers/indexing/shared/indexnow-onboarding'
 import { indexNowConfigureV1Schema, indexNowKeyV1Schema, indexNowSubmitV1Schema } from '@gscdump/contracts/v1/http'
 import { isGscdumpV1Error } from '@gscdump/sdk/v1'
 import { formatGroupedNumber } from '@nuxtseo/design-system/app/composables/formatting'
@@ -19,10 +20,14 @@ import {
 } from '#layers/indexing/app/utils/indexnow-draft-key'
 import {
   buildIndexNowAgentPrompt,
+  buildIndexNowChatBuilderPrompt,
   decodeIndexNowKeyFilename,
   describeIndexNowVerificationFailure,
+  describeWordPressIndexNowNotice,
   detectUnsupportedIndexNowHost,
   indexNowChangedUrlSample,
+  isChatBuilderHost,
+  unsupportedHostNoticeForPlatform,
 } from '#layers/indexing/shared/indexnow-onboarding'
 import { shouldTurnOnAutomaticSending } from '#layers/indexing/shared/submissions'
 import { AUTOMATIC_SENDING_COPY, INDEXNOW_RECEIPT_LABELS, SUBMISSIONS_COPY } from '#layers/indexing/shared/submissions-copy'
@@ -69,7 +74,8 @@ const editingKey = ref(false)
 const key = ref('')
 const keyLocation = ref('')
 const customAddressOpen = ref(false)
-const setupMethod = ref<'agent' | 'manual'>('agent')
+const setupMethod = ref<'agent' | 'chat-builder' | 'manual'>('agent')
+const hostHint = shallowRef<IndexNowHostHint | null>(null)
 const savedFile = shallowRef<KeyFile | null>(null)
 const createKey = customAlphabet('0123456789abcdef', 32)
 const urlInput = ref('')
@@ -149,11 +155,39 @@ const draftAgentPrompt = computed(() => {
   })
 })
 
-const unsupportedHostNotice = computed(() =>
+const draftChatBuilderPrompt = computed(() => {
+  if (!setup.value || draft.value._tag !== 'ready')
+    return ''
+  return buildIndexNowChatBuilderPrompt({
+    host: setup.value.host,
+    address: draft.value.file.address,
+    filename: draft.value.file.name,
+    key: draft.value.file.key,
+    requiresRouteHelp: draft.value.file.requiresRouteHelp,
+  })
+})
+
+const deterministicUnsupportedHost = computed(() =>
   setup.value && setup.value._tag !== 'connected'
     ? detectUnsupportedIndexNowHost(setup.value.host)
     : null,
 )
+
+const advisoryUnsupportedHost = computed(() => {
+  if (deterministicUnsupportedHost.value || !setup.value || setup.value._tag === 'connected')
+    return null
+  if (hostHint.value?._tag === 'unsupported')
+    return unsupportedHostNoticeForPlatform(hostHint.value.platform)
+  return null
+})
+
+const unsupportedHostNotice = computed(() => deterministicUnsupportedHost.value ?? advisoryUnsupportedHost.value)
+
+const wordPressNotice = computed(() => {
+  if (!setup.value || setup.value._tag === 'connected' || hostHint.value?._tag !== 'wordpress')
+    return null
+  return describeWordPressIndexNowNotice(hostHint.value)
+})
 const verificationFailure = computed(() => {
   if (setup.value?._tag !== 'verification-required')
     return null
@@ -167,7 +201,7 @@ const verificationFailure = computed(() => {
 const verificationAgentPrompt = computed(() => {
   if (!setup.value || !storedAddress.value)
     return ''
-  return buildIndexNowAgentPrompt({
+  const promptInput = {
     host: setup.value.host,
     address: storedAddress.value,
     filename: savedDownload.value?.name ?? null,
@@ -175,7 +209,10 @@ const verificationAgentPrompt = computed(() => {
     requiresRouteHelp: savedDownload.value?.requiresRouteHelp ?? false,
     failureReason: setup.value._tag === 'verification-required' ? setup.value.reason : null,
     diagnostic: setup.value._tag === 'verification-required' ? (setup.value.diagnostic ?? null) : null,
-  })
+  }
+  return setupMethod.value === 'chat-builder'
+    ? buildIndexNowChatBuilderPrompt(promptInput)
+    : buildIndexNowAgentPrompt(promptInput)
 })
 
 // A repeated attempt for the same batch keeps its key after a network failure.
@@ -197,17 +234,42 @@ function downloadUrl(file: KeyFile) {
 
 function ensureInitialKey() {
   const siteId = engineId.value
-  if (!siteId || !canWrite.value || busy.value || editingKey.value || setup.value?._tag !== 'disconnected' || unsupportedHostNotice.value || key.value.trim())
+  if (!siteId || !canWrite.value || busy.value || editingKey.value || setup.value?._tag !== 'disconnected' || deterministicUnsupportedHost.value || key.value.trim())
     return
   key.value = resolveIndexNowDraftKey(siteId, createKey, resolveBrowserDraftKeyStorage())
 }
 
 onMounted(() => {
-  const siteId = engineId.value
-  if (siteId && setup.value && setup.value._tag !== 'disconnected')
-    clearIndexNowDraftKey(siteId, resolveBrowserDraftKeyStorage())
+  const currentEngineId = engineId.value
+  if (currentEngineId && setup.value && setup.value._tag !== 'disconnected')
+    clearIndexNowDraftKey(currentEngineId, resolveBrowserDraftKeyStorage())
   ensureInitialKey()
+
+  watch([() => siteId.value, () => setup.value?._tag, () => setup.value?.host], async ([id, tag, host], _prev, onCleanup) => {
+    hostHint.value = null
+    if (!id || tag === 'connected' || !host || detectUnsupportedIndexNowHost(host))
+      return
+    if (typeof $fetch !== 'function')
+      return
+    const controller = new AbortController()
+    onCleanup(() => controller.abort())
+    const res = await $fetch<{ hint?: IndexNowHostHint | null }>(
+      `/api/pro/sites/${encodeURIComponent(id)}/indexnow-host-hints`,
+      { signal: controller.signal },
+    ).catch(() => {
+      // Advisory platform hint; IndexNow setup stays usable when the probe fails or aborts.
+      return null
+    })
+    if (controller.signal.aborted || siteId.value !== id)
+      return
+    hostHint.value = res?.hint ?? null
+  }, { immediate: true })
 })
+
+watch(() => setup.value?.host, (host) => {
+  if (host && isChatBuilderHost(host))
+    setupMethod.value = 'chat-builder'
+}, { immediate: true })
 
 watch(() => setup.value?._tag, (tag) => {
   const siteId = engineId.value
@@ -238,7 +300,7 @@ function generateKey() {
   action.value = { _tag: 'idle' }
 }
 
-function generateAndCopyPrompt() {
+function generateAndCopyPrompt(mode: 'agent' | 'chat-builder' = 'agent') {
   if (!canWrite.value || busy.value)
     return
   if (draft.value._tag !== 'ready') {
@@ -248,9 +310,16 @@ function generateAndCopyPrompt() {
       writeIndexNowDraftKey(engineId.value, next, resolveBrowserDraftKeyStorage())
   }
   void nextTick(() => {
-    if (draftAgentPrompt.value)
-      void copyPrompt(draftAgentPrompt.value)
+    const text = mode === 'chat-builder' ? draftChatBuilderPrompt.value : draftAgentPrompt.value
+    if (text)
+      void copyPrompt(text)
   })
+}
+
+function useExistingWordPressKey() {
+  customAddressOpen.value = true
+  if (wordPressNotice.value?.existingKeyLocation && !keyLocation.value.trim())
+    keyLocation.value = wordPressNotice.value.existingKeyLocation
 }
 
 function openKeyEditor() {
@@ -502,6 +571,8 @@ watch(engineId, () => {
   key.value = ''
   keyLocation.value = ''
   customAddressOpen.value = false
+  setupMethod.value = setup.value?.host && isChatBuilderHost(setup.value.host) ? 'chat-builder' : 'agent'
+  hostHint.value = null
   savedFile.value = null
   urlInput.value = ''
   previewConfirmed.value = false
@@ -576,9 +647,9 @@ function formatDate(value: string) {
       </UiCard>
       <UiSkeleton v-else-if="!setup" :lines="4" :base="240" :range="80" />
 
-      <!-- Unsupported host (e.g. Blogger blogspot.com): cannot serve root key files -->
+      <!-- Deterministically unsupported host (e.g. Blogger blogspot.com, Canva, Wix subdomains): cannot serve root key files -->
       <UiCard
-        v-else-if="unsupportedHostNotice && setup._tag === 'disconnected'"
+        v-else-if="deterministicUnsupportedHost && setup._tag === 'disconnected'"
         title="Set up IndexNow"
         size="sm"
         class="min-w-0"
@@ -586,13 +657,13 @@ function formatDate(value: string) {
         <UiAlert
           status="warning"
           icon="caution"
-          :title="unsupportedHostNotice.title"
-          :description="unsupportedHostNotice.detail"
+          :title="deterministicUnsupportedHost.title"
+          :description="deterministicUnsupportedHost.detail"
           class="mb-4"
           data-testid="indexnow-unsupported-host"
         />
         <p class="text-sm text-muted">
-          Submit your sitemap in Bing Webmaster Tools to notify Bing and participating search engines from this host. Move to a custom domain that serves root static files if you want to use IndexNow.
+          {{ deterministicUnsupportedHost.guidance }}
         </p>
         <div class="mt-4 flex flex-wrap items-center gap-2">
           <UiButton :to="sitemapsRoute" purpose="secondary" trailing-icon="next" class="min-h-11">
@@ -622,10 +693,24 @@ function formatDate(value: string) {
             status="warning"
             icon="caution"
             :title="unsupportedHostNotice.title"
-            :description="unsupportedHostNotice.detail"
+            :description="`${unsupportedHostNotice.detail} ${unsupportedHostNotice.guidance}`"
             class="mb-4"
             data-testid="indexnow-unsupported-host"
           />
+          <UiAlert
+            v-if="wordPressNotice"
+            status="info"
+            :title="wordPressNotice.title"
+            :description="wordPressNotice.detail"
+            class="mb-4"
+            data-testid="indexnow-wordpress-notice"
+          >
+            <template v-if="canWrite && showKeyForm" #action>
+              <UiButton type="button" purpose="secondary" size="sm" @click="useExistingWordPressKey">
+                Use existing key
+              </UiButton>
+            </template>
+          </UiAlert>
           <p class="mb-4 text-sm text-muted">
             Host a one-line text file at <span class="font-mono text-default">https://{{ setup.host }}/&lt;key&gt;.txt</span>, then save and verify it here.
           </p>
@@ -660,7 +745,7 @@ function formatDate(value: string) {
               </div>
             </div>
 
-            <div v-if="draft._tag === 'ready'" class="grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Setup method">
+            <div v-if="draft._tag === 'ready'" class="grid gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label="Setup method">
               <button
                 type="button"
                 class="flex cursor-pointer flex-col gap-1.5 rounded-lg border p-3.5 text-left transition-colors"
@@ -672,6 +757,18 @@ function formatDate(value: string) {
                   <span class="size-3.5 rounded-full border" :class="setupMethod === 'agent' ? 'border-[4px] border-primary' : 'border-accented'" />
                 </div>
                 <span class="text-xs text-muted">Paste one prompt to create, deploy, and check the file.</span>
+              </button>
+              <button
+                type="button"
+                class="flex cursor-pointer flex-col gap-1.5 rounded-lg border p-3.5 text-left transition-colors"
+                :class="setupMethod === 'chat-builder' ? 'border-primary bg-elevated/60' : 'border-default bg-default hover:bg-elevated/30'"
+                @click="setupMethod = 'chat-builder'"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-sm font-medium text-highlighted">Lovable / Bolt / v0</span>
+                  <span class="size-3.5 rounded-full border" :class="setupMethod === 'chat-builder' ? 'border-[4px] border-primary' : 'border-accented'" />
+                </div>
+                <span class="text-xs text-muted">Paste one prompt into your AI builder. No terminal needed.</span>
               </button>
               <button
                 type="button"
@@ -703,7 +800,7 @@ function formatDate(value: string) {
                   size="sm"
                   :icon="promptCopied ? 'check' : 'copy'"
                   :disabled="!canWrite || busy"
-                  @click="generateAndCopyPrompt"
+                  @click="generateAndCopyPrompt('agent')"
                 >
                   {{ promptCopied ? 'Copied prompt' : 'Copy agent prompt' }}
                 </UiButton>
@@ -711,6 +808,26 @@ function formatDate(value: string) {
               <pre class="overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-default bg-muted/30 px-3.5 py-3 font-mono text-xs leading-relaxed text-default" data-testid="indexnow-agent-prompt">{{ draftAgentPrompt }}</pre>
               <p class="text-xs text-muted">
                 {{ draft.file.requiresRouteHelp ? 'Serve this exact key as UTF-8 plain text at that URL.' : 'Publish the file at your site root so HTTPS returns only the key.' }}
+              </p>
+            </div>
+
+            <div v-else-if="draft._tag === 'ready' && setupMethod === 'chat-builder'" class="space-y-3 rounded-lg border border-default bg-elevated p-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <span class="text-xs text-muted">Lovable, Bolt, v0</span>
+                <UiButton
+                  type="button"
+                  purpose="secondary"
+                  size="sm"
+                  :icon="promptCopied ? 'check' : 'copy'"
+                  :disabled="!canWrite || busy"
+                  @click="generateAndCopyPrompt('chat-builder')"
+                >
+                  {{ promptCopied ? 'Copied prompt' : 'Copy setup prompt' }}
+                </UiButton>
+              </div>
+              <pre class="overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-default bg-muted/30 px-3.5 py-3 font-mono text-xs leading-relaxed text-default" data-testid="indexnow-chat-builder-prompt">{{ draftChatBuilderPrompt }}</pre>
+              <p class="text-xs text-muted">
+                Paste this prompt into your chat builder, publish the site, then save and verify below.
               </p>
             </div>
 
@@ -802,7 +919,7 @@ function formatDate(value: string) {
                 Verify key
               </UiButton>
               <UiButton
-                v-if="canWrite && verificationAgentPrompt && !unsupportedHostNotice"
+                v-if="canWrite && verificationAgentPrompt && !deterministicUnsupportedHost"
                 type="button"
                 purpose="secondary"
                 :icon="promptCopied ? 'check' : 'copy'"
@@ -826,7 +943,7 @@ function formatDate(value: string) {
                 Change key
               </UiButton>
             </div>
-            <UiDisclosure v-if="canWrite && verificationAgentPrompt && !unsupportedHostNotice" label="Preview agent prompt">
+            <UiDisclosure v-if="canWrite && verificationAgentPrompt && !deterministicUnsupportedHost" label="Preview agent prompt">
               <pre class="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-default bg-muted/30 px-3.5 py-3 font-mono text-xs leading-relaxed text-default" data-testid="indexnow-agent-prompt">{{ verificationAgentPrompt }}</pre>
             </UiDisclosure>
           </div>
@@ -1025,7 +1142,7 @@ function formatDate(value: string) {
       </UiCard>
     </ProPageZone>
 
-    <ProPageZone v-if="engineId && setup && !unsupportedHostNotice" tier="secondary">
+    <ProPageZone v-if="engineId && setup && !deterministicUnsupportedHost" tier="secondary">
       <UiCard size="lg">
         <form class="space-y-4" @submit.prevent="submitUrls">
           <UFormField label="URLs, one per line" description="Submit up to 1,000 new or changed URLs on this host." :ui="{ description: 'text-muted' }">
