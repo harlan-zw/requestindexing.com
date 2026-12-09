@@ -134,4 +134,91 @@ describe('useProSiteInjection reactive key transition', () => {
     expect(state.site.value?.gscdumpSiteId).toBe('s_QyYPoGVVeFBNkg')
     scope.stop()
   })
+
+  it('does not overwrite the layout SiteLookup key with null when the layout owns the Site', async () => {
+    const proFetch = vi.fn(async () => {
+      throw new Error('useProSiteInjection should not fetch while layout owns the Site')
+    })
+
+    // Share one Nuxt asyncData cache between the layout and `useProSiteInjection`,
+    // just as Nuxt's `nuxtApp._asyncData` does in production.
+    const sharedEntries = new Map<string, MockAsyncEntry<unknown>>()
+    const useSharedAsyncData = <T>(
+      keyOrGetter: string | (() => string),
+      handler: () => Promise<T>,
+      opts: { immediate?: boolean, watch?: unknown[] } = {},
+    ) => {
+      const immediate = opts.immediate ?? true
+      const key = typeof keyOrGetter === 'function' ? computed(keyOrGetter) : ref(keyOrGetter)
+      const ensure = (k: string): MockAsyncEntry<T> => {
+        let entry = sharedEntries.get(k) as MockAsyncEntry<T> | undefined
+        if (!entry) {
+          entry = { data: shallowRef<T | undefined>(undefined), status: shallowRef('idle'), running: false }
+          sharedEntries.set(k, entry)
+        }
+        return entry
+      }
+      const execute = async (k: string) => {
+        const entry = ensure(k)
+        entry.status.value = 'pending'
+        entry.running = true
+        try {
+          entry.data.value = await handler()
+          entry.status.value = 'success'
+        }
+        finally {
+          entry.running = false
+        }
+      }
+      ensure(key.value)
+      if (immediate)
+        void execute(key.value)
+      return {
+        data: computed(() => ensure(key.value).data.value),
+        status: computed(() => ensure(key.value).status.value),
+        refresh: () => execute(key.value),
+      }
+    }
+
+    const layoutSite = ref<{ id: string, publicId: string, gscdumpSiteId: string } | null>(null)
+    const layoutStatus = ref('pending')
+    const layoutEntry: MockAsyncEntry<unknown> = {
+      data: shallowRef({
+        _tag: 'Found',
+        site: { id: 'site-uuid', publicId: 's_p13tz67a', gscdumpSiteId: 's_QyYPoGVVeFBNkg' },
+      }),
+      status: shallowRef('pending'),
+      running: true,
+    }
+    sharedEntries.set('pro-saas:site:s_p13tz67a', layoutEntry)
+
+    Object.assign(globalThis, {
+      computed,
+      inject: (key: string) => {
+        if (key === 'site')
+          return layoutSite
+        if (key === 'siteStatus')
+          return layoutStatus
+        return undefined
+      },
+      ref,
+      toValue,
+      useProFetch: () => proFetch,
+      useAsyncData: useSharedAsyncData,
+    })
+
+    const scope = effectScope()
+    scope.run(() => useProSiteInjection(ref('s_p13tz67a')))!
+
+    await nextTick()
+    await Promise.resolve()
+    await nextTick()
+
+    expect(sharedEntries.get('pro-saas:site:s_p13tz67a')?.data.value).toEqual({
+      _tag: 'Found',
+      site: { id: 'site-uuid', publicId: 's_p13tz67a', gscdumpSiteId: 's_QyYPoGVVeFBNkg' },
+    })
+    expect(proFetch).not.toHaveBeenCalled()
+    scope.stop()
+  })
 })

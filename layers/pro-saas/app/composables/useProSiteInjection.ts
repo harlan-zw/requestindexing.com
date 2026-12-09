@@ -34,14 +34,15 @@ export function useProSiteInjection(siteId: MaybeRefOrGetter<string>) {
 
   const proFetch = useProFetch()
   const shouldFetch = computed(() => !!wantedId.value && !injectionAnswers.value)
-  // Keep `immediate: true` (default) so Nuxt 4's reactive-key watcher executes
-  // when `wantedId` transitions from empty to a Site id; the handler returns
-  // null without hitting the network when `!shouldFetch.value`.
+  // Bind to `siteLookupKey(id)` only when this fallback owns the fetch. Sharing
+  // the layout's key with a no-op `Promise.resolve(null)` handler clobbers the
+  // layout's resolved `SiteLookup` during SPA navigation.
+  const fallbackSiteId = computed(() => shouldFetch.value ? wantedId.value : '')
   const { data: fetched, status: fetchedStatus, refresh: refreshFetched } = useAsyncData<SiteLookup | null>(
-    () => siteLookupKey(wantedId.value || 'none'),
-    () => shouldFetch.value ? readSiteLookup(url => proFetch(url), wantedId.value) : Promise.resolve(null),
+    () => siteLookupKey(fallbackSiteId.value || 'none'),
+    () => fallbackSiteId.value ? readSiteLookup(url => proFetch(url), fallbackSiteId.value) : Promise.resolve(null),
     {
-      watch: [wantedId, shouldFetch],
+      watch: [fallbackSiteId],
       dedupe: 'defer',
     },
   )
