@@ -67,10 +67,13 @@ describe('indexNowSetupCompletion', () => {
     expect(indexNowSetupCompletion({ _tag: 'ready', value: { _tag: 'connected' } })).toEqual({ _tag: 'complete' })
   })
 
-  it('suppresses IndexNow for Blogger blogspot and hosted WordPress.com hosts', () => {
+  it('suppresses IndexNow for Blogger blogspot, Canva Websites, Wix, and hosted WordPress.com hosts', () => {
     expect(indexNowSetupCompletion({ _tag: 'ready', value: { _tag: 'disconnected', host: 'demo.blogspot.com' } })).toEqual({ _tag: 'unavailable' })
     expect(indexNowSetupCompletion({ _tag: 'ready', value: { _tag: 'disconnected', host: 'demo.blogspot.co.uk' } })).toEqual({ _tag: 'unavailable' })
     expect(indexNowSetupCompletion({ _tag: 'ready', value: { _tag: 'disconnected', host: 'demo.wordpress.com' } })).toEqual({ _tag: 'unavailable' })
+    expect(indexNowSetupCompletion({ _tag: 'ready', value: { _tag: 'disconnected', host: 'demo.my.canva.site' } })).toEqual({ _tag: 'unavailable' })
+    expect(indexNowSetupCompletion({ _tag: 'ready', value: { _tag: 'disconnected', host: 'demo.wixsite.com' } })).toEqual({ _tag: 'unavailable' })
+    expect(indexNowSetupCompletion({ _tag: 'ready', value: { _tag: 'disconnected', host: 'demo.wixstudio.com' } })).toEqual({ _tag: 'unavailable' })
     expect(indexNowSetupCompletion({ _tag: 'ready', value: { _tag: 'disconnected', host: 'alpha.example' } })).toEqual({ _tag: 'pending' })
   })
 

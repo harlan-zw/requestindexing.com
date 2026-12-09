@@ -1,0 +1,121 @@
+import type { IndexNowHostHint, IndexNowWordPressPlugin } from '#layers/indexing/shared/indexnow-onboarding'
+import { validatePublicSitemapUrl } from '~~/layers/core/server/app/services/sitemap-fetch'
+
+const PROBE_TIMEOUT_MS = 3_000
+const MAX_SNIFF_BYTES = 65_536
+
+export type IndexNowHostProbeFetch = (
+  url: string,
+  init: { method: 'GET', redirect: 'follow', signal: AbortSignal },
+) => Promise<Response>
+
+const WIX_META_RE = /<meta[^>]+name=["']generator["'][^>]+content=["'][^"']*wix\.com/i
+const WIX_META_REV_RE = /<meta[^>]+content=["'][^"']*wix\.com[^>]+name=["']generator["']/i
+const BLOGGER_META_RE = /<meta[^>]+(?:name=["']generator["'][^>]+content=["']blogger["']|content=["']blogger["'][^>]+name=["']generator["'])/i
+const CANVA_META_RE = /<meta[^>]+(?:name=["']generator["'][^>]+content=["'][^"']*canva|content=["'][^"']*canva[^>]+name=["']generator["'])/i
+const CANVA_STATIC_RE = /static\.canva\.com/i
+
+const WORDPRESS_PLUGIN_SIGNATURES: ReadonlyArray<{ readonly plugin: IndexNowWordPressPlugin, readonly pattern: RegExp }> = [
+  { plugin: 'aioseo', pattern: /All in One SEO|\baioseo-/i },
+  { plugin: 'rank-math', pattern: /Search Engine Optimization by Rank Math|\brank-math-schema\b/i },
+  { plugin: 'yoast', pattern: /optimized with the Yoast SEO|\byoast-schema-graph\b/i },
+]
+
+function normalizeHost(raw: string): string | null {
+  const stripped = raw
+    .trim()
+    .replace(/^sc-domain:/i, '')
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/.*$/, '')
+    .toLowerCase()
+    .replace(/\.$/, '')
+  if (!stripped)
+    return null
+  const parsed = URL.parse(`https://${stripped}/`)
+  if (!parsed || parsed.port || parsed.username || parsed.password)
+    return null
+  return parsed.hostname.toLowerCase()
+}
+
+async function readHeadSample(response: Response): Promise<string> {
+  const reader = response.body?.getReader()
+  if (!reader)
+    return (await response.text()).slice(0, MAX_SNIFF_BYTES)
+  const decoder = new TextDecoder()
+  let result = ''
+  let bytes = 0
+  try {
+    while (bytes < MAX_SNIFF_BYTES) {
+      const { done, value } = await reader.read()
+      if (done || !value)
+        break
+      bytes += value.byteLength
+      result += decoder.decode(value, { stream: true })
+    }
+  }
+  finally {
+    await reader.cancel().catch(() => {
+      // Closing a partial stream after reading our sniff budget is expected.
+    })
+  }
+  return result.slice(0, MAX_SNIFF_BYTES)
+}
+
+/**
+ * Advisory single-request probe for custom-domain host platforms that change
+ * IndexNow setup (Wix, Canva Websites, Blogger, or WordPress SEO plugins that
+ * may already manage an IndexNow key).
+ */
+export async function probeIndexNowHostHints(
+  rawHost: string | null | undefined,
+  options?: { fetch?: IndexNowHostProbeFetch, timeoutMs?: number },
+): Promise<IndexNowHostHint | null> {
+  const host = rawHost ? normalizeHost(rawHost) : null
+  if (!host)
+    return null
+
+  const targetUrl = `https://${host}/`
+  if (validatePublicSitemapUrl(targetUrl)._tag === 'Err')
+    return null
+
+  const fetchFn: IndexNowHostProbeFetch = options?.fetch ?? ((url, init) => globalThis.fetch(url, init))
+  const signal = AbortSignal.timeout(options?.timeoutMs ?? PROBE_TIMEOUT_MS)
+
+  try {
+    const res = await fetchFn(targetUrl, { method: 'GET', redirect: 'follow', signal })
+    if (res.headers.has('x-wix-request-id')
+      || res.headers.has('x-wix-renderer-server')
+      || /pepyaka/i.test(res.headers.get('server') ?? '')) {
+      await res.body?.cancel().catch(() => {
+        // Header detection finished without needing the body.
+      })
+      return { _tag: 'unsupported', platform: 'wix' }
+    }
+
+    const html = await readHeadSample(res)
+    if (WIX_META_RE.test(html) || WIX_META_REV_RE.test(html))
+      return { _tag: 'unsupported', platform: 'wix' }
+    if (BLOGGER_META_RE.test(html))
+      return { _tag: 'unsupported', platform: 'blogger' }
+    if (CANVA_META_RE.test(html) && CANVA_STATIC_RE.test(html))
+      return { _tag: 'unsupported', platform: 'canva' }
+
+    for (const signature of WORDPRESS_PLUGIN_SIGNATURES) {
+      if (signature.pattern.test(html)) {
+        return {
+          _tag: 'wordpress',
+          plugin: signature.plugin,
+          existingKeyLocation: null,
+        }
+      }
+    }
+
+    return null
+  }
+  catch (error: unknown) {
+    // Slow, offline, or blocking hosts degrade cleanly to no advisory hint.
+    if (error instanceof TypeError || error instanceof DOMException)
+      return null
+    throw error
+  }
+}

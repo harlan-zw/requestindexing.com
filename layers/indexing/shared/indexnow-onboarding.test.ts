@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { detectUnsupportedIndexNowHost, indexNowChangedUrlSample } from './indexnow-onboarding'
+import {
+  buildIndexNowChatBuilderPrompt,
+  describeWordPressIndexNowNotice,
+  detectUnsupportedIndexNowHost,
+  indexNowChangedUrlSample,
+  isChatBuilderHost,
+  unsupportedHostNoticeForPlatform,
+} from './indexnow-onboarding'
 
 describe('detectUnsupportedIndexNowHost', () => {
   it('detects Blogger blogspot hosts', () => {
@@ -8,7 +15,8 @@ describe('detectUnsupportedIndexNowHost', () => {
   })
 
   it('detects hosted WordPress.com subdomains', () => {
-    expect(detectUnsupportedIndexNowHost('demo.wordpress.com')).toEqual({
+    expect(detectUnsupportedIndexNowHost('demo.wordpress.com')).toMatchObject({
+      platform: 'wordpress-com',
       title: 'WordPress.com hosts cannot serve root key files',
       detail: 'Hosted WordPress.com subdomains (wordpress.com) do not allow serving a plain-text file at the site root, so IndexNow verification cannot pass on this host.',
     })
@@ -16,11 +24,77 @@ describe('detectUnsupportedIndexNowHost', () => {
     expect(detectUnsupportedIndexNowHost('DEMO.WORDPRESS.COM.')?.title).toContain('WordPress.com')
   })
 
+  it('detects Canva Websites and Wix hosts with platform-specific guidance', () => {
+    const canva = detectUnsupportedIndexNowHost('demo.my.canva.site')
+    expect(canva?.platform).toBe('canva')
+    expect(canva?.title).toContain('Canva')
+    expect(canva?.guidance).toContain('Bing Webmaster Tools')
+
+    const wix = detectUnsupportedIndexNowHost('demo.wixsite.com')
+    expect(wix?.platform).toBe('wix')
+    expect(wix?.title).toContain('Wix')
+    expect(wix?.guidance).toContain('Wix')
+    expect(detectUnsupportedIndexNowHost('demo.wixstudio.com')?.platform).toBe('wix')
+    expect(detectUnsupportedIndexNowHost('demo.wixstudio.io')?.platform).toBe('wix')
+
+    expect(unsupportedHostNoticeForPlatform('wix').guidance).toContain('Wix')
+    expect(unsupportedHostNoticeForPlatform('canva').guidance).toContain('Bing Webmaster Tools')
+  })
+
   it('does not flag custom domains or bare platform apexes', () => {
     expect(detectUnsupportedIndexNowHost('alpha.example')).toBeNull()
     expect(detectUnsupportedIndexNowHost('wordpress.com')).toBeNull()
     expect(detectUnsupportedIndexNowHost('my-wordpress.com')).toBeNull()
     expect(detectUnsupportedIndexNowHost('blogspot.com')).toBeNull()
+    expect(detectUnsupportedIndexNowHost('canva.site')).toBeNull()
+    expect(detectUnsupportedIndexNowHost('wixsite.com')).toBeNull()
+  })
+})
+
+describe('chat builder IndexNow setup', () => {
+  it.each([
+    ['demo-app.lovable.app', true],
+    ['demo-app.bolt.host', true],
+    ['demo-app.v0.dev', true],
+    ['example.com', false],
+    ['lovable.app', false],
+  ] as const)('identifies %s as chat builder=%s', (host, expected) => {
+    expect(isChatBuilderHost(host)).toBe(expected)
+  })
+
+  it('builds a one-paste prompt for Lovable, Bolt, and v0 without curl commands', () => {
+    const prompt = buildIndexNowChatBuilderPrompt({
+      host: 'demo-app.lovable.app',
+      address: 'https://demo-app.lovable.app/abc12345.txt',
+      filename: 'abc12345.txt',
+      key: 'abc12345',
+    })
+
+    expect(prompt).toContain('public/abc12345.txt')
+    expect(prompt).toContain('abc12345')
+    expect(prompt).toContain('https://demo-app.lovable.app/abc12345.txt')
+    expect(prompt.toLowerCase()).not.toContain('curl')
+  })
+})
+
+describe('describeWordPressIndexNowNotice', () => {
+  it.each([
+    ['aioseo', 'All in One SEO'],
+    ['rank-math', 'Rank Math'],
+    ['yoast', 'Yoast SEO'],
+  ] as const)('describes pre-existing %s IndexNow management concisely', (plugin, name) => {
+    const notice = describeWordPressIndexNowNotice({ _tag: 'wordpress', plugin, existingKeyLocation: null })
+    expect(notice.title).toContain(name)
+    expect(notice.detail).toContain('existing')
+  })
+
+  it('surfaces a detected existing key URL when present', () => {
+    const notice = describeWordPressIndexNowNotice({
+      _tag: 'wordpress',
+      plugin: 'rank-math',
+      existingKeyLocation: 'https://wp-demo.example/rankmathkey1234.txt',
+    })
+    expect(notice.detail).toContain('https://wp-demo.example/rankmathkey1234.txt')
   })
 })
 

@@ -324,4 +324,90 @@ describe('connect a Site', () => {
       vi.useRealTimers()
     }
   })
+
+  it('demotes and badges ephemeral preview mirrors below production properties', async () => {
+    reads.properties.value = {
+      connected: true,
+      properties: [
+        { siteUrl: 'https://aaa-preview.vercel.app/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://bbb-preview.lovable.app/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'sc-domain:real-site.example', permissionLevel: 'siteOwner' },
+      ],
+    }
+
+    const host = mount()
+    await flush()
+
+    const rows = [...host.querySelectorAll('[data-testid="gsc-property"]')]
+    expect(rows.map(row => row.textContent)).toEqual([
+      expect.stringContaining('real-site.example'),
+      expect.stringContaining('aaa-preview.vercel.app'),
+      expect.stringContaining('bbb-preview.lovable.app'),
+    ])
+    expect(rows[0]!.querySelector('[data-badge="Preview"]')).toBeNull()
+    expect(rows[1]!.querySelector('[data-badge="Preview"]')).not.toBeNull()
+    expect(rows[2]!.querySelector('[data-badge="Preview"]')).not.toBeNull()
+  })
+
+  it('warns before connecting when a property permanently redirects to www and offers the canonical property', async () => {
+    reads.properties.value = {
+      connected: true,
+      properties: [
+        { siteUrl: 'https://example.com/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://www.example.com/', permissionLevel: 'siteOwner' },
+      ],
+    }
+    post.mockImplementation(async (url: string, opts?: { method?: string, body?: Record<string, unknown> }) => {
+      if (url === '/api/pro/gsc-host-check')
+        return { redirect: { _tag: 'host-redirects', from: 'example.com', to: 'www.example.com' } }
+      return { site: { id: 's_www', domain: opts?.body?.url === 'https://www.example.com' ? 'www.example.com' : 'example.com' } }
+    })
+
+    const host = mount()
+    await flush()
+
+    const firstRowConnect = host.querySelectorAll('[data-testid="gsc-property"]')[0]!.querySelector('button')!
+    firstRowConnect.click()
+    await flush()
+
+    expect(post).not.toHaveBeenCalledWith('/api/pro/sites', expect.anything())
+    const warning = host.querySelector('[data-testid="gsc-connect-redirect-warning"]')
+    expect(warning?.textContent).toContain('example.com redirects to www.example.com')
+
+    const connectCanonical = [...host.querySelectorAll('button')].find(btn => btn.textContent === 'Connect www.example.com')!
+    expect(connectCanonical).toBeDefined()
+    connectCanonical.click()
+    await flush()
+
+    expect(post).toHaveBeenCalledWith('/api/pro/sites', { method: 'POST', body: { url: 'https://www.example.com' } })
+  })
+
+  it('allows overriding the redirect warning when the user explicitly chooses Connect anyway', async () => {
+    reads.properties.value = {
+      connected: true,
+      properties: [
+        { siteUrl: 'https://demo.blogspot.com/', permissionLevel: 'siteOwner' },
+      ],
+    }
+    post.mockImplementation(async (url: string) => {
+      if (url === '/api/pro/gsc-host-check')
+        return { redirect: { _tag: 'host-redirects', from: 'demo.blogspot.com', to: 'www.customblog.example' } }
+      return { site: { id: 's_blog', domain: 'demo.blogspot.com' } }
+    })
+
+    const host = mount()
+    await flush()
+
+    host.querySelector<HTMLButtonElement>('[data-testid="gsc-property"] button')!.click()
+    await flush()
+
+    expect(host.querySelector('[data-testid="gsc-connect-redirect-warning"]')?.textContent).toContain('www.customblog.example')
+    expect(addVerifyDomains(host)).toContain('www.customblog.example')
+
+    const anyway = [...host.querySelectorAll('button')].find(btn => btn.textContent === 'Connect demo.blogspot.com anyway')!
+    anyway.click()
+    await flush()
+
+    expect(post).toHaveBeenCalledWith('/api/pro/sites', { method: 'POST', body: { url: 'https://demo.blogspot.com', keepHost: true } })
+  })
 })

@@ -13,6 +13,7 @@ const fixture = vi.hoisted(() => ({
   update: vi.fn(),
   refresh: vi.fn(),
   refreshConnection: vi.fn(),
+  hostHint: null as Record<string, unknown> | null,
   // A 7.15 host payload: no `automaticSending`. The SDK's client schema adds it.
   connected: { _tag: 'connected', host: 'example.com', keyLocation: 'https://example.com/abc12345.txt', verifiedAt: '2026-09-30T12:00:00.000Z' },
 }))
@@ -68,6 +69,11 @@ Object.assign(globalThis, {
   useSite: () => ({ siteId: ref('kv1109'), gscdumpSiteId: engineSiteId, site: ref({ teamId: 1 }) }),
   useTeamPolicy: () => ({ can: () => fixture.canWrite }),
   useCaller: () => ({ isAdmin: ref(false) }),
+  $fetch: vi.fn(async (url: string) => {
+    if (url.endsWith('/indexnow-host-hints'))
+      return { hint: fixture.hostHint }
+    return null
+  }),
 })
 const { default: IndexNowPage } = await import('./indexnow.vue')
 const apps: ReturnType<typeof createApp>[] = []
@@ -173,6 +179,7 @@ beforeEach(() => {
   engineSiteId.value = 's_engine'
   vi.clearAllMocks()
   fixture.canWrite = true
+  fixture.hostHint = null
   connectionError.value = null
   receiptError.value = null
   readStatus.value = 'success'
@@ -572,6 +579,56 @@ describe('indexNow page', () => {
     expect([...host.querySelectorAll('a')].some(link => link.getAttribute('href') === '/pro/dashboard/sites/kv1109/indexing/sitemaps')).toBe(true)
   })
 
+  it('warns upfront for Canva Websites and Wix hosts with platform-specific alternatives', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'demo.my.canva.site' }
+    const canvaHost = mount()
+    await nextTick()
+    expect(canvaHost.querySelector('[data-testid="indexnow-unsupported-host"]')?.textContent).toContain('Canva')
+    expect(canvaHost.textContent).toContain('Bing Webmaster Tools')
+    expect(canvaHost.textContent).not.toContain('Save key')
+
+    apps.pop()!.unmount()
+    document.body.innerHTML = ''
+    connectionData.value = { _tag: 'disconnected', host: 'custom-wix.example' }
+    fixture.hostHint = { _tag: 'unsupported', platform: 'wix' }
+    const wixHost = mount()
+    await flush()
+    expect(wixHost.querySelector('[data-testid="indexnow-unsupported-host"]')?.textContent).toContain('Wix')
+    expect(wixHost.textContent).toContain('built-in IndexNow')
+    expect(wixHost.textContent).not.toContain('Save key')
+  })
+
+  it('defaults Lovable hosts to a one-paste chat-builder prompt without curl and offers it for any site', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'demo-app.lovable.app' }
+    const lovableHost = mount()
+    await nextTick()
+    const key = lovableHost.querySelector('input')!.value
+    const chatPrompt = lovableHost.querySelector('[data-testid="indexnow-chat-builder-prompt"]')?.textContent ?? ''
+    expect(chatPrompt).toContain(`public/${key}.txt`)
+    expect(chatPrompt.toLowerCase()).not.toContain('curl')
+
+    apps.pop()!.unmount()
+    document.body.innerHTML = ''
+    connectionData.value = { _tag: 'disconnected', host: 'example.com' }
+    const customHost = mount()
+    await nextTick()
+    button(customHost, 'Lovable / Bolt / v0').click()
+    await nextTick()
+    const customPrompt = customHost.querySelector('[data-testid="indexnow-chat-builder-prompt"]')?.textContent ?? ''
+    expect(customPrompt).toContain('public/')
+    expect(customPrompt.toLowerCase()).not.toContain('curl')
+  })
+
+  it('shows a concise WordPress plugin note when AIOSEO, Rank Math, or Yoast is detected', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'wp-demo.example' }
+    fixture.hostHint = { _tag: 'wordpress', plugin: 'rank-math', existingKeyLocation: null }
+    const host = mount()
+    await flush()
+    const notice = host.querySelector('[data-testid="indexnow-wordpress-notice"]')
+    expect(notice?.textContent).toContain('Rank Math')
+    expect(notice?.textContent).toContain('existing')
+  })
+
   it('surfaces apex-to-www redirects with a one-click switch CTA and failure-aware prompt', async () => {
     connectionData.value = {
       _tag: 'verification-required',
@@ -685,6 +742,19 @@ describe('indexNow page', () => {
       fixture.canWrite = false
       const host = mount()
       expect(automaticSwitch(host).disabled).toBe(true)
+      expect(host.querySelector('[data-testid="indexnow-turn-on-automatic-sending"]')).toBeNull()
+    })
+
+    it('offers a one-click primary action to turn on automatic sending when verified and off', async () => {
+      const host = mount()
+      const cta = host.querySelector<HTMLButtonElement>('[data-testid="indexnow-turn-on-automatic-sending"]')!
+      expect(cta).not.toBeNull()
+      expect(cta.textContent?.trim()).toBe('Turn on automatic sending')
+      cta.click()
+      await flush()
+      expect(fixture.update).toHaveBeenCalledWith({ params: { siteId: 's_engine' }, body: { automaticSending: 'on' } }, true)
+      expect(automaticSwitch(host).checked).toBe(true)
+      expect(host.querySelector('[data-testid="indexnow-turn-on-automatic-sending"]')).toBeNull()
     })
   })
 })

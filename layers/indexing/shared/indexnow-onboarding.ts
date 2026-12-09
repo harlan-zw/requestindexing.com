@@ -4,9 +4,25 @@ import { decodeDisplayPath } from './url-display'
 
 export type IndexNowVerificationDiagnostic = IndexNowVerificationDiagnosticV1
 
+export type IndexNowUnsupportedPlatform = 'blogger' | 'canva' | 'wix' | 'wordpress-com'
+
 export interface IndexNowUnsupportedHostNotice {
+  readonly platform: IndexNowUnsupportedPlatform
   readonly title: string
   readonly detail: string
+  readonly guidance: string
+}
+
+export type IndexNowWordPressPlugin = 'aioseo' | 'rank-math' | 'yoast' | 'indexnow'
+
+export type IndexNowHostHint
+  = | { readonly _tag: 'unsupported', readonly platform: 'wix' | 'canva' | 'blogger' }
+    | { readonly _tag: 'wordpress', readonly plugin: IndexNowWordPressPlugin, readonly existingKeyLocation: string | null }
+
+export interface IndexNowWordPressNotice {
+  readonly title: string
+  readonly detail: string
+  readonly existingKeyLocation: string | null
 }
 
 export interface IndexNowVerificationFailure {
@@ -17,24 +33,88 @@ export interface IndexNowVerificationFailure {
 }
 
 const BLOGGER_HOST_RE = /\.blogspot\.[a-z.]{2,}$/i
+const CANVA_HOST_RE = /\.canva\.site$/i
+const WIX_HOST_RE = /\.(?:wixsite\.com|wixstudio\.(?:com|io))$/i
 const WORDPRESS_COM_HOST_RE = /\.wordpress\.com$/i
+const CHAT_BUILDER_HOST_RE = /\.(?:lovable\.app|bolt\.host|v0\.dev)$/i
+
+export function unsupportedHostNoticeForPlatform(platform: IndexNowUnsupportedPlatform): IndexNowUnsupportedHostNotice {
+  switch (platform) {
+    case 'blogger':
+      return {
+        platform: 'blogger',
+        title: 'Blogger hosts cannot serve root key files',
+        detail: 'Blogger (blogspot.com) does not allow hosting a plain-text file at the site root, so IndexNow verification cannot pass on this host.',
+        guidance: 'Import your site into Bing Webmaster Tools from Search Console to notify Bing, or move to a custom domain that serves root static files.',
+      }
+    case 'canva':
+      return {
+        platform: 'canva',
+        title: 'Canva Websites cannot serve root key files',
+        detail: 'Canva Websites (canva.site) block plain-text files at the site root, so IndexNow verification cannot pass on this host.',
+        guidance: 'Import your site into Bing Webmaster Tools from Search Console to notify Bing, or move to a custom host that serves root static files.',
+      }
+    case 'wix':
+      return {
+        platform: 'wix',
+        title: 'Wix hosts cannot serve custom root key files',
+        detail: 'Wix and Wix Studio block uploading plain-text files at the site root, so external IndexNow keys cannot verify on this host.',
+        guidance: 'Turn on Wix\'s built-in IndexNow integration in Wix SEO settings, or import your site into Bing Webmaster Tools from Search Console.',
+      }
+    case 'wordpress-com':
+      return {
+        platform: 'wordpress-com',
+        title: 'WordPress.com hosts cannot serve root key files',
+        detail: 'Hosted WordPress.com subdomains (wordpress.com) do not allow serving a plain-text file at the site root, so IndexNow verification cannot pass on this host.',
+        guidance: 'Import your site into Bing Webmaster Tools from Search Console to notify Bing, or move to a custom host that serves root static files.',
+      }
+  }
+}
 
 /** Detect hosted platforms that cannot serve root static `.txt` key files. */
 export function detectUnsupportedIndexNowHost(host: string): IndexNowUnsupportedHostNotice | null {
   const normalized = host.trim().replace(/\.+$/, '')
-  if (BLOGGER_HOST_RE.test(normalized)) {
-    return {
-      title: 'Blogger hosts cannot serve root key files',
-      detail: 'Blogger (blogspot.com) does not allow hosting a plain-text file at the site root, so IndexNow verification cannot pass on this host.',
-    }
-  }
-  if (WORDPRESS_COM_HOST_RE.test(normalized)) {
-    return {
-      title: 'WordPress.com hosts cannot serve root key files',
-      detail: 'Hosted WordPress.com subdomains (wordpress.com) do not allow serving a plain-text file at the site root, so IndexNow verification cannot pass on this host.',
-    }
-  }
+  if (BLOGGER_HOST_RE.test(normalized))
+    return unsupportedHostNoticeForPlatform('blogger')
+  if (CANVA_HOST_RE.test(normalized))
+    return unsupportedHostNoticeForPlatform('canva')
+  if (WIX_HOST_RE.test(normalized))
+    return unsupportedHostNoticeForPlatform('wix')
+  if (WORDPRESS_COM_HOST_RE.test(normalized))
+    return unsupportedHostNoticeForPlatform('wordpress-com')
   return null
+}
+
+/** True when a host runs on an AI chat builder (Lovable, Bolt, v0). */
+export function isChatBuilderHost(host: string): boolean {
+  const normalized = host.trim().replace(/\.+$/, '')
+  return CHAT_BUILDER_HOST_RE.test(normalized)
+}
+
+const WORDPRESS_PLUGIN_NAMES: Record<IndexNowWordPressPlugin, string> = {
+  'aioseo': 'All in One SEO (AIOSEO)',
+  'rank-math': 'Rank Math',
+  'yoast': 'Yoast SEO',
+  'indexnow': 'WordPress IndexNow',
+}
+
+/** Concise guidance when a WordPress SEO or IndexNow plugin is detected. */
+export function describeWordPressIndexNowNotice(
+  hint: Extract<IndexNowHostHint, { _tag: 'wordpress' }>,
+): IndexNowWordPressNotice {
+  const name = WORDPRESS_PLUGIN_NAMES[hint.plugin]
+  if (hint.existingKeyLocation) {
+    return {
+      title: `${name} detected on this WordPress Site`,
+      detail: `An existing IndexNow key file was found at ${hint.existingKeyLocation}. Paste that existing key below instead of creating a second one.`,
+      existingKeyLocation: hint.existingKeyLocation,
+    }
+  }
+  return {
+    title: `${name} detected on this WordPress Site`,
+    detail: `If ${name} already manages an IndexNow key in WordPress, paste that existing key below instead of creating a second one.`,
+    existingKeyLocation: null,
+  }
 }
 
 export function formatIndexNowDiagnostic(diagnostic: IndexNowVerificationDiagnostic | null | undefined): string | null {
@@ -247,6 +327,40 @@ export function buildIndexNowAgentPrompt(input: IndexNowAgentPromptInput): strin
     '3. Deploy the change and verify the live response without following redirects:',
     `curl -i -sS ${input.address}`,
     '4. Return to Request Indexing and click "Verify key".',
+  ].join('\n')
+}
+
+/**
+ * Builds a one-paste setup prompt for AI chat builders (Lovable, Bolt, v0)
+ * that requires no shell or `curl` commands.
+ */
+export function buildIndexNowChatBuilderPrompt(input: IndexNowAgentPromptInput): string {
+  const pathname = URL.parse(input.address)?.pathname ?? `/${input.filename ?? 'indexnow-key.txt'}`
+  const failure = describeIndexNowVerificationFailure(input.failureReason, input.host, input.diagnostic)
+  const failureLine = failure
+    ? `Last verification check failed: ${failure.title}${failure.observed ? ` (${failure.observed})` : ''}. ${failure.detail}`
+    : null
+
+  if (input.key) {
+    const fileInstruction = input.requiresRouteHelp || !input.filename
+      ? `Serve a plain-text response (Content-Type: text/plain) at ${pathname} on ${input.host}.`
+      : `Create a plain-text file at public/${input.filename} so it is served at ${input.address}.`
+    return [
+      fileInstruction,
+      ...(failureLine ? ['', failureLine] : []),
+      '',
+      'Put only this exact IndexNow key in the file, with no HTML, quotes, or extra lines:',
+      input.key,
+      '',
+      `Publish the site, then open ${input.address} in a browser to confirm it shows only that key.`,
+    ].join('\n')
+  }
+
+  return [
+    `Update the IndexNow key file at ${input.address} so it serves UTF-8 plain text (no HTML or redirect).`,
+    ...(failureLine ? ['', failureLine] : []),
+    '',
+    `Place the file in public/ so ${pathname} returns only the saved IndexNow key, then publish the site and verify it in Request Indexing.`,
   ].join('\n')
 }
 

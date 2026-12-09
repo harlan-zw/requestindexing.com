@@ -4,6 +4,8 @@ const MAX_HOPS = 3
 const PROBE_TIMEOUT_MS = 3_000
 const PERMANENT_REDIRECTS = new Set([301, 308])
 const HEAD_UNSUPPORTED_STATUSES = new Set([405, 501])
+const BLOGGER_HOST_RE = /\.blogspot\.[a-z.]{2,}$/i
+const BLOGGER_INTERNAL_HOST_RE = /(?:^|\.)(?:blogspot\.[a-z.]{2,}|blogger\.com|google\.com)$/i
 
 export type CanonicalHostFetch = (url: string, init: { method: 'HEAD' | 'GET', redirect: 'manual', signal: AbortSignal }) => Promise<Response>
 
@@ -54,7 +56,8 @@ async function fetchHop(url: string, fetchFn: CanonicalHostFetch, signal: AbortS
 
 /**
  * Probes `https://<host>/` for a permanent (301/308) redirect to its exact
- * apex <-> `www.` sibling host. Validates every hop through
+ * apex <-> `www.` sibling host, or for a migrated `*.blogspot.*` host that
+ * permanently redirects to a custom domain. Validates every hop through
  * `validatePublicSitemapUrl` so internal/private hosts are never probed.
  */
 export async function probeCanonicalHostRedirect(
@@ -66,10 +69,12 @@ export async function probeCanonicalHostRedirect(
     return null
 
   const sibling = siblingHostOf(from)
+  const isBloggerSource = BLOGGER_HOST_RE.test(from)
   const fetchFn: CanonicalHostFetch = options?.fetch ?? ((url, init) => globalThis.fetch(url, init))
   const signal = AbortSignal.timeout(options?.timeoutMs ?? PROBE_TIMEOUT_MS)
 
   let resolved: string | null = null
+  let migratedTarget: string | null = null
   try {
     let current = new URL(`https://${from}/`)
     for (let hop = 0; hop < MAX_HOPS; hop++) {
@@ -87,9 +92,19 @@ export async function probeCanonicalHostRedirect(
       if (!next || (next.protocol !== 'https:' && next.protocol !== 'http:') || next.port || next.username || next.password)
         break
       const nextHost = next.hostname.toLowerCase()
-      if (nextHost !== from && nextHost !== sibling)
-        break
-      current = next
+      if (nextHost === from || nextHost === sibling) {
+        current = next
+        continue
+      }
+      if (isBloggerSource && !BLOGGER_INTERNAL_HOST_RE.test(nextHost)) {
+        if (!migratedTarget)
+          migratedTarget = nextHost
+        if (nextHost === migratedTarget || nextHost === siblingHostOf(migratedTarget)) {
+          current = next
+          continue
+        }
+      }
+      break
     }
   }
   catch (error: unknown) {
@@ -98,7 +113,9 @@ export async function probeCanonicalHostRedirect(
       throw error
   }
 
-  return resolved === sibling
-    ? { _tag: 'host-redirects', from, to: sibling }
-    : null
+  if (resolved === sibling)
+    return { _tag: 'host-redirects', from, to: sibling }
+  if (isBloggerSource && resolved && resolved !== from && !BLOGGER_INTERNAL_HOST_RE.test(resolved))
+    return { _tag: 'host-redirects', from, to: resolved }
+  return null
 }

@@ -1,7 +1,7 @@
 import type { PropertyPickerInput } from './property-picker'
 import { describe, expect, it } from 'vitest'
 import { connectedSiteDomain } from '#layers/pro-saas/shared/site-url'
-import { filterPickerProperties, projectPropertyPicker, propertyKindLabel, propertyPickerBlocksConnect } from './property-picker'
+import { filterPickerProperties, isPreviewMirrorHost, projectPropertyPicker, propertyKindLabel, propertyPickerBlocksConnect, resolveConnectRedirectGuard } from './property-picker'
 
 function loaded(data: PropertyPickerInput['data'], connectedDomains: string[] = []): PropertyPickerInput {
   return { queryStatus: 'success', data, sitesLoaded: true, connectedDomains: new Set(connectedDomains) }
@@ -34,8 +34,8 @@ describe('projectPropertyPicker', () => {
     expect(state).toEqual({
       _tag: 'Properties',
       properties: [
-        { siteUrl: 'sc-domain:example.com', domain: 'example.com', verified: true },
-        { siteUrl: 'sc-domain:draft.dev', domain: 'draft.dev', verified: false },
+        { siteUrl: 'sc-domain:example.com', domain: 'example.com', verified: true, preview: false },
+        { siteUrl: 'sc-domain:draft.dev', domain: 'draft.dev', verified: false, preview: false },
       ],
     })
     expect(propertyPickerBlocksConnect(state)).toBe(false)
@@ -66,7 +66,7 @@ describe('projectPropertyPicker', () => {
       ],
     }, [domain]))).toEqual({
       _tag: 'Properties',
-      properties: [{ siteUrl: 'https://www.example.com/', domain: 'www.example.com', verified: true }],
+      properties: [{ siteUrl: 'https://www.example.com/', domain: 'www.example.com', verified: true, preview: false }],
     })
   })
 
@@ -80,7 +80,7 @@ describe('projectPropertyPicker', () => {
       ],
     }, [domain]))).toEqual({
       _tag: 'Properties',
-      properties: [{ siteUrl: 'sc-domain:example.com', domain: 'example.com', verified: true }],
+      properties: [{ siteUrl: 'sc-domain:example.com', domain: 'example.com', verified: true, preview: false }],
     })
   })
 
@@ -134,6 +134,124 @@ describe('projectPropertyPicker', () => {
 
     expect(state).toEqual({ _tag: 'Loading' })
   })
+
+  it('demotes ephemeral preview and staging mirrors below production hosts', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [
+        { siteUrl: 'https://aaa-demo.vercel.app/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://bbb-demo.lovable.app/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'sc-domain:zeta.example', permissionLevel: 'siteOwner' },
+        { siteUrl: 'sc-domain:unverified.example', permissionLevel: 'siteUnverifiedUser' },
+      ],
+    }))
+
+    expect(state).toEqual({
+      _tag: 'Properties',
+      properties: [
+        { siteUrl: 'sc-domain:zeta.example', domain: 'zeta.example', verified: true, preview: false },
+        { siteUrl: 'https://aaa-demo.vercel.app/', domain: 'aaa-demo.vercel.app', verified: true, preview: true },
+        { siteUrl: 'https://bbb-demo.lovable.app/', domain: 'bbb-demo.lovable.app', verified: true, preview: true },
+        { siteUrl: 'sc-domain:unverified.example', domain: 'unverified.example', verified: false, preview: false },
+      ],
+    })
+  })
+})
+
+describe('isPreviewMirrorHost', () => {
+  it.each([
+    ['demo-app.vercel.app', true],
+    ['demo-app.lovable.app', true],
+    ['staging.example.com', true],
+    ['example.com', false],
+    ['draft.dev', false],
+    ['vercel.app', false],
+    ['lovable.app', false],
+  ] as const)('classifies %s as preview=%s', (host, expected) => {
+    expect(isPreviewMirrorHost(host)).toBe(expected)
+  })
+})
+
+describe('resolveConnectRedirectGuard', () => {
+  it('suggests connecting the canonical target when a verified property covers it', () => {
+    const guard = resolveConnectRedirectGuard({
+      from: 'example.com',
+      to: 'www.example.com',
+      properties: [
+        { siteUrl: 'https://example.com/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://www.example.com/', permissionLevel: 'siteOwner' },
+      ],
+      connectedDomains: new Set(),
+    })
+
+    expect(guard).toEqual({
+      _tag: 'connect-target',
+      from: 'example.com',
+      to: 'www.example.com',
+      targetSiteUrl: 'https://www.example.com/',
+    })
+  })
+
+  it('prefers a Domain property when it covers a migrated or www target', () => {
+    const guard = resolveConnectRedirectGuard({
+      from: 'demo.blogspot.com',
+      to: 'www.customblog.example',
+      properties: [
+        { siteUrl: 'https://demo.blogspot.com/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'sc-domain:customblog.example', permissionLevel: 'siteOwner' },
+      ],
+      connectedDomains: new Set(),
+    })
+
+    expect(guard).toEqual({
+      _tag: 'connect-target',
+      from: 'demo.blogspot.com',
+      to: 'www.customblog.example',
+      targetSiteUrl: 'sc-domain:customblog.example',
+    })
+  })
+
+  it('reports already-connected when the canonical target is already in the Team', () => {
+    const guard = resolveConnectRedirectGuard({
+      from: 'example.com',
+      to: 'www.example.com',
+      properties: [{ siteUrl: 'https://www.example.com/', permissionLevel: 'siteOwner' }],
+      connectedDomains: new Set(['www.example.com']),
+    })
+
+    expect(guard).toEqual({
+      _tag: 'already-connected',
+      from: 'example.com',
+      to: 'www.example.com',
+    })
+  })
+
+  it('asks to verify the canonical target when no verified property covers it', () => {
+    const guard = resolveConnectRedirectGuard({
+      from: 'demo.blogspot.com',
+      to: 'www.customblog.example',
+      properties: [{ siteUrl: 'https://demo.blogspot.com/', permissionLevel: 'siteOwner' }],
+      connectedDomains: new Set(),
+    })
+
+    expect(guard).toEqual({
+      _tag: 'verify-target',
+      from: 'demo.blogspot.com',
+      to: 'www.customblog.example',
+    })
+
+    // An apex URL-prefix property does not cover its www sibling in Search Console.
+    expect(resolveConnectRedirectGuard({
+      from: 'example.com',
+      to: 'www.example.com',
+      properties: [{ siteUrl: 'https://example.com/', permissionLevel: 'siteOwner' }],
+      connectedDomains: new Set(),
+    })).toEqual({
+      _tag: 'verify-target',
+      from: 'example.com',
+      to: 'www.example.com',
+    })
+  })
 })
 
 describe('propertyKindLabel', () => {
@@ -148,9 +266,9 @@ describe('propertyKindLabel', () => {
 
 describe('filterPickerProperties', () => {
   const properties = [
-    { siteUrl: 'sc-domain:alorair.com', domain: 'alorair.com', verified: true },
-    { siteUrl: 'https://shop.alorair.com/', domain: 'shop.alorair.com', verified: true },
-    { siteUrl: 'sc-domain:northwind.co', domain: 'northwind.co', verified: false },
+    { siteUrl: 'sc-domain:alorair.com', domain: 'alorair.com', verified: true, preview: false },
+    { siteUrl: 'https://shop.alorair.com/', domain: 'shop.alorair.com', verified: true, preview: false },
+    { siteUrl: 'sc-domain:northwind.co', domain: 'northwind.co', verified: false, preview: false },
   ]
 
   it('returns all properties when the query is blank', () => {

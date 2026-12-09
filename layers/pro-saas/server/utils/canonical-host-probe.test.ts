@@ -71,4 +71,26 @@ describe('probeCanonicalHostRedirect', () => {
       to: 'www.freebench.org',
     })
   })
+
+  it('detects a migrated Blogger blogspot host permanently redirecting to a custom domain', async () => {
+    const migratedFetch = vi.fn(async (url: string) => {
+      if (url === 'https://demo.blogspot.com/')
+        return response(301, { location: 'https://www.customblog.example/' })
+      return response(200)
+    })
+
+    expect(await probeCanonicalHostRedirect('demo.blogspot.com', { fetch: migratedFetch })).toEqual({
+      _tag: 'host-redirects',
+      from: 'demo.blogspot.com',
+      to: 'www.customblog.example',
+    })
+
+    // Regional blogspot redirects (blogspot.com -> blogspot.co.uk) are not custom domain migrations.
+    const regionalFetch = vi.fn(async (url: string) => {
+      if (url === 'https://demo.blogspot.com/')
+        return response(301, { location: 'https://demo.blogspot.co.uk/' })
+      return response(200)
+    })
+    expect(await probeCanonicalHostRedirect('demo.blogspot.com', { fetch: regionalFetch })).toBeNull()
+  })
 })

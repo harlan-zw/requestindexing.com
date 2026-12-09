@@ -1,0 +1,64 @@
+import { describe, expect, it, vi } from 'vitest'
+import { probeIndexNowHostHints } from './indexnow-host-probe'
+
+function htmlResponse(body: string, headers: Record<string, string> = {}, status = 200): Response {
+  return new Response(body, {
+    status,
+    headers: { 'content-type': 'text/html; charset=utf-8', ...headers },
+  })
+}
+
+describe('probeIndexNowHostHints', () => {
+  it('detects Wix on custom domains via response headers or generator meta', async () => {
+    const wixHeaderFetch = vi.fn(async () => htmlResponse('<html></html>', { 'x-wix-request-id': 'req-123' }))
+    expect(await probeIndexNowHostHints('custom-wix.example', { fetch: wixHeaderFetch })).toEqual({
+      _tag: 'unsupported',
+      platform: 'wix',
+    })
+
+    const wixMetaFetch = vi.fn(async () => htmlResponse('<head><meta name="generator" content="Wix.com Website Builder"></head>'))
+    expect(await probeIndexNowHostHints('custom-wix.example', { fetch: wixMetaFetch })).toEqual({
+      _tag: 'unsupported',
+      platform: 'wix',
+    })
+  })
+
+  it('detects Canva Websites and Blogger on custom domains', async () => {
+    const bloggerFetch = vi.fn(async () => htmlResponse('<head><meta content="blogger" name="generator"/></head>'))
+    expect(await probeIndexNowHostHints('custom-blog.example', { fetch: bloggerFetch })).toEqual({
+      _tag: 'unsupported',
+      platform: 'blogger',
+    })
+
+    const canvaFetch = vi.fn(async () => htmlResponse('<head><meta name="generator" content="Canva"><link href="https://static.canva.com/site.css"></head>'))
+    expect(await probeIndexNowHostHints('custom-canva.example', { fetch: canvaFetch })).toEqual({
+      _tag: 'unsupported',
+      platform: 'canva',
+    })
+  })
+
+  it.each([
+    ['aioseo', '<!-- All in One SEO 4.7.1 - aioseo.com --><link rel="stylesheet" href="/wp-content/themes/demo/style.css">'],
+    ['rank-math', '<!-- Search Engine Optimization by Rank Math - https://rankmath.com/ --><script type="application/ld+json" class="rank-math-schema"></script>'],
+    ['yoast', '<!-- This site is optimized with the Yoast SEO plugin v23.0 --><script class="yoast-schema-graph"></script>'],
+  ] as const)('detects WordPress %s plugin markers', async (plugin, html) => {
+    const fetchFn = vi.fn(async () => htmlResponse(`<html><head>${html}</head></html>`))
+    expect(await probeIndexNowHostHints('wp-demo.example', { fetch: fetchFn })).toEqual({
+      _tag: 'wordpress',
+      plugin,
+      existingKeyLocation: null,
+    })
+  })
+
+  it('ignores private hosts, plain sites, and network errors', async () => {
+    const errFetch = vi.fn(async () => {
+      throw new TypeError('network down')
+    })
+    expect(await probeIndexNowHostHints('127.0.0.1', { fetch: errFetch })).toBeNull()
+    expect(errFetch).not.toHaveBeenCalled()
+    expect(await probeIndexNowHostHints('plain.example', { fetch: errFetch })).toBeNull()
+
+    const plainFetch = vi.fn(async () => htmlResponse('<html><head><title>Plain</title></head></html>'))
+    expect(await probeIndexNowHostHints('plain.example', { fetch: plainFetch })).toBeNull()
+  })
+})
