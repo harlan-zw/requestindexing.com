@@ -919,7 +919,7 @@ function formatDate(value: string) {
                 Verify key
               </UiButton>
               <UiButton
-                v-if="canWrite && verificationAgentPrompt && !unsupportedHostNotice"
+                v-if="canWrite && verificationAgentPrompt && !deterministicUnsupportedHost"
                 type="button"
                 purpose="secondary"
                 :icon="promptCopied ? 'check' : 'copy'"
@@ -943,7 +943,7 @@ function formatDate(value: string) {
                 Change key
               </UiButton>
             </div>
-            <UiDisclosure v-if="canWrite && verificationAgentPrompt && !unsupportedHostNotice" label="Preview agent prompt">
+            <UiDisclosure v-if="canWrite && verificationAgentPrompt && !deterministicUnsupportedHost" label="Preview agent prompt">
               <pre class="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-default bg-muted/30 px-3.5 py-3 font-mono text-xs leading-relaxed text-default" data-testid="indexnow-agent-prompt">{{ verificationAgentPrompt }}</pre>
             </UiDisclosure>
           </div>

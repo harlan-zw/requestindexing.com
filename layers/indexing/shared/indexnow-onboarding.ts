@@ -357,7 +357,7 @@ export function buildIndexNowAgentPrompt(input: IndexNowAgentPromptInput): strin
       input.key,
       `2. ${placement}`,
       '3. Deploy the change and verify the live response without following redirects:',
-      `curl -i -sS ${input.address}`,
+      `curl -i -sS '${input.address.replaceAll('\'', '\'\\\'\'')}'`,
       '4. Confirm HTTP 200 and that the body matches the key exactly, then return to Request Indexing to verify the key file.',
     ].join('\n')
   }

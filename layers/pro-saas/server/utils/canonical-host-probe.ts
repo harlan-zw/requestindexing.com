@@ -30,7 +30,12 @@ function isIgnorableProbeError(error: unknown): boolean {
     return true
   if (error instanceof Error) {
     const tagged = error as { statusCode?: unknown, code?: unknown }
-    return tagged.statusCode === 422 || tagged.code === 'PUBLIC_EGRESS_UNAVAILABLE'
+    if (tagged.statusCode === 422 || tagged.code === 'PUBLIC_EGRESS_UNAVAILABLE')
+      return true
+    if (error.message.includes('Public egress requires a tagged Cloudflare production deployment'))
+      return true
+    if (typeof tagged.code === 'string' && /^(?:E(?:CONN|TIMEDOUT|HOST|NET|NOTFOUND|AI_AGAIN|PIPE)|ERR_TLS_|DEPTH_ZERO_|UNABLE_TO_VERIFY_|CERT_)/.test(tagged.code))
+      return true
   }
   return false
 }
