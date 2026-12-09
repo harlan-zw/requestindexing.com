@@ -59,7 +59,16 @@ interface SentryEventPayload {
 }
 
 function summarizeEvent(event: SentryEventPayload) {
-  const allowedTagKeys = new Set(['environment', 'level', 'release', 'runtime', 'browser', 'url', 'transaction', 'handled'])
+  const allowedTagKeys = new Set([
+    'environment',
+    'level',
+    'release',
+    'runtime',
+    'browser',
+    'url',
+    'transaction',
+    'handled',
+  ])
   const tags = (event.tags ?? [])
     .filter(tag => typeof tag.key === 'string' && allowedTagKeys.has(tag.key) && typeof tag.value === 'string')
     .map(tag => ({ key: tag.key!, value: tag.value! }))
@@ -77,7 +86,9 @@ function summarizeEvent(event: SentryEventPayload) {
         lineNo: frame.lineNo ?? null,
         colNo: frame.colNo ?? null,
         inApp: frame.inApp === true,
-        ...((frame.context_line ?? frame.contextLine) ? { contextLine: frame.context_line ?? frame.contextLine } : {}),
+        ...((frame.context_line ?? frame.contextLine)
+          ? { contextLine: frame.context_line ?? frame.contextLine }
+          : {}),
       })),
     }))
 
@@ -85,7 +96,9 @@ function summarizeEvent(event: SentryEventPayload) {
     eventID: event.eventID ?? '',
     dateCreated: event.dateCreated ?? '',
     message: event.message ?? '',
-    release: typeof event.release === 'string' ? event.release : (event.release?.version ?? ''),
+    release: typeof event.release === 'string'
+      ? event.release
+      : (event.release?.version ?? ''),
     tags,
     exceptions,
   }
@@ -145,9 +158,12 @@ export const tools = {
 } as const
 
 export default async function sentryCheckin(ctx: SentryAutomationContext) {
+  const fetchFn = ctx.fetch ?? globalThis.fetch
   const res = await fetchFn(
     `${SENTRY_API}/projects/${SENTRY_ORG}/${SENTRY_PROJECT}/issues/?query=is:unresolved&sort=freq&limit=5`,
-    { headers: { Authorization: `Bearer ${ctx.secrets?.SENTRY_READ_TOKEN ?? ''}` } },
+    {
+      headers: { Authorization: `Bearer ${ctx.secrets?.SENTRY_READ_TOKEN ?? ''}` },
+    },
   )
   if (!res.ok)
     throw new Error(`Sentry check-in failed with HTTP ${res.status}.`)
