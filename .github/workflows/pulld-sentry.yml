@@ -1,0 +1,30 @@
+name: Pulld Sentry Check-in
+
+on:
+  schedule:
+    - cron: '45 23 * * 0'
+  workflow_dispatch:
+
+concurrency:
+  group: pulld-sentry-checkin
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: read
+
+jobs:
+  sentry:
+    # Pinned to pulld v0.16.1 commit SHA so tool-secrets never flow to an unreviewed ref.
+    uses: harlan-zw/pulld/.github/workflows/automations.yml@b6e14ad39ab1a0d3bff729c6bb25b7c401c1521d
+    with:
+      script: .pulld/automations/sentry.ts
+      state-key: sentry-checkin
+      verify: pnpm test
+    secrets:
+      PULLD_APP_PRIVATE_KEY: ${{ secrets.PULLD_APP_PRIVATE_KEY }}
+      tool-secrets: |
+        SENTRY_READ_TOKEN=${{ secrets.PULLD_SENTRY_READ_TOKEN }}
