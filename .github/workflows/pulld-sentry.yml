@@ -18,8 +18,8 @@ permissions:
 
 jobs:
   sentry:
-    # Pinned to pulld v0.16.3 commit SHA (immutable runtime checkout + lazy verify install).
-    uses: harlan-zw/pulld/.github/workflows/automations.yml@7fd1b7bf23cd077f36fe1bd729adb0cf3327e46a
+    # Pinned to pulld v0.16.4 commit SHA (immutable runtime checkout + lazy verify install).
+    uses: harlan-zw/pulld/.github/workflows/automations.yml@5c3cff6cd662f4ffaae7165b1f8bcd78f2677a8a
     with:
       script: .pulld/automations/sentry.ts
       state-key: sentry-checkin
