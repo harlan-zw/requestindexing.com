@@ -61,4 +61,28 @@ describe('probeIndexNowHostHints', () => {
     const plainFetch = vi.fn(async () => htmlResponse('<html><head><title>Plain</title></head></html>'))
     expect(await probeIndexNowHostHints('plain.example', { fetch: plainFetch })).toBeNull()
   })
+
+  it('refuses redirects to private hosts and follows validated public redirects', async () => {
+    const ssrfRedirectFetch = vi.fn(async () => new Response(null, {
+      status: 302,
+      headers: { location: 'http://127.0.0.1/admin' },
+    }))
+    expect(await probeIndexNowHostHints('redirect-ssrf.example', { fetch: ssrfRedirectFetch })).toBeNull()
+    expect(ssrfRedirectFetch).toHaveBeenCalledTimes(1)
+
+    const publicRedirectFetch = vi.fn(async (url: string) => {
+      if (url === 'https://apex.example/') {
+        return new Response(null, {
+          status: 301,
+          headers: { location: 'https://www.apex.example/' },
+        })
+      }
+      return htmlResponse('<head><meta name="generator" content="Wix.com Website Builder"></head>')
+    })
+    expect(await probeIndexNowHostHints('apex.example', { fetch: publicRedirectFetch })).toEqual({
+      _tag: 'unsupported',
+      platform: 'wix',
+    })
+    expect(publicRedirectFetch).toHaveBeenCalledTimes(2)
+  })
 })

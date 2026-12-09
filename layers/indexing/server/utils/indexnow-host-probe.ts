@@ -3,10 +3,12 @@ import { validatePublicSitemapUrl } from '~~/layers/core/server/app/services/sit
 
 const PROBE_TIMEOUT_MS = 3_000
 const MAX_SNIFF_BYTES = 65_536
+const MAX_REDIRECT_HOPS = 3
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
 
 export type IndexNowHostProbeFetch = (
   url: string,
-  init: { method: 'GET', redirect: 'follow', signal: AbortSignal },
+  init: { method: 'GET', redirect: 'manual', signal: AbortSignal },
 ) => Promise<Response>
 
 const WIX_META_RE = /<meta[^>]+name=["']generator["'][^>]+content=["'][^"']*wix\.com/i
@@ -82,7 +84,27 @@ export async function probeIndexNowHostHints(
   const signal = AbortSignal.timeout(options?.timeoutMs ?? PROBE_TIMEOUT_MS)
 
   try {
-    const res = await fetchFn(targetUrl, { method: 'GET', redirect: 'follow', signal })
+    let currentUrl = targetUrl
+    let res: Response | null = null
+    for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+      const candidate = await fetchFn(currentUrl, { method: 'GET', redirect: 'manual', signal })
+      if (!REDIRECT_STATUSES.has(candidate.status)) {
+        res = candidate
+        break
+      }
+      await candidate.body?.cancel().catch(() => {
+        // Redirect body is unused.
+      })
+      const location = candidate.headers.get('location')
+      if (!location || hop === MAX_REDIRECT_HOPS)
+        return null
+      const resolved = URL.parse(location, currentUrl)
+      if (!resolved || validatePublicSitemapUrl(resolved.href)._tag === 'Err')
+        return null
+      currentUrl = resolved.href
+    }
+    if (!res)
+      return null
     if (res.headers.has('x-wix-request-id')
       || res.headers.has('x-wix-renderer-server')
       || /pepyaka/i.test(res.headers.get('server') ?? '')) {
