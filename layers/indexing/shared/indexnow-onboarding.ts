@@ -290,21 +290,65 @@ export interface IndexNowAgentPromptInput {
   readonly diagnostic?: IndexNowVerificationDiagnostic | null
 }
 
+function isSafePathSegment(segment: string): boolean {
+  return Boolean(segment)
+    && segment !== '.'
+    && segment !== '..'
+    && segment.trim() === segment
+    && !segment.endsWith('.')
+    && !/[<>:"/\\|?*]/.test(segment)
+    && !Array.from(segment).some(character => character.charCodeAt(0) < 32)
+}
+
+function resolvePublicKeyFilePath(address: string, filename: string | null | undefined, requiresRouteHelp?: boolean): string | null {
+  if (requiresRouteHelp)
+    return null
+  const parsed = URL.parse(address)
+  if (!parsed)
+    return filename && isSafePathSegment(filename) ? `public/${filename}` : null
+  if (parsed.search || parsed.hash)
+    return null
+  const rawSegments = parsed.pathname.split('/').filter(Boolean)
+  if (!rawSegments.length)
+    return null
+  const decoded: string[] = []
+  for (const raw of rawSegments) {
+    try {
+      const segment = decodeURIComponent(raw)
+      if (!isSafePathSegment(segment))
+        return null
+      decoded.push(segment)
+    }
+    catch {
+      return null
+    }
+  }
+  return `public/${decoded.join('/')}`
+}
+
+function promptPathWithQuery(address: string, filename: string | null | undefined): string {
+  const parsed = URL.parse(address)
+  if (!parsed)
+    return `/${filename ?? 'indexnow-key.txt'}`
+  return `${parsed.pathname}${parsed.search}`
+}
+
 /**
  * Builds a copy-ready setup prompt for a coding agent (Claude Code, Cursor,
  * Codex, etc.) so the user can delegate IndexNow key-file setup in one paste.
  */
 export function buildIndexNowAgentPrompt(input: IndexNowAgentPromptInput): string {
-  const pathname = URL.parse(input.address)?.pathname ?? `/${input.filename ?? 'indexnow-key.txt'}`
+  const pathname = promptPathWithQuery(input.address, input.filename)
+  const publicPath = resolvePublicKeyFilePath(input.address, input.filename, input.requiresRouteHelp)
   const failure = describeIndexNowVerificationFailure(input.failureReason, input.host, input.diagnostic)
   const failureLine = failure
     ? `Last verification check failed: ${failure.title}${failure.observed ? ` (${failure.observed})` : ''}. ${failure.detail}`
     : null
 
   if (input.key) {
-    const placement = input.requiresRouteHelp || !input.filename
+    const placement = !publicPath
       ? `Add a route that serves this key as UTF-8 plain text (Content-Type: text/plain; charset=utf-8) at ${pathname}.`
-      : `In Nuxt, Vite, Next.js, or Astro, save it at public/${input.filename} so it is served at ${pathname}.`
+      : `In Nuxt, Vite, Next.js, or Astro, save it at ${publicPath} so it is served at ${pathname}.`
     return [
       `Set up IndexNow key verification for ${input.host}.`,
       ...(failureLine ? ['', failureLine] : []),
@@ -335,16 +379,17 @@ export function buildIndexNowAgentPrompt(input: IndexNowAgentPromptInput): strin
  * that requires no shell or `curl` commands.
  */
 export function buildIndexNowChatBuilderPrompt(input: IndexNowAgentPromptInput): string {
-  const pathname = URL.parse(input.address)?.pathname ?? `/${input.filename ?? 'indexnow-key.txt'}`
+  const pathname = promptPathWithQuery(input.address, input.filename)
+  const publicPath = resolvePublicKeyFilePath(input.address, input.filename, input.requiresRouteHelp)
   const failure = describeIndexNowVerificationFailure(input.failureReason, input.host, input.diagnostic)
   const failureLine = failure
     ? `Last verification check failed: ${failure.title}${failure.observed ? ` (${failure.observed})` : ''}. ${failure.detail}`
     : null
 
   if (input.key) {
-    const fileInstruction = input.requiresRouteHelp || !input.filename
+    const fileInstruction = !publicPath
       ? `Serve a plain-text response (Content-Type: text/plain) at ${pathname} on ${input.host}.`
-      : `Create a plain-text file at public/${input.filename} so it is served at ${input.address}.`
+      : `Create a plain-text file at ${publicPath} so it is served at ${input.address}.`
     return [
       fileInstruction,
       ...(failureLine ? ['', failureLine] : []),
@@ -356,11 +401,15 @@ export function buildIndexNowChatBuilderPrompt(input: IndexNowAgentPromptInput):
     ].join('\n')
   }
 
+  const updateInstruction = publicPath
+    ? `Place the file at ${publicPath} so ${pathname} returns only the saved IndexNow key, then publish the site and verify it in Request Indexing.`
+    : `Serve ${pathname} as UTF-8 plain text returning only the saved IndexNow key, then publish the site and verify it in Request Indexing.`
+
   return [
     `Update the IndexNow key file at ${input.address} so it serves UTF-8 plain text (no HTML or redirect).`,
     ...(failureLine ? ['', failureLine] : []),
     '',
-    `Place the file in public/ so ${pathname} returns only the saved IndexNow key, then publish the site and verify it in Request Indexing.`,
+    updateInstruction,
   ].join('\n')
 }
 

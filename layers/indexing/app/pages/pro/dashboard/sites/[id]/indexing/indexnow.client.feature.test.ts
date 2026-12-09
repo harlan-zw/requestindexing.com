@@ -589,13 +589,23 @@ describe('indexNow page', () => {
 
     apps.pop()!.unmount()
     document.body.innerHTML = ''
+    connectionData.value = { _tag: 'disconnected', host: 'demo.wixsite.com' }
+    const wixSubdomainHost = mount()
+    await nextTick()
+    expect(wixSubdomainHost.querySelector('[data-testid="indexnow-unsupported-host"]')?.textContent).toContain('Wix')
+    expect(wixSubdomainHost.textContent).toContain('built-in IndexNow')
+    expect(wixSubdomainHost.textContent).not.toContain('Save key')
+
+    // Advisory HTTP probe warnings on custom domains keep the setup form accessible in case root redirects elsewhere.
+    apps.pop()!.unmount()
+    document.body.innerHTML = ''
     connectionData.value = { _tag: 'disconnected', host: 'custom-wix.example' }
     fixture.hostHint = { _tag: 'unsupported', platform: 'wix' }
-    const wixHost = mount()
+    const wixCustomHost = mount()
     await flush()
-    expect(wixHost.querySelector('[data-testid="indexnow-unsupported-host"]')?.textContent).toContain('Wix')
-    expect(wixHost.textContent).toContain('built-in IndexNow')
-    expect(wixHost.textContent).not.toContain('Save key')
+    expect(wixCustomHost.querySelector('[data-testid="indexnow-unsupported-host"]')?.textContent).toContain('Wix')
+    expect(wixCustomHost.textContent).toContain('built-in IndexNow')
+    expect(wixCustomHost.textContent).toContain('Save key')
   })
 
   it('defaults Lovable hosts to a one-paste chat-builder prompt without curl and offers it for any site', async () => {

@@ -251,6 +251,22 @@ describe('resolveConnectRedirectGuard', () => {
       from: 'example.com',
       to: 'www.example.com',
     })
+
+    // HTTP-only, subdirectory-scoped, or non-default-port properties do not cover https://www.example.com/.
+    expect(resolveConnectRedirectGuard({
+      from: 'example.com',
+      to: 'www.example.com',
+      properties: [
+        { siteUrl: 'http://www.example.com/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://www.example.com/blog/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://www.example.com:8443/', permissionLevel: 'siteOwner' },
+      ],
+      connectedDomains: new Set(),
+    })).toEqual({
+      _tag: 'verify-target',
+      from: 'example.com',
+      to: 'www.example.com',
+    })
   })
 })
 

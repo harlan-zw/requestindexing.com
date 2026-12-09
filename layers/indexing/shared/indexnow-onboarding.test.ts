@@ -75,6 +75,27 @@ describe('chat builder IndexNow setup', () => {
     expect(prompt).toContain('https://demo-app.lovable.app/abc12345.txt')
     expect(prompt.toLowerCase()).not.toContain('curl')
   })
+
+  it('preserves custom key file subdirectories and falls back to route help on query strings', () => {
+    const nested = buildIndexNowChatBuilderPrompt({
+      host: 'demo-app.lovable.app',
+      address: 'https://demo-app.lovable.app/sub/dir/abc12345.txt',
+      filename: 'abc12345.txt',
+      key: 'abc12345',
+    })
+    expect(nested).toContain('public/sub/dir/abc12345.txt')
+    expect(nested).not.toContain('public/abc12345.txt')
+    expect(nested.toLowerCase()).not.toContain('curl')
+
+    const withQuery = buildIndexNowChatBuilderPrompt({
+      host: 'demo-app.lovable.app',
+      address: 'https://demo-app.lovable.app/sub/abc12345.txt?v=1',
+      filename: 'abc12345.txt',
+      key: 'abc12345',
+    })
+    expect(withQuery).toContain('/sub/abc12345.txt?v=1')
+    expect(withQuery).not.toContain('public/')
+  })
 })
 
 describe('describeWordPressIndexNowNotice', () => {

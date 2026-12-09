@@ -85,4 +85,16 @@ describe('probeIndexNowHostHints', () => {
     })
     expect(publicRedirectFetch).toHaveBeenCalledTimes(2)
   })
+
+  it('degrades cleanly on publicFetch SSRF or egress errors and blocks internal hosts', async () => {
+    const ssrfError = Object.assign(new Error('Blocked private IPv4: 10.0.0.1'), { statusCode: 422 })
+    expect(await probeIndexNowHostHints('public.example', { fetch: vi.fn().mockRejectedValue(ssrfError) })).toBeNull()
+
+    const egressError = Object.assign(new Error('Public egress unavailable'), { code: 'PUBLIC_EGRESS_UNAVAILABLE' })
+    expect(await probeIndexNowHostHints('public.example', { fetch: vi.fn().mockRejectedValue(egressError) })).toBeNull()
+
+    const unusedFetch = vi.fn()
+    expect(await probeIndexNowHostHints('metadata.google.internal', { fetch: unusedFetch })).toBeNull()
+    expect(unusedFetch).not.toHaveBeenCalled()
+  })
 })

@@ -8,6 +8,7 @@
 
 import { detectPreviewSiteSignals, isKnownPreviewHost } from '@nuxtseo/pro-shell/shared/preview-site'
 import { isVerifiedGscPermission } from 'gscdump'
+import { pagePropertyCoversUrl } from '#layers/pro-saas/shared/page-task'
 import { parseSiteUrlInput } from '#layers/pro-saas/shared/site-url'
 
 type QueryStatus = 'idle' | 'pending' | 'success' | 'error'
@@ -170,14 +171,11 @@ export type ConnectRedirectGuard
     | { readonly _tag: 'connect-target', readonly from: string, readonly to: string, readonly targetSiteUrl: string }
     | { readonly _tag: 'verify-target', readonly from: string, readonly to: string }
 
-function verifiedPropertyCoversHost(siteUrl: string, targetHost: string): boolean {
-  const normalizedTarget = targetHost.toLowerCase().replace(/\.+$/, '')
-  if (siteUrl.startsWith('sc-domain:')) {
-    const root = siteUrl.slice('sc-domain:'.length).trim().toLowerCase().replace(/\.+$/, '')
-    return Boolean(root) && (normalizedTarget === root || normalizedTarget.endsWith(`.${root}`))
-  }
-  const parsed = URL.parse(siteUrl)
-  return parsed?.hostname.toLowerCase() === normalizedTarget
+function verifiedPropertyCoversTargetOrigin(siteUrl: string, targetHost: string): boolean {
+  const normalizedTarget = targetHost.trim().toLowerCase().replace(/\.+$/, '')
+  if (!normalizedTarget)
+    return false
+  return pagePropertyCoversUrl(`https://${normalizedTarget}/`, siteUrl)
 }
 
 /**
@@ -193,7 +191,7 @@ export function resolveConnectRedirectGuard(input: {
   if (input.connectedDomains.has(input.to))
     return { _tag: 'already-connected', from: input.from, to: input.to }
   const covering = input.properties
-    .filter(property => isVerifiedGscPermission(property.permissionLevel) && verifiedPropertyCoversHost(property.siteUrl, input.to))
+    .filter(property => isVerifiedGscPermission(property.permissionLevel) && verifiedPropertyCoversTargetOrigin(property.siteUrl, input.to))
     .sort((a, b) => rank(a.siteUrl) - rank(b.siteUrl))
   const best = covering[0]
   if (best)

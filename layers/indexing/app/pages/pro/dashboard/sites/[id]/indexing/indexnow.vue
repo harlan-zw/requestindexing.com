@@ -167,16 +167,21 @@ const draftChatBuilderPrompt = computed(() => {
   })
 })
 
-const unsupportedHostNotice = computed(() => {
-  if (!setup.value || setup.value._tag === 'connected')
+const deterministicUnsupportedHost = computed(() =>
+  setup.value && setup.value._tag !== 'connected'
+    ? detectUnsupportedIndexNowHost(setup.value.host)
+    : null,
+)
+
+const advisoryUnsupportedHost = computed(() => {
+  if (deterministicUnsupportedHost.value || !setup.value || setup.value._tag === 'connected')
     return null
-  const byHost = detectUnsupportedIndexNowHost(setup.value.host)
-  if (byHost)
-    return byHost
   if (hostHint.value?._tag === 'unsupported')
     return unsupportedHostNoticeForPlatform(hostHint.value.platform)
   return null
 })
+
+const unsupportedHostNotice = computed(() => deterministicUnsupportedHost.value ?? advisoryUnsupportedHost.value)
 
 const wordPressNotice = computed(() => {
   if (!setup.value || setup.value._tag === 'connected' || hostHint.value?._tag !== 'wordpress')
@@ -229,7 +234,7 @@ function downloadUrl(file: KeyFile) {
 
 function ensureInitialKey() {
   const siteId = engineId.value
-  if (!siteId || !canWrite.value || busy.value || editingKey.value || setup.value?._tag !== 'disconnected' || unsupportedHostNotice.value || key.value.trim())
+  if (!siteId || !canWrite.value || busy.value || editingKey.value || setup.value?._tag !== 'disconnected' || deterministicUnsupportedHost.value || key.value.trim())
     return
   key.value = resolveIndexNowDraftKey(siteId, createKey, resolveBrowserDraftKeyStorage())
 }
@@ -642,9 +647,9 @@ function formatDate(value: string) {
       </UiCard>
       <UiSkeleton v-else-if="!setup" :lines="4" :base="240" :range="80" />
 
-      <!-- Unsupported host (e.g. Blogger blogspot.com): cannot serve root key files -->
+      <!-- Deterministically unsupported host (e.g. Blogger blogspot.com, Canva, Wix subdomains): cannot serve root key files -->
       <UiCard
-        v-else-if="unsupportedHostNotice && setup._tag === 'disconnected'"
+        v-else-if="deterministicUnsupportedHost && setup._tag === 'disconnected'"
         title="Set up IndexNow"
         size="sm"
         class="min-w-0"
@@ -652,13 +657,13 @@ function formatDate(value: string) {
         <UiAlert
           status="warning"
           icon="caution"
-          :title="unsupportedHostNotice.title"
-          :description="unsupportedHostNotice.detail"
+          :title="deterministicUnsupportedHost.title"
+          :description="deterministicUnsupportedHost.detail"
           class="mb-4"
           data-testid="indexnow-unsupported-host"
         />
         <p class="text-sm text-muted">
-          {{ unsupportedHostNotice.guidance }}
+          {{ deterministicUnsupportedHost.guidance }}
         </p>
         <div class="mt-4 flex flex-wrap items-center gap-2">
           <UiButton :to="sitemapsRoute" purpose="secondary" trailing-icon="next" class="min-h-11">
@@ -688,7 +693,7 @@ function formatDate(value: string) {
             status="warning"
             icon="caution"
             :title="unsupportedHostNotice.title"
-            :description="unsupportedHostNotice.detail"
+            :description="`${unsupportedHostNotice.detail} ${unsupportedHostNotice.guidance}`"
             class="mb-4"
             data-testid="indexnow-unsupported-host"
           />
@@ -1137,7 +1142,7 @@ function formatDate(value: string) {
       </UiCard>
     </ProPageZone>
 
-    <ProPageZone v-if="engineId && setup && !unsupportedHostNotice" tier="secondary">
+    <ProPageZone v-if="engineId && setup && !deterministicUnsupportedHost" tier="secondary">
       <UiCard size="lg">
         <form class="space-y-4" @submit.prevent="submitUrls">
           <UFormField label="URLs, one per line" description="Submit up to 1,000 new or changed URLs on this host." :ui="{ description: 'text-muted' }">

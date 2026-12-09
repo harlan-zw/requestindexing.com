@@ -1,5 +1,5 @@
 import type { IndexNowHostHint, IndexNowWordPressPlugin } from '#layers/indexing/shared/indexnow-onboarding'
-import { validatePublicSitemapUrl } from '~~/layers/core/server/app/services/sitemap-fetch'
+import { assertPublicUrl, publicFetch } from '~~/server/utils/public-fetch'
 
 const PROBE_TIMEOUT_MS = 3_000
 const MAX_SNIFF_BYTES = 65_536
@@ -22,6 +22,26 @@ const WORDPRESS_PLUGIN_SIGNATURES: ReadonlyArray<{ readonly plugin: IndexNowWord
   { plugin: 'rank-math', pattern: /Search Engine Optimization by Rank Math|\brank-math-schema\b/i },
   { plugin: 'yoast', pattern: /optimized with the Yoast SEO|\byoast-schema-graph\b/i },
 ]
+
+function isPublicTarget(url: string): boolean {
+  try {
+    assertPublicUrl(url)
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+function isIgnorableProbeError(error: unknown): boolean {
+  if (error instanceof TypeError || error instanceof DOMException)
+    return true
+  if (error instanceof Error) {
+    const tagged = error as { statusCode?: unknown, code?: unknown }
+    return tagged.statusCode === 422 || tagged.code === 'PUBLIC_EGRESS_UNAVAILABLE'
+  }
+  return false
+}
 
 function normalizeHost(raw: string): string | null {
   const stripped = raw
@@ -77,10 +97,10 @@ export async function probeIndexNowHostHints(
     return null
 
   const targetUrl = `https://${host}/`
-  if (validatePublicSitemapUrl(targetUrl)._tag === 'Err')
+  if (!isPublicTarget(targetUrl))
     return null
 
-  const fetchFn: IndexNowHostProbeFetch = options?.fetch ?? ((url, init) => globalThis.fetch(url, init))
+  const fetchFn: IndexNowHostProbeFetch = options?.fetch ?? ((url, init) => publicFetch(url, init))
   const signal = AbortSignal.timeout(options?.timeoutMs ?? PROBE_TIMEOUT_MS)
 
   try {
@@ -99,7 +119,7 @@ export async function probeIndexNowHostHints(
       if (!location || hop === MAX_REDIRECT_HOPS)
         return null
       const resolved = URL.parse(location, currentUrl)
-      if (!resolved || validatePublicSitemapUrl(resolved.href)._tag === 'Err')
+      if (!resolved || !isPublicTarget(resolved.href))
         return null
       currentUrl = resolved.href
     }
@@ -135,8 +155,8 @@ export async function probeIndexNowHostHints(
     return null
   }
   catch (error: unknown) {
-    // Slow, offline, or blocking hosts degrade cleanly to no advisory hint.
-    if (error instanceof TypeError || error instanceof DOMException)
+    // Slow, offline, private-DNS, or blocking hosts degrade cleanly to no advisory hint.
+    if (isIgnorableProbeError(error))
       return null
     throw error
   }

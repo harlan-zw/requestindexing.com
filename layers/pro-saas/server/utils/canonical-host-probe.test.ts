@@ -93,4 +93,13 @@ describe('probeCanonicalHostRedirect', () => {
     })
     expect(await probeCanonicalHostRedirect('demo.blogspot.com', { fetch: regionalFetch })).toBeNull()
   })
+
+  it('degrades cleanly when publicFetch rejects private DNS/egress errors', async () => {
+    const ssrfError = Object.assign(new Error('Blocked private IPv4: 127.0.0.1'), { statusCode: 422 })
+    const egressError = Object.assign(new Error('Public egress unavailable'), { code: 'PUBLIC_EGRESS_UNAVAILABLE' })
+
+    expect(await probeCanonicalHostRedirect('example.com', { fetch: vi.fn().mockRejectedValue(ssrfError) })).toBeNull()
+    expect(await probeCanonicalHostRedirect('example.com', { fetch: vi.fn().mockRejectedValue(egressError) })).toBeNull()
+    expect(await probeCanonicalHostRedirect('metadata.google.internal', { fetch: vi.fn() })).toBeNull()
+  })
 })
