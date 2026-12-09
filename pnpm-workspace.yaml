@@ -14,8 +14,8 @@ minimumReleaseAgeExclude:
   - '@harlan-zw/comark-content@0.2.3'
   - '@harlan-zw/nuxt-checkin@0.4.1'
   - '@harlan-zw/nuxt-domain-events@0.2.1'
-  - '@harlan-zw/nuxt-use-query@0.3.3'
-  - '@harlan-zw/nuxt-wide-events@0.2.0'
+  - '@harlan-zw/nuxt-use-query@0.3.4'
+  - '@harlan-zw/nuxt-wide-events@0.2.1'
   - '@harlan-zw/nuxt-dx@0.3.0'
   - '@harlan-zw/nuxt-sentry@0.3.2'
   - '@gscdump/sdk@7.31.0'
@@ -125,10 +125,8 @@ overrides:
 
 patchedDependencies:
   '@harlan-zw/nuxt-cloudflare@0.6.1': patches/@harlan-zw__nuxt-cloudflare@0.6.1.patch
-  '@harlan-zw/nuxt-wide-events@0.2.0': patches/@harlan-zw__nuxt-wide-events@0.2.0.patch
   '@nuxt/ui@4.11.2': patches/@nuxt__ui@4.11.2.patch
   nitro@3.0.261103-rc: patches/nitro@3.0.261103-rc.patch
-  nitropack@2.13.6: patches/nitropack@2.13.6.patch
   nuxt-auth-utils@0.6.2: patches/nuxt-auth-utils@0.6.2.patch
   nuxt-skew-protection@2.0.7: patches/nuxt-skew-protection@2.0.7.patch
   zod@4.6.6: patches/zod@4.6.6.patch
@@ -155,8 +153,8 @@ catalog:
   '@harlan-zw/nuxt-domain-events': 0.2.1
   '@harlan-zw/nuxt-dx': 0.3.0
   '@harlan-zw/nuxt-sentry': 0.3.2
-  '@harlan-zw/nuxt-use-query': 0.3.3
-  '@harlan-zw/nuxt-wide-events': 0.2.0
+  '@harlan-zw/nuxt-use-query': 0.3.4
+  '@harlan-zw/nuxt-wide-events': 0.2.1
   '@iconify-json/carbon': ^1.2.28
   '@iconify-json/circle-flags': ^1.2.11
   '@iconify-json/heroicons': ^1.2.3
