@@ -186,6 +186,29 @@ it('names no Google account in the consent preview for a GitHub sign-in', async 
   route.query = { step: 'sync' }
 })
 
+it('shows the Search Console box to tick, marked Required, before the reader leaves for Google', async () => {
+  route.query = { step: 'connect' }
+  session.value = { hasSites: false, gscdumpConnected: false }
+  const host = await mount()
+  const preview = host.querySelector('[data-testid="gsc-consent-preview"]')
+  expect(preview?.textContent).toContain('On Google\'s next screen, tick this box before you select Continue:')
+  const box = preview?.querySelector('[data-testid="gsc-consent-checkbox"]')
+  expect(box?.textContent).toContain('View Search Console data for your verified sites')
+  expect(box?.textContent).toContain('Required')
+  expect(box?.textContent).toContain('Read-only')
+  route.query = { step: 'sync' }
+})
+
+it('says Google left the Search Console box unticked after a grant without it', async () => {
+  route.query = { step: 'connect', error: 'gsc_scope_missing' }
+  session.value = { hasSites: false, gscdumpConnected: false }
+  const host = await mount()
+  const preview = host.querySelector('[data-testid="gsc-consent-preview"]')
+  expect(preview?.textContent).toContain('Google left this box unticked. Tick it before you select Continue:')
+  expect(preview?.textContent).not.toContain('On Google\'s next screen')
+  route.query = { step: 'sync' }
+})
+
 it('offers Continue on Connect Google once Google is connected, still with no Skip', async () => {
   route.query = { step: 'connect' }
   session.value = { hasSites: false, gscdumpConnected: true }

@@ -11,9 +11,16 @@ import { GSC_CONNECT_COPY as copy } from '#layers/pro-saas/shared/gsc-connect-co
 // sign-in says nothing about the Google account the consent screen uses, and
 // the step shows its GitHub note instead.
 //
-// The fill is the dashboard card's: the elevated tone at 35% over the page,
-// mixed solid so the setup backdrop does not show through. In dark mode the
-// full elevated tone reads as a muddy olive.
+// The checkbox cue comes from gscdump.com (harlan-zw/gscdump.com#1762): Google
+// shows the Search Console scope as an unticked box, and a reader who clicks
+// past it returns with no Search Console access. So the preview draws that
+// box ticked, marked Required, before the reader leaves. After a grant
+// without the scope, `scopeMissing` says Google left the box unticked.
+const { scopeMissing = false } = defineProps<{
+  /** True only when Google returned a grant without the Search Console scope. */
+  scopeMissing?: boolean
+}>()
+
 const { session } = useUserSession()
 const googleUser = computed(() => {
   const user = session.value?.user
@@ -24,15 +31,28 @@ const googleUser = computed(() => {
 <template>
   <div
     data-testid="gsc-consent-preview"
+    :data-scope-missing="scopeMissing || undefined"
     class="rounded-(--ui-radius) border border-default bg-elevated p-4 shadow-(--elevation-raised) dark:border-accented"
   >
-    <p class="text-sm text-muted">
-      {{ copy.consent.ask }}
+    <p class="text-sm font-medium text-highlighted">
+      {{ scopeMissing ? copy.consent.tickScopeMissing : copy.consent.tick }}
     </p>
-    <p class="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-base text-highlighted">
-      <span class="rounded-md border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">{{ copy.consent.readOnly }}</span>
-      <span>{{ copy.consent.scope }}</span>
-    </p>
+    <!-- A picture of Google's checkbox, ticked. It is not a control, so it
+         carries no role; the lead above names what to do with it. -->
+    <div
+      data-testid="gsc-consent-checkbox"
+      class="mt-2 flex items-start gap-3 rounded-lg border px-3.5 py-3"
+      :class="scopeMissing ? 'border-warning/60 bg-warning/10' : 'border-warning/35 bg-warning/5'"
+    >
+      <span class="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-sm bg-primary text-inverted" aria-hidden="true">
+        <UIcon name="i-lucide-check" class="size-3.5" />
+      </span>
+      <p class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1 text-base text-highlighted">
+        <span>{{ copy.consent.scope }}</span>
+        <span class="rounded-md border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-xs font-medium text-warning">{{ copy.consent.required }}</span>
+        <span class="rounded-md border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">{{ copy.consent.readOnly }}</span>
+      </p>
+    </div>
     <!-- The Read-only chip states the access, so no sentence repeats it.
          Google's screen offers every signed-in Google account, so the
          preview says which one to choose before the reader leaves. -->

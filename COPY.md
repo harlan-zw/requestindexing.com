@@ -664,7 +664,10 @@ it here.
 
 The Connect Google step, the signup page, and the return from Google's consent screen.
 Show the read scope before Google access. On the Connect Google step, a consent preview card
-shows what Google will ask for, which Google account to choose, and how to remove access, above the Connect button. Its Read-only
+shows what Google will ask for, which Google account to choose, and how to remove access, above the Connect button.
+Google shows the Search Console scope as a checkbox, and a reader who leaves it unticked returns with no Search Console access.
+So the preview draws that checkbox ticked and marked Required, as gscdump.com does (harlan-zw/gscdump.com#1762).
+Show the cue only where the connect link asks for the Search Console scope. Sign-in asks for no Search Console scope, so it shows no cue. Its Read-only
 chip states the access, so no sentence repeats it. The step guide states what Request Indexing
 changes. The step has no disclosure rows. Strings live in `layers/pro-saas/shared/gsc-connect-copy.ts`.
 
@@ -674,7 +677,9 @@ changes. The step has no disclosure rows. Strings live in `layers/pro-saas/share
 | Opening account or dashboard | Opening Request Indexing… |
 | URL Inspection example heading | What you can check |
 | Signup description | See which pages Google indexed and why others are missing. Start free. |
-| Consent preview lead | Google will ask you to allow |
+| Consent preview lead | On Google's next screen, tick this box before you select Continue: · Above a picture of Google's Search Console checkbox, ticked. Continue is the name of Google's button |
+| Consent preview lead, scope missing | Google left this box unticked. Tick it before you select Continue: · Only after Google returned a grant without the Search Console scope. The Connect scope missing alert stays above it |
+| Consent preview required chip | Required · Beside the scope line, in the warning colour |
 | Consent preview chip | Read-only |
 | Consent preview scope | View Search Console data for your verified sites. Google's own description of the `webmasters.readonly` scope, verbatim, from Google's OAuth 2.0 scopes page. Change it only when Google does |
 | Consent preview account choice | the Google account sentence in Agent setup assets, verbatim. Under the scope line, because Google's screen offers every signed-in Google account |
