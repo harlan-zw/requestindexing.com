@@ -12,6 +12,7 @@ import { releaseRefusedSites } from '#layers/pro-gsc/server/utils/site-registrat
 import { GSC_CONNECT_CANCELLED_ERROR, GSC_CONNECT_FAILED_ERROR, GSC_SCOPE_MISSING_ERROR, resolveGoogleOAuthError, resolveGscGrant } from '#layers/pro-gsc/shared/gsc-grant'
 import { safeAuthRedirect } from '#layers/pro-saas-auth/shared/utils/auth-redirect'
 import { readCurrentTeam } from '#layers/pro-saas/server/utils/current-team'
+import { enrolConnectSiteDrip } from '#layers/pro-saas/server/utils/drip-sequences'
 import { recordGoogleConnectEvent } from '#layers/pro-saas/server/utils/pro-events'
 import { gscCallbackErrorRedirect } from '#layers/pro-saas/shared/onboarding'
 
@@ -339,10 +340,17 @@ export default defineEventHandler(async (event) => {
   // rejected, and D1 stored it. Otherwise it records as a failed connect
   // against this attempt, and the admin stop table counts it.
   const engineReady = !!googleUser && !!gscdumpUserId && !!gscdumpApiKey && !gscdumpSyncFailed && !keyRejected && !credentialWriteFailed
+  // The first connect also enrols the connect-a-Site email, which sends only
+  // while the Team has no Site. A reconnect is not a first connect, so no one
+  // who connected Google before that email shipped is enrolled.
   if (engineReady) {
-    event.waitUntil(emitFirstProEvent(db, session.user.id, 'gsc_connected', {
+    const connectedUserId = session.user.id
+    event.waitUntil(emitFirstProEvent(db, connectedUserId, 'gsc_connected', {
       email: googleUser?.email ?? null,
-    }).catch((error: unknown) => logger.error('[google auth] proEvent emit failed:', errorDetails(error).message)))
+    }).then(async (firstConnect) => {
+      if (firstConnect)
+        await enrolConnectSiteDrip({ db, onboardingDripEnabled: useRuntimeConfig().onboardingDripEnabled, now: new Date() }, connectedUserId)
+    }).catch((error: unknown) => logger.error('[google auth] gsc_connected follow-up failed:', errorDetails(error).message)))
   }
   else if (attempt) {
     const reason = !googleUser ? 'userinfo' : !refreshToken ? 'refresh_token' : credentialWriteFailed ? 'credential_write' : 'engine'

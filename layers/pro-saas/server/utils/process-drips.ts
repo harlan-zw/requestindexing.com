@@ -1,11 +1,13 @@
 import type { EmailSendResult, OutgoingEmail } from '~~/layers/core/server/utils/email'
+import type { GscdumpConnectionColumns, SearchConsolePropertyPresence } from '#layers/pro-gsc/server/utils/search-console-properties'
+import type { EmailTemplate } from './email-template'
 import type { FollowUpRead } from './onboarding-follow-up'
-import { and, asc, eq, lte } from 'drizzle-orm'
-import { logError } from '~~/shared/logging'
+import { and, asc, eq, gt, isNotNull, lte, ne } from 'drizzle-orm'
+import { logError, logWarn } from '~~/shared/logging'
 import { onboardingFollowUpReady } from '../../shared/onboarding-follow-up'
-import { dripEmails, sites, users } from '../database'
-import { findDripSequence } from './drip-sequences'
-import { decideDueDrip, decideWaitingDrip, DRIP_MAX_OVERDUE_MS } from './drip-step'
+import { dripEmails, users } from '../database'
+import { connectSiteNoPropertyEmail, findDripSequence, teamHasActiveSite } from './drip-sequences'
+import { decideDueDrip, decideWaitingDrip, DRIP_MAX_OVERDUE_MS, DRIP_MIN_GAP_MS, DRIP_READ_RETRY_MS } from './drip-step'
 import { isOptedOut } from './email-optouts'
 import { renderEmailTemplate } from './email-template'
 import { buildUnsubscribeUrl, listUnsubscribeHeaders } from './unsubscribe-token'
@@ -23,6 +25,8 @@ export interface ProcessDripsDeps {
   onboardingDripEnabled: boolean
   send: (message: OutgoingEmail) => Promise<EmailSendResult>
   readProgress: (userId: number) => Promise<FollowUpRead>
+  /** Whether the user's Google account lists a Search Console property, for `connect-site`. */
+  readPropertyPresence: (connection: GscdumpConnectionColumns) => Promise<SearchConsolePropertyPresence>
   /** The site origin that unsubscribe links point at. */
   baseUrl: string
   /** Signs the unsubscribe tokens. */
@@ -36,7 +40,7 @@ export interface ProcessDripsReport {
   cancelled: number
   failed: number
   overdueCancelled: number
-  /** Steps whose account is not ready yet, checked again later. */
+  /** Steps whose account is not ready yet, or whose read failed, checked again later. */
   waiting: number
   /** Steps skipped because the account was still not ready at the ceiling. */
   skipped: number
@@ -45,6 +49,85 @@ export interface ProcessDripsReport {
 export type ProcessDripsResult
   = | { _tag: 'Held' }
     | { _tag: 'Ran', report: ProcessDripsReport }
+
+type DueRow = {
+  id: number
+  sequence: string
+  stepIndex: number
+  userId: number
+  teamId: number
+} & GscdumpConnectionColumns
+
+/** What one due row needs before its step can send. */
+type StepGate
+  = | { _tag: 'Ready', step: EmailTemplate, resumePage: boolean }
+    /** The account is not ready: check once a day, skip at the 7 day ceiling. */
+    | { _tag: 'NotReady' }
+    /** A read failed: check again next run, up to the same ceiling. */
+    | { _tag: 'ReadFailed' }
+    /** Another drip email reached this user under 24 hours ago. */
+    | { _tag: 'Hold', until: Date }
+    /** Nothing is left to say: the sequence completes without a send. */
+    | { _tag: 'End' }
+
+/** When another sequence last sent this user an email inside the gap, the time the gap ends. */
+async function readGapEnd(db: Db, row: DueRow, now: Date): Promise<Date | null> {
+  const recent = await db.select({ lastSentAt: dripEmails.lastSentAt })
+    .from(dripEmails)
+    .where(and(
+      eq(dripEmails.userId, row.userId),
+      ne(dripEmails.dripEmailId, row.id),
+      isNotNull(dripEmails.lastSentAt),
+      gt(dripEmails.lastSentAt, new Date(now.getTime() - DRIP_MIN_GAP_MS)),
+    ))
+    .all()
+  if (!recent.length)
+    return null
+  return new Date(Math.max(...recent.map(other => other.lastSentAt!.getTime())) + DRIP_MIN_GAP_MS)
+}
+
+/** The welcome went out, so `onboarded` already speaks to this user. */
+async function onboardedWelcomeSent(db: Db, userId: number): Promise<boolean> {
+  const row = await db.select({ id: dripEmails.dripEmailId })
+    .from(dripEmails)
+    .where(and(eq(dripEmails.userId, userId), eq(dripEmails.sequence, 'onboarded'), isNotNull(dripEmails.lastSentAt)))
+    .get()
+  return Boolean(row)
+}
+
+async function gateStep(deps: ProcessDripsDeps, row: DueRow, step: EmailTemplate): Promise<StepGate> {
+  const { db, now } = deps
+  if (row.sequence === 'connect-site') {
+    // A Site, or a welcome that already went out, makes this email wrong.
+    if (await teamHasActiveSite(db, row.teamId) || await onboardedWelcomeSent(db, row.userId))
+      return { _tag: 'End' }
+    const gapEnd = await readGapEnd(db, row, now)
+    if (gapEnd)
+      return { _tag: 'Hold', until: gapEnd }
+    const presence = await deps.readPropertyPresence({ gscdumpUserId: row.gscdumpUserId, gscdumpApiKey: row.gscdumpApiKey })
+    switch (presence._tag) {
+      case 'HasProperty':
+        return { _tag: 'Ready', step, resumePage: false }
+      case 'NoProperty':
+        return { _tag: 'Ready', step: connectSiteNoPropertyEmail, resumePage: false }
+      case 'NotReady':
+        return { _tag: 'NotReady' }
+      case 'Unreadable':
+        logWarn('email.drip_property_read_failed', new Error(presence.reason), { dripEmailId: row.id, sequence: row.sequence })
+        return { _tag: 'ReadFailed' }
+    }
+  }
+
+  if (!await teamHasActiveSite(db, row.teamId))
+    return { _tag: 'NotReady' }
+  const gapEnd = await readGapEnd(db, row, now)
+  if (gapEnd)
+    return { _tag: 'Hold', until: gapEnd }
+  const followUp = await deps.readProgress(row.userId)
+  if (!onboardingFollowUpReady(row.stepIndex, followUp.progress))
+    return { _tag: 'NotReady' }
+  return { _tag: 'Ready', step, resumePage: followUp.resumePage }
+}
 
 /**
  * The scheduled sender, ported from nuxtseo.com's `email:process-drips`.
@@ -83,6 +166,8 @@ export async function processDueDrips(deps: ProcessDripsDeps): Promise<ProcessDr
     name: users.name,
     userId: users.userId,
     teamId: users.currentTeamId,
+    gscdumpUserId: users.gscdumpUserId,
+    gscdumpApiKey: users.gscdumpApiKey,
   })
     .from(dripEmails)
     .innerJoin(users, eq(users.userId, dripEmails.userId))
@@ -112,15 +197,8 @@ export async function processDueDrips(deps: ProcessDripsDeps): Promise<ProcessDr
       continue
     }
 
-    const hasActiveSite = row.sequence !== 'onboarded' || Boolean(
-      await db.select({ id: sites.id })
-        .from(sites)
-        .where(and(eq(sites.teamId, row.teamId), eq(sites.active, true)))
-        .get(),
-    )
-    const followUp = hasActiveSite ? await deps.readProgress(row.userId) : null
-    if (!hasActiveSite || !followUp || !onboardingFollowUpReady(row.stepIndex, followUp.progress)) {
-      const waiting = decideWaitingDrip({ sequence: decision.sequence, stepIndex: row.stepIndex, lastSentAt: row.lastSentAt, enrolledAt: row.enrolledAt, now })
+    const gate = await gateStep(deps, row, decision.step)
+    if (gate._tag !== 'Ready') {
       // Compare and swap on the selected step, as the send does.
       const selectedStep = and(
         eq(dripEmails.dripEmailId, row.id),
@@ -128,6 +206,24 @@ export async function processDueDrips(deps: ProcessDripsDeps): Promise<ProcessDr
         eq(dripEmails.stepIndex, row.stepIndex),
         eq(dripEmails.nextSendAt, row.nextSendAt),
       )
+      if (gate._tag === 'End') {
+        await db.update(dripEmails).set({ status: 'completed', completedAt: now }).where(selectedStep)
+        report.completed++
+        continue
+      }
+      if (gate._tag === 'Hold') {
+        await db.update(dripEmails).set({ nextSendAt: gate.until }).where(selectedStep)
+        report.waiting++
+        continue
+      }
+      const waiting = decideWaitingDrip({
+        sequence: decision.sequence,
+        stepIndex: row.stepIndex,
+        lastSentAt: row.lastSentAt,
+        enrolledAt: row.enrolledAt,
+        now,
+        ...(gate._tag === 'ReadFailed' && { retryMs: DRIP_READ_RETRY_MS }),
+      })
       if (waiting._tag === 'Wait') {
         await db.update(dripEmails).set({ nextSendAt: waiting.nextSendAt }).where(selectedStep)
         report.waiting++
@@ -146,11 +242,11 @@ export async function processDueDrips(deps: ProcessDripsDeps): Promise<ProcessDr
       { email: row.email, category: decision.category },
       { secret: deps.secret, now, baseUrl: deps.baseUrl },
     )
-    const rendered = renderEmailTemplate(decision.step, {
+    const rendered = renderEmailTemplate(gate.step, {
       firstName: row.name.split(' ')[0] ?? null,
       baseUrl: deps.baseUrl,
       unsubscribeUrl,
-      resumePage: followUp.resumePage,
+      resumePage: gate.resumePage,
     })
     // Compare and swap the selected step before sending. A second runner cannot
     // claim it, and an expired lease can retry after an interrupted Worker.

@@ -76,6 +76,7 @@ export const LOG_CATALOG = {
   'handler.unhandled_error': 'unhandled throw inside a pro API handler; the client got a generic 500 envelope',
 
   // Transactional email (drip, invites, discord role assign, etc.)
+  'email.drip_property_read_failed': 'gscdump could not say whether a Google account lists a Search Console property; the connect-a-Site email waited for the next run instead of guessing',
   'email.send_failed': 'transactional email send failed; user does not see it but it should have shipped',
   'email.not_configured': 'NUXT_POSTMARK_API_KEY is not set, so a transactional email was not sent; only a dev or preview server lacks it',
 

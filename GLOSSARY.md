@@ -40,7 +40,7 @@ the vocabulary of this app: accounts, teams, the site list, and the dashboard.
 | Hosted mode | gscdump CLI `--mode hosted` | CLI access mode that reads the gscdump.com record; the other mode is Local | Hosted mode |
 | Watched URL | gscdump `partner.sites.indexing.watched.*` | Site 1—N chosen URLs with scheduled URL Inspection | Watched URL, Watched URLs |
 | Checkpoint | gscdump scheduled URL Inspection for a Watched URL | Watched URL 1—N retained observations | Checkpoint |
-| onboarding drip | drip_emails table, `onboarded` sequence | User 0—1 row per sequence; three emails after onboarding | (internal) |
+| onboarding drip | drip_emails table, `onboarded` and `connect-site` sequences | User 0—1 row per sequence; `onboarded` sends three emails after onboarding, `connect-site` one email when Google connects with no Site | (internal) |
 | Product updates | notification_optouts, category `lifecycle` | Address 0—1 opt-out per category | product updates |
 | Setup offer | `@nuxtseo/pro-shell` `ProShellSetupOffers`, dashboard home and Site page | Account 0 to 4 open offers on the home, Site 0 to 3 on its page, under "Next steps" | (the card title) |
 | Onboarding Step | `@nuxtseo/pro-shell` Step registry, `FIRST_RUN_STEPS` and `DASHBOARD_CARD_STEPS` | Flow 1 to N steps, one Step state each | step |
@@ -294,7 +294,7 @@ One concept, two places, as in gscdump.com and nuxtseo.com. After onboarding, th
 
 ### Product updates
 
-**Is:** the optional emails Request Indexing sends. Today these are the three onboarding emails from Harlan. One unsubscribe stops all of them. The stored category is `lifecycle`, the name nuxtseo.com uses, and nuxtseo.com labels it Product updates.
+**Is:** the optional emails Request Indexing sends. Today these are the three onboarding emails from Harlan, and his one email to an account that connected Google but no Site. One unsubscribe stops all of them. The stored category is `lifecycle`, the name nuxtseo.com uses, and nuxtseo.com labels it Product updates.
 
 **Use for:** the unsubscribe pages, and any control that turns these emails on or off.
 
