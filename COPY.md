@@ -680,11 +680,11 @@ it here.
 The Connect Google step, the signup page, and the return from Google's consent screen.
 Show the read scope before Google access. On the Connect Google step, a consent preview card
 shows what Google will ask for, which Google account to choose, and how to remove access, above the Connect button.
+Its Read-only chip states the access, so no sentence repeats it. The step guide states what Request Indexing changes.
+The step has no disclosure rows. Strings live in `layers/pro-saas/shared/gsc-connect-copy.ts`.
+
 Google shows the Search Console scope as a checkbox, and a reader who leaves it unticked returns with no Search Console access.
-So the preview draws that checkbox ticked and marked Required, as gscdump.com does (harlan-zw/gscdump.com#1762).
-Show the cue only where the connect link asks for the Search Console scope. Sign-in asks for no Search Console scope, so it shows no cue. Its Read-only
-chip states the access, so no sentence repeats it. The step guide states what Request Indexing
-changes. The step has no disclosure rows. Strings live in `layers/pro-saas/shared/gsc-connect-copy.ts`.
+So the preview draws that checkbox ticked and marked Required. Show the cue only where the connect link asks for the Search Console scope. Sign-in asks for no Search Console scope, so it shows no cue.
 
 | Asset | String |
 | --- | --- |
@@ -957,14 +957,11 @@ The goals question and its options are Request Indexing's own, in `layers/pro-sa
 
 ## About you handoff
 
-The last setup step turns the About you answers into next steps for the Site in the First Site report, as gscdump.com does (harlan-zw/gscdump.com#1766).
-It shows only when the reader answered About you. `layers/pro-saas/app/utils/about-you-handoff.ts` holds the strings and the rules.
-Each goal opens one screen for that Site. A next step finishes setup, then opens its screen.
-Get new pages indexed reuses the IndexNow Setup offer, and Watch indexing across many sites reuses Connect another Site, verbatim.
-A reader with 6 to 20 or 21+ sites also gets Connect another Site. A host that cannot serve a key file gets no IndexNow step.
-A reader who chose an agent also gets up to three questions for it. A reader new to SEO gets plain words instead of Google's terms.
-Every question ends with the saved-verdicts sentence, so a question pasted alone spends no URL Inspection.
-Request Indexing has no MCP server of its own: the agent reads gscdump's, set up by Agent setup.
+The last setup step turns the About you answers into next steps for the Site in the First Site report. It shows only when the reader answered About you. `layers/pro-saas/app/utils/about-you-handoff.ts` holds the strings and the rules. Each goal opens one screen for that Site. A next step finishes setup, then opens its screen.
+
+Get new pages indexed reuses the IndexNow Setup offer, and Watch indexing across many sites reuses Connect another Site, verbatim. A reader with 6 to 20 or 21+ sites also gets Connect another Site. A host that cannot serve a key file gets no IndexNow step.
+
+A reader who chose an agent also gets up to three questions for it. A reader new to SEO gets plain words instead of Google's terms. Every question ends with the saved-verdicts sentence, so a question pasted alone spends no URL Inspection. Request Indexing has no MCP server of its own: the agent reads gscdump's, set up by Agent setup.
 
 | Asset | String |
 | --- | --- |
