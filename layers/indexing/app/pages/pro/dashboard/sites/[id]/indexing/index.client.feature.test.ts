@@ -244,6 +244,25 @@ it('shows no cross-host warning when the sitemaps are on the Site host', async (
   expect(html).toContain('Waiting for indexing data')
 })
 
+// A blocking alert names what stops the page, so it comes before the Setup
+// offers, never under them.
+it('shows the cross-host and sync failure alerts above the Setup offers', async () => {
+  fixture.site = { teamId: 1, syncStatus: 'synced', domain: 'studio-example.de' }
+  fixture.gscSyncStatus = 'error'
+  fixture.sitemapPhase = 'ready'
+  fixture.sitemaps = {
+    sitemaps: [{ path: 'https://www.studio-example.de/page-sitemap.xml', urlCount: 0, isIndex: false, errors: 0, warnings: 0, lastError: null, lastDownloaded: '2026-12-09T00:00:00.000Z' }],
+    history: [],
+  }
+  const html = await render()
+  const offers = html.indexOf('Setup offers for app-site')
+  expect(offers).toBeGreaterThan(-1)
+  expect(html.indexOf('Sitemaps point to www.studio-example.de')).toBeGreaterThan(-1)
+  expect(html.indexOf('Sitemaps point to www.studio-example.de')).toBeLessThan(offers)
+  expect(html.indexOf('Sync alert for app-site')).toBeGreaterThan(-1)
+  expect(html.indexOf('Sync alert for app-site')).toBeLessThan(offers)
+})
+
 it('shows the Site setup offers on the landing page of a one-Site Team', async () => {
   expect(await render()).toContain('Setup offers for app-site and engine-site')
 })
