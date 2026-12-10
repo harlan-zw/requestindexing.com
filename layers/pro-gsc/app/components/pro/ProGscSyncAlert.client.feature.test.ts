@@ -71,3 +71,53 @@ it('says the first sync could not finish, with no engine code, and offers Reconn
   await nextTick()
   expect(state.refresh).toHaveBeenCalledOnce()
 })
+
+function mountAccess(data: Record<string, unknown>) {
+  vi.stubGlobal('useRoute', () => ({ fullPath: '/pro/dashboard/sites/local/indexing' }))
+  vi.stubGlobal('useProGscStatus', () => ({
+    data: ref(data),
+    refresh: state.refresh,
+    fetchStatus: ref('success'),
+    isNotConnected: ref(false),
+    isTokenRevoked: ref(false),
+    isPermissionLost: ref(!!data.permissionLost),
+    hasError: ref(false),
+    hasSyncError: ref(data.syncStatus === 'error'),
+  }))
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  app = createApp(Alert, { siteId: 'local' })
+  app.component('ProAlert', defineComponent({ props: ['title', 'description'], setup: (props, { slots }) => () => h('section', [h('h2', props.title), h('p', props.description), slots.default?.(), slots.action?.()]) }))
+  app.component('UiAlert', defineComponent({ props: ['title', 'description'], setup: (props, { slots }) => () => h('section', [h('h2', props.title), h('p', props.description), slots.default?.(), slots.action?.()]) }))
+  app.component('UiButton', defineComponent({ props: ['to'], emits: ['click'], setup: (props, { slots, emit }) => () => props.to ? h('a', { href: props.to }, slots.default?.()) : h('button', { onClick: () => emit('click') }, slots.default?.()) }))
+  app.mount(host)
+  return host
+}
+
+// The 2026-12 partner audit: Sites that lost Search Console access showed no
+// way to reconnect, so their sync stopped with nothing to act on.
+it('offers Reconnect Google when the Site lost permission', async () => {
+  state.recover.mockResolvedValue({ success: false, message: 'Still no access.' })
+  const host = mountAccess({ syncStatus: 'error', permissionLost: true, accessLoss: 'permission_lost', gscPropertyUrl: 'sc-domain:alpha.example', daysSynced: 30 })
+  expect(host.querySelector('h2')?.textContent).toBe('Search Console access lost')
+  const reconnect = [...host.querySelectorAll('a')].find(link => link.textContent?.trim() === 'Reconnect Google')
+  expect(reconnect?.getAttribute('href')).toBe('/auth/integrations/gsc/connect?returnTo=%2Fpro%2Fdashboard%2Fsites%2Flocal%2Findexing')
+  expect(host.textContent).not.toContain('Search Console collection failed')
+  host.querySelector('button')!.click()
+  await nextTick()
+  expect(state.recover).toHaveBeenCalledOnce()
+})
+
+it('sends an unverified property to Search Console, not to a reconnect', () => {
+  const host = mountAccess({ syncStatus: 'error', permissionLost: true, accessLoss: 'property_unverified', gscPropertyUrl: 'sc-domain:alpha.example', daysSynced: 30 })
+  expect(host.querySelector('h2')?.textContent).toBe('Search Console property not verified')
+  const labels = [...host.querySelectorAll('a')].map(link => link.textContent?.trim())
+  expect(labels).toContain('Open Search Console')
+  expect(labels).not.toContain('Reconnect Google')
+})
+
+it('shows no access prompt for a healthy Site', () => {
+  const host = mountAccess({ syncStatus: 'synced', permissionLost: false, accessLoss: null, lastError: null, daysSynced: 30 })
+  expect(host.textContent).not.toContain('Search Console access lost')
+  expect(host.textContent).not.toContain('Reconnect Google')
+})
