@@ -1,6 +1,5 @@
 <script lang="ts" setup>
 import ProSiteAccessAlert from '#layers/pro-gsc/app/components/pro/ProSiteAccessAlert.vue'
-import { useProGscdump } from '#layers/pro-gsc/app/composables/useProGscdump'
 import { siteAccessPrompt } from '#layers/pro-gsc/shared/site-access'
 import { describeSyncFailure, SYNC_FAILURE_COPY } from '#layers/pro-gsc/shared/sync-failure'
 import { useSite } from '#layers/pro-saas/app/composables/useSite'
@@ -11,8 +10,7 @@ const props = defineProps<{
 
 const { data: status, refresh, fetchStatus, isNotConnected, isTokenRevoked, isPermissionLost, hasError, hasSyncError } = useProGscStatus(() => props.siteId)
 const { site } = useSite()
-const { recoverSitePermission } = useProGscdump()
-const toast = useToast()
+const gscdumpSiteId = computed(() => site.value?.gscdumpSiteId ?? null)
 
 const syncFailure = computed(() => describeSyncFailure({
   daysSynced: status.value?.daysSynced ?? 0,
@@ -39,23 +37,6 @@ async function handleRefresh() {
   isRefreshing.value = false
 }
 
-async function handleRecoverPermission() {
-  const gscdumpSiteId = site.value?.gscdumpSiteId
-  if (!gscdumpSiteId)
-    return
-  isRefreshing.value = true
-  const result = await recoverSitePermission({ params: { siteId: gscdumpSiteId } }, true)
-    .catch(e => ({ success: false, message: e?.data?.message || 'Recovery failed. Try again in a moment.' } as const))
-  if (result.success) {
-    toast.add({ title: 'Permission restored', description: result.message, color: 'success' })
-  }
-  else {
-    toast.add({ title: 'Still no access', description: result.message, color: 'error' })
-  }
-  await refresh()
-  isRefreshing.value = false
-}
-
 // The grant starts at connect. The callback only finishes a grant Google sent.
 function reconnectGoogle() {
   navigateTo(reconnectHref.value, { external: true })
@@ -67,8 +48,9 @@ function reconnectGoogle() {
   <ProSiteAccessAlert
     v-if="accessPrompt"
     :prompt="accessPrompt"
+    :gscdump-site-id="gscdumpSiteId"
     :checking="isRefreshing || fetchStatus === 'pending'"
-    @check="handleRecoverPermission"
+    @checked="handleRefresh"
   />
 
   <!-- Token revoked -->

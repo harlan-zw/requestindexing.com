@@ -32,7 +32,7 @@ const prompt = computed(() => {
       permissionLost: site.permissionLost,
       accessLoss: site.accessLoss,
     })),
-    returnTo: route.fullPath,
+    returnTo: route.fullPath || '/pro/dashboard',
   })
 })
 </script>

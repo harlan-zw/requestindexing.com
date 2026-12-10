@@ -534,7 +534,7 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
       <!-- The shared control strip owns period, comparison, search type, chart
            metrics and the Brand and Questions facets. Country and Device stay
            off: a per-Site breakdown cannot cross-filter by them. -->
-      <ProSiteAccessAlert v-if="accessPrompt" :prompt="accessPrompt" :checking="checkingAccess" @check="checkAccess" />
+      <ProSiteAccessAlert v-if="accessPrompt" :prompt="accessPrompt" :gscdump-site-id="gscdumpSiteId" :checking="checkingAccess" @checked="checkAccess" />
 
       <ProGscSurfaceBar v-if="searchState._tag === 'Ready'" surface="overview" :site-id="siteId" />
 

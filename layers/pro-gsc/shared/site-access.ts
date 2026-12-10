@@ -76,7 +76,7 @@ export function siteAccessPrompt(input: SiteAccessPromptInput): SiteAccessPrompt
     return {
       loss: input.loss,
       title: 'Search Console property not verified',
-      description: 'Your Google account is no longer a verified owner of this property, so data collection stopped. Verify ownership in Search Console, then check again.',
+      description: 'Your Google account is no longer a verified owner of this property, so data collection stopped. Verify the property in Search Console, or ask an owner for access. Then check again.',
       reconnectHref: null,
       consoleUrl,
     }
@@ -84,7 +84,7 @@ export function siteAccessPrompt(input: SiteAccessPromptInput): SiteAccessPrompt
   return {
     loss: input.loss,
     title: 'Search Console access lost',
-    description: 'Your Google account no longer has access to this property, so data collection stopped. Select Reconnect Google and choose an account with access. Or ask the property owner to add you again, then check again.',
+    description: 'Your Google account no longer has access to this property, so data collection stopped. Restore access in Search Console, or reconnect Google. Then check again.',
     reconnectHref: gscReconnectHref(input.returnTo),
     consoleUrl,
   }

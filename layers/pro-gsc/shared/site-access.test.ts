@@ -38,7 +38,7 @@ describe('siteAccessPrompt', () => {
       reconnectHref: '/auth/integrations/gsc/connect?returnTo=%2Fpro%2Fdashboard%2Fsites%2Fsite_a%2Findexing',
     })
     expect(prompt?.consoleUrl).toContain('search.google.com/search-console')
-    expect(prompt?.description).toContain('Reconnect Google')
+    expect(prompt?.description).toContain('reconnect Google')
   })
 
   // A new grant for the same account changes nothing for an unverified

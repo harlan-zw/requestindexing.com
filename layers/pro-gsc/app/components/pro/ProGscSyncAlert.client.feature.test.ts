@@ -104,8 +104,9 @@ it('offers Reconnect Google when the Site lost permission', async () => {
   expect(reconnect?.getAttribute('href')).toBe('/auth/integrations/gsc/connect?returnTo=%2Fpro%2Fdashboard%2Fsites%2Flocal%2Findexing')
   expect(host.textContent).not.toContain('Search Console collection failed')
   host.querySelector('button')!.click()
-  await nextTick()
-  expect(state.recover).toHaveBeenCalledOnce()
+  await vi.waitFor(() => expect(state.refresh).toHaveBeenCalledOnce())
+  // Check again asks gscdump to re-check the property, then re-reads.
+  expect(state.recover).toHaveBeenCalledWith({ params: { siteId: 's_example' } }, true)
 })
 
 it('sends an unverified property to Search Console, not to a reconnect', () => {

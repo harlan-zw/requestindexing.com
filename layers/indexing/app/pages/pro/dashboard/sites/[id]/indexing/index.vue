@@ -716,7 +716,7 @@ const overviewErrorAction = computed(() => overviewErrorView.value?.actionLabel 
       <!-- Blocking alerts come first: each names what stops this page, so the
            Setup offers never sit above them. -->
       <div v-if="accessPrompt" class="mb-6" data-testid="indexing-permission-lost-alert">
-        <ProSiteAccessAlert :prompt="accessPrompt" :checking="retryingOverview" @check="retryOverview" />
+        <ProSiteAccessAlert :prompt="accessPrompt" :gscdump-site-id="gscdumpSiteId" :checking="retryingOverview" @checked="retryOverview" />
       </div>
       <div v-if="syncFailed" class="mb-6" data-testid="indexing-sync-alert">
         <ProGscSyncAlert :site-id="siteId" />
