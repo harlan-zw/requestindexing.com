@@ -77,6 +77,8 @@ export const LOG_CATALOG = {
 
   // Transactional email (drip, invites, discord role assign, etc.)
   'email.drip_property_read_failed': 'gscdump could not say whether a Google account lists a Search Console property; the connect-a-Site email waited for the next run instead of guessing',
+  'email.first_verdicts_read_failed': 'gscdump did not answer the URL Inspection diagnostics read; the first-verdicts email waited for the next run instead of guessing numbers',
+  'email.first_verdicts_site_age_unknown': 'a Site\'s created_at could not be read, so its first-verdicts email was not recorded; the backfill guard fails closed',
   'email.send_failed': 'transactional email send failed; user does not see it but it should have shipped',
   'email.not_configured': 'NUXT_POSTMARK_API_KEY is not set, so a transactional email was not sent; only a dev or preview server lacks it',
 

@@ -1,12 +1,15 @@
 import type { DripSequence, DripSequenceId } from './drip-step'
+import type { EmailTemplate } from './email-template'
 import { and, eq } from 'drizzle-orm'
+import { logWarn } from '~~/shared/logging'
 import connectFirstSite from '#emails/connect-site/00-connect-first-site'
 import connectSiteNoProperty from '#emails/connect-site/00-no-property'
+import firstVerdicts from '#emails/first-verdicts/00-first-verdicts'
 import onboardedWhy from '#emails/onboarded/00-why-i-built-it'
 import onboardedIndexNow from '#emails/onboarded/01-indexnow-setup'
 import onboardedRecord from '#emails/onboarded/02-indexing-record'
 import { dripEmails, sites, users } from '../database'
-import { stepSendAt } from './drip-step'
+import { DRIP_MAX_OVERDUE_MS, stepSendAt } from './drip-step'
 import { parseEmailTemplate } from './email-template'
 
 type Db = ReturnType<typeof useDrizzle>
@@ -29,6 +32,34 @@ export const dripSequences: Record<DripSequenceId, DripSequence> = {
     category: 'lifecycle',
     steps: [parseEmailTemplate(connectFirstSite)],
   },
+  // One email per Site, when gscdump's first `site.indexing.ready` for it
+  // arrives. The sender reads Google's saved verdicts at send time. Each row
+  // stores `first-verdicts:<site id>` (`firstVerdictsSequence`), so the
+  // unique (email, sequence) pair dedupes per Site.
+  'first-verdicts': {
+    id: 'first-verdicts',
+    category: 'lifecycle',
+    steps: [parseEmailTemplate(firstVerdicts)],
+  },
+}
+
+/** A stored `drip_emails.sequence`, parsed once where a row is read. */
+export type StoredDripSequence
+  = | { _tag: 'PerUser', id: Exclude<DripSequenceId, 'first-verdicts'> }
+    | { _tag: 'FirstVerdicts', siteId: string }
+
+const FIRST_VERDICTS_PREFIX = 'first-verdicts:'
+
+export function firstVerdictsSequence(siteId: string): string {
+  return `${FIRST_VERDICTS_PREFIX}${siteId}`
+}
+
+export function parseStoredDripSequence(value: string): StoredDripSequence | null {
+  if (value === 'onboarded' || value === 'connect-site')
+    return { _tag: 'PerUser', id: value }
+  if (value.startsWith(FIRST_VERDICTS_PREFIX) && value.length > FIRST_VERDICTS_PREFIX.length)
+    return { _tag: 'FirstVerdicts', siteId: value.slice(FIRST_VERDICTS_PREFIX.length) }
+  return null
 }
 
 /** The `connect-site` step for a Google account with no Search Console property. */
@@ -43,8 +74,11 @@ export async function teamHasActiveSite(db: Db, teamId: number): Promise<boolean
   return Boolean(site)
 }
 
-export function findDripSequence(id: string): DripSequence | undefined {
-  return Object.hasOwn(dripSequences, id) ? dripSequences[id as DripSequenceId] : undefined
+export function findDripSequence(stored: string): DripSequence | undefined {
+  const parsed = parseStoredDripSequence(stored)
+  if (!parsed)
+    return undefined
+  return dripSequences[parsed._tag === 'PerUser' ? parsed.id : 'first-verdicts']
 }
 
 export type DripEnrolment
@@ -58,9 +92,16 @@ export type DripEnrolment
  */
 export async function enrolDrip(
   db: Db,
-  input: { userId: number, email: string, sequence: DripSequenceId, now: Date },
+  input: { userId: number, email: string, sequence: Exclude<DripSequenceId, 'first-verdicts'>, now: Date },
 ): Promise<DripEnrolment> {
-  const nextSendAt = stepSendAt(dripSequences[input.sequence].steps[0]!, input.now)
+  return insertDripRow(db, { ...input, firstStep: dripSequences[input.sequence].steps[0]! })
+}
+
+async function insertDripRow(
+  db: Db,
+  input: { userId: number, email: string, sequence: string, firstStep: EmailTemplate, now: Date },
+): Promise<DripEnrolment> {
+  const nextSendAt = stepSendAt(input.firstStep, input.now)
   const inserted = await db.insert(dripEmails)
     .values({
       userId: input.userId,
@@ -131,4 +172,61 @@ export async function enrolConnectSiteDrip(
   if (await teamHasActiveSite(deps.db, user.teamId))
     return { _tag: 'HasSite' }
   return enrolDrip(deps.db, { userId, email: user.email, sequence: 'connect-site', now: deps.now })
+}
+
+export type FirstVerdictsEnrolment
+  = | DripEnrolment
+    | { _tag: 'Held' }
+    | { _tag: 'UnknownUser' }
+    | { _tag: 'UnknownSite' }
+    | { _tag: 'NotNewSite' }
+
+/**
+ * `sites.created_at` defaults to SQLite's `CURRENT_TIMESTAMP` text, in UTC.
+ * Read it as that text, or as epoch seconds or milliseconds.
+ */
+function parseSiteCreatedAt(value: unknown): Date | null {
+  if (typeof value === 'number' && Number.isFinite(value))
+    return new Date(value < 100_000_000_000 ? value * 1000 : value)
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value)) {
+    const parsed = new Date(`${value.replace(' ', 'T')}Z`)
+    return Number.isNaN(parsed.getTime()) ? null : parsed
+  }
+  return null
+}
+
+/**
+ * Record the first-verdicts email for a Site whose `site.indexing.ready`
+ * arrived. A repeat is a no-op, so gscdump's daily deliveries record it once.
+ *
+ * gscdump sends `site.indexing.ready` after every inspection run, so the
+ * first one this app sees is not always the Site's first. Only a Site
+ * connected in the last 7 days is recorded: after a deploy, the Sites that
+ * existed before it get no email. NUXT_ONBOARDING_DRIP_ENABLED=false holds
+ * it, as it holds `onboarded`.
+ */
+export async function enrolFirstVerdictsDrip(
+  deps: { db: Db, onboardingDripEnabled: boolean, now: Date },
+  input: { userId: number, siteId: string },
+): Promise<FirstVerdictsEnrolment> {
+  if (!deps.onboardingDripEnabled)
+    return { _tag: 'Held' }
+  const user = await deps.db.select({ email: users.email }).from(users).where(eq(users.userId, input.userId)).get()
+  if (!user)
+    return { _tag: 'UnknownUser' }
+  const site = await deps.db.select({ createdAt: sites.createdAt }).from(sites).where(eq(sites.id, input.siteId)).get()
+  if (!site)
+    return { _tag: 'UnknownSite' }
+  const createdAt = parseSiteCreatedAt(site.createdAt as unknown)
+  if (!createdAt)
+    logWarn('email.first_verdicts_site_age_unknown', new Error('unreadable sites.created_at'), { siteId: input.siteId })
+  if (!createdAt || deps.now.getTime() - createdAt.getTime() > DRIP_MAX_OVERDUE_MS)
+    return { _tag: 'NotNewSite' }
+  return insertDripRow(deps.db, {
+    userId: input.userId,
+    email: user.email,
+    sequence: firstVerdictsSequence(input.siteId),
+    firstStep: dripSequences['first-verdicts'].steps[0]!,
+    now: deps.now,
+  })
 }

@@ -8,7 +8,7 @@ import { processDueDrips } from '../../utils/process-drips'
 export default defineTask({
   meta: {
     name: 'email:process-drips',
-    description: 'Send due onboarding and connect-a-Site drip emails',
+    description: 'Send due onboarding, connect-a-Site, and first-verdicts drip emails',
   },
   async run() {
     const config = useRuntimeConfig()
@@ -22,6 +22,7 @@ export default defineTask({
         readLifecycle: id => useGscdumpClient().getUserLifecycle(id),
         createReader: () => useGscdumpClient(),
       }),
+      readIndexingDiagnostics: gscdumpSiteId => useGscdumpClient().getIndexingDiagnostics(gscdumpSiteId),
       onboardingDripEnabled: config.onboardingDripEnabled,
       send: sendEmail,
       baseUrl: config.public.baseUrl,
