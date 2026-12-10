@@ -115,10 +115,22 @@ describe('probeCanonicalHost', () => {
     })
   })
 
-  it('answers NoRedirect when the host serves its page, redirects for now, or redirects elsewhere', async () => {
+  it('answers NoRedirect only when the host serves its own page', async () => {
     expect(await probeCanonicalHost('studio-example.de', { fetch: vi.fn(async () => response(200)) })).toEqual({ _tag: 'NoRedirect' })
-    expect(await probeCanonicalHost('studio-example.de', { fetch: vi.fn(async () => response(302, { location: 'https://www.studio-example.de/' })) })).toEqual({ _tag: 'NoRedirect' })
-    expect(await probeCanonicalHost('studio-example.de', { fetch: vi.fn(async () => response(301, { location: 'https://other-example.org/' })) })).toEqual({ _tag: 'NoRedirect' })
+    const samePath = vi.fn(async (url: string) => url === 'https://studio-example.de/' ? response(301, { location: 'https://studio-example.de/de/' }) : response(200))
+    expect(await probeCanonicalHost('studio-example.de', { fetch: samePath })).toEqual({ _tag: 'NoRedirect' })
+  })
+
+  // A redirect the probe does not follow hides where the host ends up. Read
+  // as "no redirect", it made the picker recommend the redirecting host.
+  it.each([
+    ['a 302 to the sibling', response(302, { location: 'https://studio-example.de/' })],
+    ['a 307 to the sibling', response(307, { location: 'https://studio-example.de/' })],
+    ['a 303 to the sibling', response(303, { location: 'https://studio-example.de/' })],
+    ['a permanent redirect to another domain', response(301, { location: 'https://other-example.org/' })],
+    ['a permanent redirect with no location', response(308)],
+  ])('answers Unknown for %s', async (_, answer) => {
+    expect(await probeCanonicalHost('www.studio-example.de', { fetch: vi.fn(async () => answer.clone()) })).toEqual({ _tag: 'Unknown' })
   })
 
   it('answers Unknown when the host refuses, fails, or cannot be reached', async () => {

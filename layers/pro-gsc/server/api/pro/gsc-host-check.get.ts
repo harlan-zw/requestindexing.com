@@ -13,7 +13,8 @@ import { parseSiteUrlInput } from '#layers/pro-saas/shared/site-url'
  * Blogger custom domain. Only probes hosts whose exact HTTPS origin is covered
  * by a verified Search Console property in the caller's connected Google account.
  * `unknown: true` says no redirect was seen and none was ruled out: the
- * property list or the host could not be read.
+ * property list or the host could not be read, or no verified property covers
+ * the host, so the check was skipped.
  */
 export default defineProApiHandler({ team: true }, async ({ event, team: ctx }) => {
   const raw = getQuery(event).host
@@ -36,7 +37,7 @@ export default defineProApiHandler({ team: true }, async ({ event, team: ctx }) 
       && pagePropertyCoversUrl(probeOriginUrl, property.siteUrl),
     )
   if (!covered)
-    return { redirect: null }
+    return { redirect: null, unknown: true as const }
 
   const probe = await probeCanonicalHost(parsed.domain, { timeoutMs: 2_500 })
   if (probe._tag === 'Unknown')

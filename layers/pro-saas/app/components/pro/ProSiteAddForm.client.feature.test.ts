@@ -412,6 +412,9 @@ describe('connect a Site', () => {
     ['refused', () => Promise.reject(Object.assign(new Error('Forbidden'), { statusCode: 403 }))],
     ['unreachable', () => Promise.reject(new TypeError('fetch failed'))],
     ['answered as unknown', () => Promise.resolve({ redirect: null, unknown: true })],
+    // gsc-host-check skips a host no verified property covers, such as an
+    // unverified sibling or an http:// property, and answers unknown.
+    ['skipped for a host no verified property covers', () => Promise.resolve({ redirect: null, unknown: true })],
   ])('recommends neither host when the redirect check is %s, and keeps the pair notice', async (_, fail) => {
     reads.properties.value = {
       connected: true,
