@@ -782,9 +782,10 @@ describe('indexNow page', () => {
     await flush()
     button(host, 'Change key').click()
     await flush()
+    const opened = host.querySelector('input')!.value
     button(host, 'Generate key').click()
     await nextTick()
-    expect(host.querySelector('input')!.value).toBe('')
+    expect(host.querySelector('input')!.value).toBe(opened)
     hint.resolve({ hint: { _tag: 'wordpress', plugin: null, existingKeyLocation: null } })
     await flush()
     expect(button(host, 'Save key').disabled).toBe(true)
@@ -869,6 +870,121 @@ describe('indexNow page', () => {
     await flush()
     expect(button(host, 'Generate key')).toBeUndefined()
     expect(host.textContent).toContain('Paste the key from your IndexNow plugin to save it.')
+  })
+
+  // Nuxt page transitions need a page with one root element.
+  it('renders one root element', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    mount()
+    await flush()
+    // A fragment root starts with an empty text anchor, never an element.
+    const root = apps.at(-1)!._instance!.subTree
+    expect(root.el?.nodeType).toBe(Node.ELEMENT_NODE)
+  })
+
+  it('holds the platform choice while a key saves', async () => {
+    connectionData.value = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' }
+    const save = Promise.withResolvers<unknown>()
+    fixture.configure.mockReturnValueOnce(save.promise)
+    const host = mount()
+    await flush()
+    button(host, 'Change key').click()
+    await flush()
+    button(host, 'Save key').click()
+    await nextTick()
+    expect([...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].every(radio => radio.disabled)).toBe(true)
+    save.resolve({ _tag: 'verification-required', host: 'studio-example.de', keyLocation: 'https://studio-example.de/newkey1234.txt', reason: null })
+    await flush()
+  })
+
+  describe('platform choice in the verified key editor', () => {
+    const verified = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' }
+    const checked = (host: HTMLElement) => host.querySelector('[role="radio"][aria-checked="true"]')?.querySelector('.text-sm')?.textContent?.trim()
+
+    it('preselects WordPress for a WordPress Site, and switches to a self-hosted key file and back', async () => {
+      fixture.hostHint = { _tag: 'wordpress', plugin: null, existingKeyLocation: null }
+      connectionData.value = { ...verified }
+      const host = mount()
+      await flush()
+      button(host, 'Change key').click()
+      await flush()
+      expect(host.textContent).toContain('Where do you build this Site?')
+      expect(checked(host)).toBe('WordPress')
+      expect(host.querySelector('[data-testid="indexnow-wordpress-recipe"]')).not.toBeNull()
+      expect(button(host, 'Generate key')).toBeUndefined()
+
+      button(host, 'Add file yourself').click()
+      await nextTick()
+      expect(checked(host)).toBe('Add file yourself')
+      expect(button(host, 'Generate key')).toBeDefined()
+      expect(host.textContent).toContain('Your generated key file')
+      expect(host.textContent).toContain('Download key file')
+      expect(host.textContent).toContain('Once deployed, save the key to verify it is live.')
+      expect(button(host, 'Save key').disabled).toBe(false)
+
+      button(host, 'WordPress').click()
+      await nextTick()
+      expect(button(host, 'Generate key')).toBeUndefined()
+      expect(host.textContent).not.toContain('Your generated key file')
+      expect(host.textContent).toContain('Paste the key from your IndexNow plugin to save it.')
+      expect(button(host, 'Save key').disabled).toBe(true)
+    })
+
+    it('preselects the default platform for a Site that is not on WordPress', async () => {
+      connectionData.value = { ...verified }
+      const host = mount()
+      await flush()
+      button(host, 'Change key').click()
+      await flush()
+      expect(checked(host)).toBe('Coding agent')
+      const key = host.querySelector('input')!.value
+      expect(indexNowKeyV1Schema.safeParse(key).success).toBe(true)
+      expect(host.querySelector('[data-testid="indexnow-agent-prompt"]')?.textContent).toContain(key)
+    })
+
+    it('keeps the reader\'s platform when the platform check answers late, and through the save', async () => {
+      connectionData.value = { ...verified }
+      const hint = Promise.withResolvers<{ hint: Record<string, unknown> }>()
+      vi.mocked(globalThis.$fetch).mockImplementationOnce((() => hint.promise) as never)
+      const host = mount()
+      await flush()
+      button(host, 'Change key').click()
+      await flush()
+      expect(host.textContent).toContain('Checking which platform builds this Site…')
+      button(host, 'Add file yourself').click()
+      await nextTick()
+      // The reader decided, so the editor no longer waits for the check.
+      expect(host.textContent).not.toContain('Checking which platform builds this Site…')
+      expect(button(host, 'Generate key').disabled).toBe(false)
+
+      hint.resolve({ hint: { _tag: 'wordpress', plugin: null, existingKeyLocation: null } })
+      await flush()
+      expect(checked(host)).toBe('Add file yourself')
+      expect(button(host, 'Generate key')).toBeDefined()
+
+      const key = host.querySelector('input')!.value
+      fixture.configure.mockResolvedValueOnce({ _tag: 'verification-required', host: 'studio-example.de', keyLocation: `https://studio-example.de/${key}.txt`, reason: null })
+      button(host, 'Save key').click()
+      await flush()
+      expect(host.textContent).toContain('Key saved. Publish the key file, then verify it.')
+      expect(host.textContent).toContain('Publish a UTF-8 text file containing only your key at this URL, then verify it.')
+    })
+
+    it('moves through the platforms with the arrow keys in the verified key editor', async () => {
+      connectionData.value = { ...verified }
+      const host = mount()
+      await flush()
+      button(host, 'Change key').click()
+      await flush()
+      const radios = () => [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+      expect(radios().map(radio => radio.tabIndex)).toEqual([0, -1, -1, -1])
+      radios()[0]!.focus()
+      radios()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }))
+      await nextTick()
+      expect(checked(host)).toBe('Add file yourself')
+      expect(document.activeElement).toBe(radios()[3])
+      expect(radios().map(radio => radio.tabIndex)).toEqual([-1, -1, -1, 0])
+    })
   })
 
   it('releases the verified key editor when the platform check fails', async () => {
