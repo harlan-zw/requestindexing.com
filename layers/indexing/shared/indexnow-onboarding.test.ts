@@ -3,6 +3,7 @@ import {
   buildIndexNowChatBuilderPrompt,
   describeWordPressIndexNowNotice,
   detectUnsupportedIndexNowHost,
+  detectWordPressSitemaps,
   INDEXNOW_SETUP_METHODS,
   INDEXNOW_WORDPRESS_STEPS,
   indexNowChangedUrlSample,
@@ -196,5 +197,34 @@ describe('the IndexNow platform choices', () => {
     expect(steps).toContain('Rank Math')
     expect(steps).toContain('Save key')
     expect(steps).not.toMatch(/\bpush|\bping|auto-submit|automatic indexing|guaranteed/i)
+  })
+})
+
+describe('detectWordPressSitemaps', () => {
+  it('reads WordPress core sitemaps as WordPress', () => {
+    expect(detectWordPressSitemaps(['https://studio-example.de/wp-sitemap.xml'])).toBe(true)
+    expect(detectWordPressSitemaps(['https://studio-example.de/wp-sitemap-posts-post-1.xml'])).toBe(true)
+  })
+
+  it('reads the post and page sitemap pair that WordPress SEO plugins write as WordPress', () => {
+    expect(detectWordPressSitemaps([
+      'https://studio-example.de/sitemap_index.xml',
+      'https://studio-example.de/post-sitemap.xml',
+      'https://studio-example.de/page-sitemap.xml',
+    ])).toBe(true)
+  })
+
+  it('reads a sitemap served from wp-content as WordPress', () => {
+    expect(detectWordPressSitemaps(['https://studio-example.de/wp-content/uploads/sitemap.xml'])).toBe(true)
+  })
+
+  it('does not read a lone post sitemap or a generic sitemap as WordPress', () => {
+    expect(detectWordPressSitemaps(['https://studio-example.de/post-sitemap.xml'])).toBe(false)
+    expect(detectWordPressSitemaps(['https://studio-example.de/sitemap.xml', 'https://studio-example.de/sitemap-0.xml'])).toBe(false)
+    expect(detectWordPressSitemaps([])).toBe(false)
+  })
+
+  it('matches file names only, never a path segment that merely contains the words', () => {
+    expect(detectWordPressSitemaps(['https://studio-example.de/blog/wp-sitemap-guide/sitemap.xml'])).toBe(false)
   })
 })

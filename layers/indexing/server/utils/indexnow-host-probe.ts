@@ -1,5 +1,7 @@
 import type { IndexNowHostHint, IndexNowWordPressPlugin } from '#layers/indexing/shared/indexnow-onboarding'
 import { assertPublicUrl, publicFetch } from '~~/server/utils/public-fetch'
+import { logWarn } from '~~/shared/logging'
+import { detectWordPressSitemaps } from '#layers/indexing/shared/indexnow-onboarding'
 
 const PROBE_TIMEOUT_MS = 3_000
 const MAX_SNIFF_BYTES = 65_536
@@ -172,4 +174,27 @@ export async function probeIndexNowHostHints(
       return null
     throw error
   }
+}
+
+/**
+ * Host hint for IndexNow setup: the homepage probe first, then the Site's
+ * sitemap URLs when the homepage gives no answer (for example a host that
+ * refuses non-browser requests). The hint is advisory, so a failed sitemap
+ * read means no hint, never an error.
+ */
+export async function resolveIndexNowHostHint(input: {
+  probe: () => Promise<IndexNowHostHint | null>
+  readSitemapPaths: (() => Promise<readonly string[]>) | null
+}): Promise<IndexNowHostHint | null> {
+  const probed = await input.probe()
+  if (probed || !input.readSitemapPaths)
+    return probed
+  const paths = await input.readSitemapPaths().catch((error: unknown) => {
+    // Advisory only: log the failed read and open setup with no preselected platform.
+    logWarn('indexnow.host_hint_sitemap_read_failed', error)
+    return null
+  })
+  return paths && detectWordPressSitemaps(paths)
+    ? { _tag: 'wordpress', plugin: null, existingKeyLocation: null }
+    : null
 }

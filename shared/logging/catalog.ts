@@ -76,6 +76,7 @@ export const LOG_CATALOG = {
   'handler.unhandled_error': 'unhandled throw inside a pro API handler; the client got a generic 500 envelope',
 
   // Transactional email (drip, invites, discord role assign, etc.)
+  'indexnow.host_hint_sitemap_read_failed': 'the Site sitemaps could not be read for the IndexNow host hint; setup opened without a platform preselected',
   'email.drip_property_read_failed': 'gscdump could not say whether a Google account lists a Search Console property; the connect-a-Site email waited for the next run instead of guessing',
   'email.first_verdicts_read_failed': 'gscdump did not answer the URL Inspection diagnostics read; the first-verdicts email waited for the next run instead of guessing numbers',
   'email.first_verdicts_scope_refused': 'gscdump does not register the Site for this Team and host, so the first-verdicts email ended unsent',

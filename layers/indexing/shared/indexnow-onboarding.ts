@@ -99,6 +99,28 @@ export function isChatBuilderHost(host: string): boolean {
  * that cannot serve a root key file (Blogger, Canva, Wix, WordPress.com) get
  * their own notice instead of a platform, because no platform choice helps them.
  */
+const WORDPRESS_CORE_SITEMAP_RE = /^wp-sitemap(?:-[\w-]+)?\.xml$/i
+
+function sitemapFileName(path: string): string {
+  const pathname = URL.parse(path)?.pathname ?? path
+  return (pathname.split('/').filter(Boolean).at(-1) ?? '').toLowerCase()
+}
+
+/**
+ * True when a Site's sitemap URLs show WordPress: core `wp-sitemap*.xml`, a
+ * sitemap under `/wp-content/`, or the `post-sitemap.xml` and
+ * `page-sitemap.xml` pair that WordPress SEO plugins write. Used when the
+ * homepage refuses the host probe.
+ */
+export function detectWordPressSitemaps(paths: readonly string[]): boolean {
+  const names = new Set(paths.map(sitemapFileName))
+  if ([...names].some(name => WORDPRESS_CORE_SITEMAP_RE.test(name)))
+    return true
+  if (paths.some(path => (URL.parse(path)?.pathname ?? path).toLowerCase().startsWith('/wp-content/')))
+    return true
+  return names.has('post-sitemap.xml') && names.has('page-sitemap.xml')
+}
+
 export type IndexNowSetupMethod = 'agent' | 'chat-builder' | 'wordpress' | 'manual'
 
 export interface IndexNowSetupMethodOption {
