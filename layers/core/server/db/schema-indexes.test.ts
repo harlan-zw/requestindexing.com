@@ -137,3 +137,63 @@ describe('engine mirror and account lookup indexes', () => {
     expect(plan.some(detail => detail.includes('SCAN team_sites'))).toBe(false)
   })
 })
+
+function seedFailedJobs(db: DatabaseSync): void {
+  const insert = db.prepare(`INSERT INTO failed_jobs
+    (id, queue, job_type, user_id, site_id, payload, exception, attempts, max_attempts, failed_at)
+    VALUES (?, 'default', 'fixture', ?, ?, '{}', 'fixture failure', 3, 3, ?)`)
+  for (let i = 0; i < 1000; i++)
+    insert.run(`unrelated-${i}`, 100 + i, `other-${i}`, 2000 + i)
+
+  insert.run('old-user', 1, null, 999)
+  insert.run('old-site', null, 'site-a', 998)
+  insert.run('user-only', 1, null, 1000)
+  insert.run('site-only', null, 'site-a', 1001)
+  insert.run('both', 1, 'site-a', 1002)
+  insert.run('second-site', 2, 'site-b', 1003)
+  insert.run('unscoped', null, null, 1004)
+}
+
+describe('admin failure lookup indexes', () => {
+  it('reads the latest 100 failures without sorting the table', () => {
+    using db = migratedDatabase()
+    seedFailedJobs(db)
+    const query = 'SELECT * FROM failed_jobs ORDER BY failed_at DESC LIMIT 100'
+    const rows = db.prepare(query).all()
+    expect(rows.map(row => row.id)).toEqual(Array.from({ length: 100 }, (_, i) => `unrelated-${999 - i}`))
+
+    const plan = explain(db, query)
+    expect(plan.some(detail => detail.includes('USING INDEX'))).toBe(true)
+    expect(plan.some(detail => detail.includes('TEMP B-TREE'))).toBe(false)
+  })
+
+  it.each([
+    { scope: 'user_id = 1', column: 'user_id', ids: ['both', 'user-only'] },
+    { scope: 'site_id = \'site-a\'', column: 'site_id', ids: ['both', 'site-only'] },
+  ])('searches recent failures for $scope without scanning', ({ scope, column, ids }) => {
+    using db = migratedDatabase()
+    seedFailedJobs(db)
+    const query = `SELECT * FROM failed_jobs WHERE ${scope} AND failed_at >= 1000 ORDER BY failed_at DESC LIMIT 50`
+    expect(db.prepare(query).all().map(row => row.id)).toEqual(ids)
+
+    const plan = explain(db, query)
+    expect(plan.some(detail => detail.includes('SEARCH failed_jobs') && detail.includes(`(${column}=? AND failed_at>?)`))).toBe(true)
+    expect(plan.some(detail => detail.includes('SCAN failed_jobs'))).toBe(false)
+    expect(plan.some(detail => detail.includes('TEMP B-TREE'))).toBe(false)
+  })
+
+  it('searches combined user and Site scope without duplicate failures', () => {
+    using db = migratedDatabase()
+    seedFailedJobs(db)
+    const query = `SELECT * FROM failed_jobs
+      WHERE (user_id = 1 OR site_id IN ('site-a', 'site-b')) AND failed_at >= 1000
+      ORDER BY failed_at DESC LIMIT 50`
+    expect(db.prepare(query).all().map(row => row.id)).toEqual(['second-site', 'both', 'site-only', 'user-only'])
+
+    const plan = explain(db, query)
+    for (const column of ['user_id', 'site_id'])
+      expect(plan.some(detail => detail.includes('SEARCH failed_jobs') && detail.includes(`(${column}=? AND failed_at>?)`))).toBe(true)
+    expect(plan.some(detail => detail.includes('SCAN failed_jobs'))).toBe(false)
+    expect(db.prepare(query.replace('LIMIT 50', 'LIMIT 2')).all().map(row => row.id)).toEqual(['second-site', 'both'])
+  })
+})
