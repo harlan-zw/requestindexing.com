@@ -689,6 +689,22 @@ describe('indexNow page', () => {
     expect(button(host, 'Paste plugin key')).toBeDefined()
   })
 
+  it('shows the platform logos on every IndexNow setup choice, hidden from screen readers', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    const host = mount()
+    await flush()
+    const marks = (label: string) => {
+      const radio = [...host.querySelectorAll('[role="radio"]')].find(el => el.textContent?.includes(label))
+      return [...(radio?.querySelectorAll('[data-testid="indexnow-method-mark"]') ?? [])]
+    }
+    expect(marks('Coding agent').map(el => el.getAttribute('data-mark'))).toEqual(['Claude Code', 'Codex', 'Cursor'])
+    expect(marks('Lovable / Bolt / v0').map(el => el.getAttribute('data-mark'))).toEqual(['Lovable', 'Bolt', 'v0'])
+    expect(marks('WordPress').map(el => el.getAttribute('data-mark'))).toEqual(['WordPress'])
+    expect(marks('Add file yourself').map(el => el.getAttribute('data-mark'))).toEqual(['Key file'])
+    for (const mark of host.querySelectorAll('[data-testid="indexnow-method-mark"]'))
+      expect(mark.getAttribute('aria-hidden')).toBe('true')
+  })
+
   it('offers the WordPress platform for any host and keeps the coding agent as the default', async () => {
     connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
     const host = mount()

@@ -52,6 +52,35 @@ interface KeyFile {
   readonly requiresRouteHelp: boolean
 }
 
+interface SetupMethodMark {
+  readonly label: string
+  readonly icon: string
+  /** Single-colour mark that follows the text colour. */
+  readonly mono?: boolean
+  /** Dark mark that needs inverting in dark mode. */
+  readonly invertDark?: boolean
+}
+
+/** Decorative platform logos beside each IndexNow setup choice; the label names the platform. */
+const SETUP_METHOD_MARKS: Record<IndexNowSetupMethod, readonly SetupMethodMark[]> = {
+  'agent': [
+    { label: 'Claude Code', icon: 'i-logos-claude-icon' },
+    { label: 'Codex', icon: 'i-logos-openai-icon', invertDark: true },
+    { label: 'Cursor', icon: 'i-simple-icons-cursor', mono: true },
+  ],
+  'chat-builder': [
+    { label: 'Lovable', icon: 'i-logos-lovable-icon' },
+    { label: 'Bolt', icon: 'i-logos-bolt-icon', invertDark: true },
+    { label: 'v0', icon: 'i-simple-icons-v0', mono: true },
+  ],
+  'wordpress': [
+    { label: 'WordPress', icon: 'i-logos-wordpress-icon', invertDark: true },
+  ],
+  'manual': [
+    { label: 'Key file', icon: 'i-ph-file-text-duotone', mono: true },
+  ],
+}
+
 const CODING_AGENT_MARKS = [
   { label: 'Claude Code', icon: 'i-logos-claude-icon' },
   { label: 'Codex', icon: 'i-logos-openai-icon', invertDark: true },
@@ -780,7 +809,21 @@ function formatDate(value: string) {
                   @click="pickedMethod = method.id"
                 >
                   <div class="flex items-center justify-between gap-2">
-                    <span class="text-sm font-medium text-highlighted">{{ method.label }}</span>
+                    <span class="flex min-w-0 items-center gap-2">
+                      <span class="flex shrink-0 items-center gap-1">
+                        <UiIcon
+                          v-for="mark in SETUP_METHOD_MARKS[method.id]"
+                          :key="mark.label"
+                          :name="mark.icon"
+                          class="size-4 shrink-0"
+                          :class="{ 'text-highlighted': mark.mono, 'dark:invert': mark.invertDark }"
+                          :data-mark="mark.label"
+                          data-testid="indexnow-method-mark"
+                          aria-hidden="true"
+                        />
+                      </span>
+                      <span class="text-sm font-medium text-highlighted">{{ method.label }}</span>
+                    </span>
                     <span class="size-3.5 rounded-full border" :class="setupMethod === method.id ? 'border-[4px] border-primary' : 'border-accented'" />
                   </div>
                   <span v-if="method.detail" class="text-xs text-muted">{{ method.detail }}</span>
