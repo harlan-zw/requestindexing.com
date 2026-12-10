@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SiteAllowance } from '#layers/pro-gsc/shared/free-allowance'
 
-import type { ConnectRedirectGuard, PropertyPickerResponse } from '#layers/pro-gsc/shared/property-picker'
+import type { CanonicalHostProbe, ConnectRedirectGuard, PickerProperty, PropertyPickerResponse } from '#layers/pro-gsc/shared/property-picker'
 import { useIntervalFn } from '@vueuse/core'
 import { isVerifiedGscPermission, pickBestGscProperty } from 'gscdump'
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
@@ -9,12 +9,16 @@ import ProGscAddVerify from '#layers/pro-gsc/app/components/pro/ProGscAddVerify.
 import { ADD_VERIFY_ACTION } from '#layers/pro-gsc/shared/add-verify-copy'
 import { siteAllowanceReached, siteAllowanceSummary } from '#layers/pro-gsc/shared/entitlement-copy'
 import {
+  apexWwwNotice,
+  apexWwwPairs,
   CONNECTED_SITES_COLLAPSE_THRESHOLD,
   filterPickerProperties,
   projectPropertyPicker,
   PROPERTY_PICKER_FILTER_THRESHOLD,
   propertyKindLabel,
   propertyPickerBlocksConnect,
+  RECOMMENDED_PROPERTY_LABEL,
+  recommendedPairRow,
   resolveConnectRedirectGuard,
 } from '#layers/pro-gsc/shared/property-picker'
 import { sitePropertyRefusalMessage } from '#layers/pro-gsc/shared/site-property'
@@ -207,6 +211,8 @@ const showAddressField = computed(() => picker.value._tag === 'Properties' || pi
 // Read-only, as nuxtseo.com's Site add form asks: listing and connecting a
 // property needs no write access.
 const gscConnectUrl = computed(() => `/auth/integrations/gsc/connect?scope=read&returnTo=${encodeURIComponent(gscReturnTo)}`)
+// Another account must show Google's account chooser (see ProNoPropertyActions).
+const anotherAccountConnectUrl = computed(() => `/auth/integrations/gsc/connect?scope=read&account=choose&returnTo=${encodeURIComponent(gscReturnTo)}`)
 const target = computed(() => targetUrl ? parseSiteUrlInput(targetUrl) : null)
 const matchingProperties = computed(() => target.value?._tag === 'Ok'
   ? (gsc.value?.properties ?? []).filter(property => pagePropertyCoversUrl(targetUrl!, property.siteUrl) && isVerifiedGscPermission(property.permissionLevel))
@@ -260,6 +266,48 @@ async function checkHostRedirect(domain: string): Promise<{ _tag: 'host-redirect
     return null
   })
   return res?.redirect?._tag === 'host-redirects' && res.redirect.to !== domain ? res.redirect : null
+}
+
+// An apex and its www sibling, both listed: mark the one to connect before
+// the reader picks, as gscdump.com does. The redirect check decides, so the
+// badge never contradicts the redirect warning on Connect. Each host is
+// checked once per page, for the first few pairs only.
+const PAIR_PROBE_LIMIT = 5
+// A saved-page connect shows no list, so it checks nothing.
+const pairs = computed(() => picker.value._tag === 'Properties' && !targetUrl ? apexWwwPairs(picker.value.properties) : [])
+const pairProbes = ref<Record<string, CanonicalHostProbe>>({})
+watch(pairs, (next) => {
+  for (const pair of next.slice(0, PAIR_PROBE_LIMIT)) {
+    const key = pair.apex.domain
+    if (pairProbes.value[key])
+      continue
+    pairProbes.value[key] = { _tag: 'Pending' }
+    void Promise.all([checkHostRedirect(pair.apex.domain), checkHostRedirect(pair.www.domain)]).then((found) => {
+      const redirects = new Map(found.flatMap(redirect => redirect ? [[redirect.from, redirect.to] as const] : []))
+      pairProbes.value[key] = { _tag: 'Settled', redirects }
+    })
+  }
+}, { immediate: true })
+const recommendedDomains = computed(() => new Set(pairs.value.flatMap((pair) => {
+  const probe = pairProbes.value[pair.apex.domain]
+  const row = probe ? recommendedPairRow(pair, probe) : null
+  return row ? [row.domain] : []
+})))
+// One notice per pair, on the first of its rows the list shows.
+const pairNotices = computed(() => {
+  const notices = new Map<string, string>()
+  const shown = new Set<string>()
+  for (const property of filteredProperties.value) {
+    const pair = pairs.value.find(candidate => candidate.apex.domain === property.domain || candidate.www.domain === property.domain)
+    if (!pair || shown.has(pair.apex.domain))
+      continue
+    shown.add(pair.apex.domain)
+    notices.set(property.domain, apexWwwNotice(pair.apex.domain, pair.www.domain))
+  }
+  return notices
+})
+function pairNotice(property: PickerProperty): string | undefined {
+  return pairNotices.value.get(property.domain)
 }
 
 async function connect(
@@ -531,7 +579,7 @@ async function connect(
         <template v-else>
           <ProAlert color="warning" :title="targetRefusal ?? PAGE_SETUP_COPY.unavailable" />
           <ProGscAddVerify :domain="target.domain" :gsc-return-to="gscReturnTo" :label="ADD_VERIFY_ACTION" />
-          <UButton :to="gscConnectUrl" external color="neutral" variant="outline" label="Connect another Google account" class="min-h-11" />
+          <UButton :to="anotherAccountConnectUrl" external color="neutral" variant="outline" label="Connect another Google account" class="min-h-11" />
         </template>
       </div>
       <div v-else-if="picker._tag === 'Properties'" class="space-y-2.5">
@@ -585,6 +633,17 @@ async function connect(
                   class="shrink-0"
                   data-testid="gsc-property-preview-badge"
                 />
+                <UBadge
+                  v-if="recommendedDomains.has(property.domain)"
+                  color="primary"
+                  variant="subtle"
+                  size="sm"
+                  :label="RECOMMENDED_PROPERTY_LABEL"
+                  class="shrink-0"
+                />
+              </div>
+              <div v-if="pairNotice(property)" class="text-xs text-muted" data-testid="gsc-apex-www-notice">
+                {{ pairNotice(property) }}
               </div>
               <div v-if="!property.verified" class="text-xs text-warning">
                 Unverified for this Google account. Select Verify here, or verify it in Search Console and refresh the list.

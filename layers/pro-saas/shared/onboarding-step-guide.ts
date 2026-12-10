@@ -71,7 +71,7 @@ export const ONBOARDING_STEP_GUIDES: Record<Exclude<OnboardingStep, 'help'>, Onb
     },
     facts: [
       // Connecting spends allowance with no further click, so the guide says so.
-      'gscdump then syncs the Site and inspects its sitemap URLs, within your Free allowance.',
+      'Request Indexing then inspects the Site\'s sitemap URLs, within your Free allowance.',
       'You can connect more Sites later from your dashboard.',
     ],
   },

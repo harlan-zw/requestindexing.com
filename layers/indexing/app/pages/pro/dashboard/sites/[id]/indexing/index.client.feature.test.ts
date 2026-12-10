@@ -32,6 +32,8 @@ const fixture = vi.hoisted(() => ({
   isAwaitingLink: false,
   isPermissionLost: false,
   siteSyncStatus: 'synced' as string | null,
+  gscSyncStatus: 'syncing' as string | null,
+  daysSynced: 0,
 }))
 
 vi.mock('#layers/pro-gsc/app/composables/useProGscdump', () => ({
@@ -66,6 +68,11 @@ vi.mock('#components', () => ({
   ConnectSearchConsoleButton: defineComponent({ setup: () => () => h('button', 'Connect Search Console') }),
 }))
 
+// The alert reads its own status. The page only decides when it shows.
+vi.mock('#layers/pro-gsc/app/components/pro/ProGscSyncAlert.vue', () => ({
+  default: defineComponent({ props: ['siteId'], setup: props => () => h('div', { 'data-testid': 'sync-alert' }, `Sync alert for ${props.siteId}`) }),
+}))
+
 vi.mock('../../../../../../components/ProFirstSiteReport.vue', () => ({
   default: defineComponent({ render: () => h('div', { 'data-testid': 'first-site-report' }) }),
 }))
@@ -94,7 +101,7 @@ Object.assign(globalThis, {
     hold: ref(null),
     gscStatusError: ref(fixture.lifecycleError),
     refreshGscStatus: refresh.status,
-    gscData: ref({ sitemapStatus: fixture.sitemapPhase, indexingStatus: fixture.lifecyclePhase, permissionLost: fixture.isPermissionLost, indexing: { processing: fixture.processing, completed: fixture.completed } }),
+    gscData: ref({ syncStatus: fixture.gscSyncStatus, daysSynced: fixture.daysSynced, sitemapStatus: fixture.sitemapPhase, indexingStatus: fixture.lifecyclePhase, permissionLost: fixture.isPermissionLost, indexing: { processing: fixture.processing, completed: fixture.completed } }),
   }),
   useTeamPolicy: () => ({ can: () => true }),
   useProFetch: () => refresh.proFetch,
@@ -152,6 +159,8 @@ beforeEach(() => {
   fixture.isAwaitingLink = false
   fixture.isPermissionLost = false
   fixture.siteSyncStatus = 'synced'
+  fixture.gscSyncStatus = 'syncing'
+  fixture.daysSynced = 0
 })
 
 it('waits for authoritative first collection instead of diagnosing an undiscovered sitemap as missing', async () => {
@@ -179,7 +188,47 @@ it('explains on the overview when every active sitemap belongs to another host',
   const html = await render()
   expect(html).toContain('Sitemaps point to www.studio-example.de')
   expect(html).toContain('These sitemaps belong to www.studio-example.de instead of studio-example.de.')
+  // One cause on the page: no waiting card and no URL preview of sitemaps
+  // that hold no URL of this host.
+  expect(html).not.toContain('Waiting for indexing data')
+  expect(html).not.toContain('first-site-report')
+  expect(html).toContain('View sitemaps')
+})
+
+it('keeps the diagnosis when a cross-host Site already has inspected URLs', async () => {
+  fixture.site = { teamId: 1, syncStatus: 'synced', domain: 'studio-example.de' }
+  fixture.lifecyclePhase = 'checking'
+  fixture.sitemapPhase = 'ready'
+  fixture.sitemaps = {
+    sitemaps: [{ path: 'https://www.studio-example.de/page-sitemap.xml', urlCount: 0, isIndex: false, errors: 0, warnings: 0, lastError: null, lastDownloaded: '2026-12-09T00:00:00.000Z' }],
+    history: [],
+  }
+  fixture.urlsResponse = { urls: [{ url: 'https://studio-example.de/', verdict: 'PASS' }], pagination: { total: 1, hasMore: false } }
+  const html = await render()
+  expect(html).toContain('Sitemaps point to www.studio-example.de')
+  expect(html).toContain('data-pro-indexing-section="diagnosis"')
+})
+
+// gscdump parity: a Site whose first sync failed said only "Waiting for
+// indexing data", with no word of the failure.
+it('shows the sync failure in place of the waiting card when the first sync failed', async () => {
+  fixture.gscSyncStatus = 'error'
+  const html = await render()
+  expect(html).toContain('Sync alert for app-site')
+  expect(html).not.toContain('Waiting for indexing data')
+  expect(html).not.toContain('first-site-report')
+})
+
+it('shows the sync failure above retained data when a later sync failed', async () => {
+  fixture.gscSyncStatus = 'error'
+  fixture.daysSynced = 30
+  const html = await render()
+  expect(html).toContain('Sync alert for app-site')
   expect(html).toContain('Waiting for indexing data')
+})
+
+it('shows no sync failure while the sync runs', async () => {
+  expect(await render()).not.toContain('sync-alert')
 })
 
 it('shows no cross-host warning when the sitemaps are on the Site host', async () => {

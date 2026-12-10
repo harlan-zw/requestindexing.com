@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { gscConsoleUrl } from '@gscdump/sdk/gsc-console-url'
 import { useProGscdump } from '#layers/pro-gsc/app/composables/useProGscdump'
+import { describeSyncFailure, SYNC_FAILURE_COPY } from '#layers/pro-gsc/shared/sync-failure'
 import { useSite } from '#layers/pro-saas/app/composables/useSite'
 
 const props = defineProps<{
@@ -12,13 +13,13 @@ const { site } = useSite()
 const { recoverSitePermission } = useProGscdump()
 const toast = useToast()
 
-const statusMessage = computed(() => {
-  if (!status.value)
-    return ''
-  if (status.value.lastError)
-    return status.value.lastError
-  return ''
-})
+const syncFailure = computed(() => describeSyncFailure({
+  daysSynced: status.value?.daysSynced ?? 0,
+  lastError: status.value?.lastError ?? null,
+}))
+
+const route = useRoute()
+const reconnectHref = computed(() => `/auth/integrations/gsc/connect?returnTo=${encodeURIComponent(route.fullPath)}`)
 
 const consoleUrl = computed(() => {
   const resource = status.value?.gscSiteUrl || status.value?.gscdumpSiteUrl
@@ -49,8 +50,9 @@ async function handleRecoverPermission() {
   isRefreshing.value = false
 }
 
+// The grant starts at connect. The callback only finishes a grant Google sent.
 function reconnectGoogle() {
-  navigateTo('/auth/integrations/gsc/callback', { external: true })
+  navigateTo(reconnectHref.value, { external: true })
 }
 </script>
 
@@ -133,15 +135,12 @@ function reconnectGoogle() {
 
   <!-- Refresh reads status. It does not restart collection. -->
   <ProAlert
-    v-else-if="hasError || hasSyncError"
+    v-else-if="hasError"
     color="error"
     icon="i-lucide-circle-alert"
-    :title="hasError ? 'Search Console status unavailable' : 'Search Console collection failed'"
-    :description="hasError ? 'Could not read the Search Console status. Retry this check.' : 'Search Console data collection failed. Refresh status to check for changes.'"
+    title="Search Console status unavailable"
+    description="Could not read the Search Console status. Retry this check."
   >
-    <p v-if="!hasError && statusMessage" class="mt-2 text-sm text-muted">
-      {{ statusMessage }}
-    </p>
     <template #action>
       <UButton
         size="xs"
@@ -151,8 +150,45 @@ function reconnectGoogle() {
         :loading="isRefreshing || fetchStatus === 'pending'"
         @click="handleRefresh"
       >
-        {{ hasError ? 'Retry status check' : 'Refresh status' }}
+        Retry status check
       </UButton>
+    </template>
+  </ProAlert>
+
+  <ProAlert
+    v-else-if="hasSyncError"
+    color="error"
+    icon="i-lucide-circle-alert"
+    :title="syncFailure.title"
+    :description="syncFailure.description"
+  >
+    <p v-if="syncFailure.detail" class="mt-2 text-sm text-muted">
+      {{ syncFailure.detail }}
+    </p>
+    <template #action>
+      <div class="flex items-center gap-2">
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="subtle"
+          icon="i-lucide-refresh-cw"
+          :loading="isRefreshing || fetchStatus === 'pending'"
+          @click="handleRefresh"
+        >
+          Refresh status
+        </UButton>
+        <UButton
+          v-if="syncFailure._tag === 'FirstSync'"
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-cable"
+          :to="reconnectHref"
+          external
+        >
+          {{ SYNC_FAILURE_COPY.reconnect }}
+        </UButton>
+      </div>
     </template>
   </ProAlert>
 </template>

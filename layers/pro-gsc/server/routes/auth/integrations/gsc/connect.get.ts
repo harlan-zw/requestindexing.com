@@ -17,6 +17,15 @@ function parseGrantScope(value: unknown): GrantScope {
   return GRANT_SCOPES.includes(value) ? value as GrantScope : 'read'
 }
 
+/**
+ * Parse `?account=` once. Only `choose` asks Google for its account chooser,
+ * as gscdump.com does for "Connect another Google account". Without it,
+ * Google may grant again for the account already signed in.
+ */
+function parseAccountChoice(value: unknown): 'choose' | 'current' {
+  return value === 'choose' ? 'choose' : 'current'
+}
+
 // GSC OAuth — INTEGRATION grant, not sign-in identity. Issues Google's
 // webmasters scopes with offline access + refresh tokens. The sign-in identity
 // flow at /auth/google is intentionally separate (see google-signin-plan.md
@@ -37,6 +46,7 @@ export default defineEventHandler(async (event) => {
 
   const query = getQuery(event)
   const requestedScope = parseGrantScope(query.scope)
+  const accountChoice = parseAccountChoice(query.account)
   const { returnTo } = query
 
   const scopes = ['email']
@@ -92,7 +102,7 @@ export default defineEventHandler(async (event) => {
       response_type: 'code',
       scope: scopes.join(' '),
       access_type: 'offline',
-      prompt: 'consent',
+      prompt: accountChoice === 'choose' ? 'select_account consent' : 'consent',
       // Incremental auth: merge the requested scopes with any already granted,
       // so a targeted step-up never drops the user's read or indexing access.
       include_granted_scopes: 'true',
