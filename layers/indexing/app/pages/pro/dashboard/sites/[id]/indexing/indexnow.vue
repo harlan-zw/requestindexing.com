@@ -60,6 +60,8 @@ interface SetupMethodMark {
   readonly mono?: boolean
   /** Dark mark that needs inverting in dark mode. */
   readonly invertDark?: boolean
+  /** A wide mark's box in place of the 16px square, so it stays legible. */
+  readonly size?: string
 }
 
 /** Decorative platform logos beside each IndexNow setup choice; the label names the platform. */
@@ -72,7 +74,7 @@ const SETUP_METHOD_MARKS: Record<IndexNowSetupMethod, readonly SetupMethodMark[]
   'chat-builder': [
     { label: 'Lovable', icon: 'i-logos-lovable-icon' },
     { label: 'Bolt', icon: 'i-logos-bolt-icon', invertDark: true },
-    { label: 'v0', icon: 'i-simple-icons-v0', mono: true },
+    { label: 'v0', icon: 'i-logos-v0', invertDark: true, size: 'h-3 w-[25px]' },
   ],
   'wordpress': [
     { label: 'WordPress', icon: 'i-logos-wordpress-icon', invertDark: true },
@@ -293,12 +295,17 @@ onMounted(() => {
     clearIndexNowDraftKey(currentEngineId, resolveBrowserDraftKeyStorage())
   ensureInitialKey()
 
-  watch([() => siteId.value, () => setup.value?._tag, () => setup.value?.host], async ([id, tag, host], prev, onCleanup) => {
-    // A save moves the setup state, not the Site or host, so the hint stays.
-    if (hostHint.value && tag !== 'connected' && prev?.[0] === id && prev?.[2] === host)
+  watch([() => siteId.value, () => setup.value?._tag, () => setup.value?.host, editingKey], async ([id, tag, host, editing], prev, onCleanup) => {
+    // A save, a verification, or the key editor moves the setup state, not
+    // the Site or host, so the hint stays.
+    const sameTarget = prev?.[0] === id && prev?.[2] === host
+    if (!sameTarget)
+      hostHint.value = null
+    // A verified Site needs the hint only in its key editor, so a WordPress
+    // Site is asked for its plugin key there too.
+    if (!id || (tag === 'connected' && !editing) || !host || detectUnsupportedIndexNowHost(host))
       return
-    hostHint.value = null
-    if (!id || tag === 'connected' || !host || detectUnsupportedIndexNowHost(host))
+    if (sameTarget && hostHint.value)
       return
     if (typeof $fetch !== 'function')
       return
@@ -429,6 +436,7 @@ function closeKeyEditor() {
     return
   editingKey.value = false
   key.value = ''
+  keyEntered.value = false
   keyLocation.value = ''
   customAddressOpen.value = false
   action.value = { _tag: 'idle' }
@@ -874,8 +882,8 @@ function formatDate(value: string) {
                           v-for="mark in SETUP_METHOD_MARKS[method.id]"
                           :key="mark.label"
                           :name="mark.icon"
-                          class="size-4 shrink-0"
-                          :class="{ 'text-highlighted': mark.mono, 'dark:invert': mark.invertDark }"
+                          class="shrink-0"
+                          :class="[mark.size ?? 'size-4', { 'text-highlighted': mark.mono, 'dark:invert': mark.invertDark }]"
                           :data-mark="mark.label"
                           data-testid="indexnow-method-mark"
                           aria-hidden="true"
@@ -960,13 +968,13 @@ function formatDate(value: string) {
               </p>
             </div>
 
-            <UiDisclosure v-model:open="customAddressOpen" label="Already have a key or custom file URL?">
+            <UiDisclosure v-model:open="customAddressOpen" :label="pluginPublishesKey ? INDEXNOW_WORDPRESS_COPY.keyDisclosure : 'Already have a key or custom file URL?'">
               <div class="mt-3 space-y-3">
                 <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
-                  <UFormField label="IndexNow key" description="Use 8 to 128 letters, numbers, or hyphens. Generate a key if you do not have one." class="min-w-0 flex-1">
+                  <UFormField label="IndexNow key" :description="pluginPublishesKey ? INDEXNOW_WORDPRESS_COPY.keyField : 'Use 8 to 128 letters, numbers, or hyphens. Generate a key if you do not have one.'" class="min-w-0 flex-1">
                     <UiInput :id="keyInputId" :model-value="key" autocomplete="off" :disabled="!canWrite || busy" class="w-full" :ui="{ base: 'min-h-10 font-mono text-sm' }" @update:model-value="enterKey" />
                   </UFormField>
-                  <UiButton type="button" purpose="secondary" class="min-h-10 shrink-0" :disabled="!canWrite || busy" @click="generateKey">
+                  <UiButton v-if="!pluginPublishesKey" type="button" purpose="secondary" class="min-h-10 shrink-0" :disabled="!canWrite || busy" @click="generateKey">
                     Generate key
                   </UiButton>
                 </div>
@@ -976,9 +984,12 @@ function formatDate(value: string) {
               </div>
             </UiDisclosure>
 
-            <div class="flex flex-wrap items-center gap-3 border-t border-default pt-4" :class="pluginPublishesKey ? 'justify-end' : 'justify-between'">
+            <div class="flex flex-wrap items-center gap-3 border-t border-default pt-4" :class="pluginPublishesKey && !awaitingPluginKey ? 'justify-end' : 'justify-between'">
               <p v-if="!pluginPublishesKey" class="text-sm text-muted">
                 Once deployed, save the key to verify it is live.
+              </p>
+              <p v-else-if="awaitingPluginKey" class="text-sm text-muted" data-testid="indexnow-plugin-key-hint">
+                {{ INDEXNOW_WORDPRESS_COPY.saveHint }}
               </p>
               <div class="flex flex-wrap items-center gap-2">
                 <UiButton v-if="editingKey" type="button" purpose="quiet" class="min-h-11" :disabled="busy" @click="closeKeyEditor">
@@ -1161,7 +1172,7 @@ function formatDate(value: string) {
         </p>
 
         <form v-if="editingKey" class="space-y-5" novalidate @submit.prevent="saveKey">
-          <div v-if="draft._tag === 'ready'" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-elevated px-3.5 py-2.5">
+          <div v-if="draft._tag === 'ready' && !pluginPublishesKey" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-elevated px-3.5 py-2.5">
             <div class="min-w-0">
               <p class="text-xs font-medium text-muted">
                 Your generated key file
@@ -1189,10 +1200,10 @@ function formatDate(value: string) {
 
           <div class="space-y-3">
             <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
-              <UFormField label="IndexNow key" description="Use 8 to 128 letters, numbers, or hyphens. Generate a key if you do not have one." class="min-w-0 flex-1">
+              <UFormField label="IndexNow key" :description="pluginPublishesKey ? INDEXNOW_WORDPRESS_COPY.keyField : 'Use 8 to 128 letters, numbers, or hyphens. Generate a key if you do not have one.'" class="min-w-0 flex-1">
                 <UiInput :model-value="key" autocomplete="off" :disabled="!canWrite || busy" class="w-full" :ui="{ base: 'min-h-10 font-mono text-sm' }" @update:model-value="enterKey" />
               </UFormField>
-              <UiButton type="button" purpose="secondary" class="min-h-10 shrink-0" :disabled="!canWrite || busy" @click="generateKey">
+              <UiButton v-if="!pluginPublishesKey" type="button" purpose="secondary" class="min-h-10 shrink-0" :disabled="!canWrite || busy" @click="generateKey">
                 Generate key
               </UiButton>
             </div>
@@ -1201,9 +1212,12 @@ function formatDate(value: string) {
             </UFormField>
           </div>
 
-          <div class="flex flex-wrap items-center justify-between gap-3 border-t border-default pt-4">
-            <p class="text-sm text-muted">
+          <div class="flex flex-wrap items-center gap-3 border-t border-default pt-4" :class="pluginPublishesKey && !awaitingPluginKey ? 'justify-end' : 'justify-between'">
+            <p v-if="!pluginPublishesKey" class="text-sm text-muted">
               Once deployed, save the key to verify it is live.
+            </p>
+            <p v-else-if="awaitingPluginKey" class="text-sm text-muted" data-testid="indexnow-plugin-key-hint">
+              {{ INDEXNOW_WORDPRESS_COPY.saveHint }}
             </p>
             <div class="flex flex-wrap items-center gap-2">
               <UiButton type="button" purpose="quiet" class="min-h-11" :disabled="busy" @click="closeKeyEditor">

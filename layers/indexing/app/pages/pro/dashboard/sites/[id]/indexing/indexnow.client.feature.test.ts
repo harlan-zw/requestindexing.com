@@ -728,16 +728,50 @@ describe('indexNow page', () => {
     expect(button(host, 'Verify key')).toBeDefined()
   })
 
-  it('waits for the plugin key again after Generate key replaces it on WordPress', async () => {
+  it('asks for the plugin key on WordPress, with no key to generate and a reason Save waits', async () => {
     connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
     fixture.hostHint = { _tag: 'wordpress', plugin: null, existingKeyLocation: null }
     const host = mount()
     await flush()
+    expect(button(host, 'Generate key')).toBeUndefined()
+    expect(button(host, 'Regenerate')).toBeUndefined()
+    expect(button(host, 'Plugin key')).toBeDefined()
+    expect(host.textContent).not.toContain('Already have a key or custom file URL?')
+    expect(host.textContent).not.toContain('Generate a key if you do not have one.')
+    expect(button(host, 'Save key').disabled).toBe(true)
+    expect(host.textContent).toContain('Paste the key from your IndexNow plugin to save it.')
+
     await fill(host.querySelector('input')!, 'pluginkey12')
     expect(button(host, 'Save key').disabled).toBe(false)
-    button(host, 'Generate key').click()
+    expect(host.textContent).not.toContain('Paste the key from your IndexNow plugin to save it.')
+
+    // Another platform brings the generated key back.
+    button(host, 'Add file yourself').click()
     await nextTick()
+    expect(button(host, 'Generate key')).toBeDefined()
+    expect(host.textContent).toContain('Already have a key or custom file URL?')
+  })
+
+  it('asks for the plugin key when a verified WordPress Site changes its key', async () => {
+    fixture.hostHint = { _tag: 'wordpress', plugin: null, existingKeyLocation: null }
+    connectionData.value = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' }
+    const host = mount()
+    await flush()
+    button(host, 'Change key').click()
+    await flush()
+    expect(globalThis.$fetch).toHaveBeenCalledWith('/api/pro/sites/kv1109/indexnow-host-hints', expect.anything())
+    expect(button(host, 'Generate key')).toBeUndefined()
+    expect(host.textContent).not.toContain('Download key file')
+    expect(host.textContent).not.toContain('Once deployed')
     expect(button(host, 'Save key').disabled).toBe(true)
+    expect(host.textContent).toContain('Paste the key from your IndexNow plugin to save it.')
+
+    fixture.configure.mockResolvedValueOnce({ _tag: 'verification-required', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey34.txt', reason: null })
+    await fill(host.querySelector('input')!, 'pluginkey34')
+    button(host, 'Save key').click()
+    await flush()
+    expect(fixture.configure).toHaveBeenLastCalledWith({ params: { siteId: 's_engine' }, body: { key: 'pluginkey34' } }, true)
+    expect(host.textContent).toContain('Key saved. Your plugin publishes the key file, so verify it now.')
   })
 
   it('keeps the WordPress lines while the platform probe answers again after a save', async () => {
