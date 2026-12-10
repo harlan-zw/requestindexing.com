@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import type { IndexNowConnectionV1, IndexNowSubmissionReceiptV1 } from '@gscdump/contracts/v1/http'
 import type { GscdumpV1OperationResponse } from '@gscdump/sdk/v1'
-import type { IndexNowHostHint } from '#layers/indexing/shared/indexnow-onboarding'
+import type { IndexNowHostHint, IndexNowSetupMethod } from '#layers/indexing/shared/indexnow-onboarding'
 import { indexNowConfigureV1Schema, indexNowKeyV1Schema, indexNowSubmitV1Schema } from '@gscdump/contracts/v1/http'
 import { isGscdumpV1Error } from '@gscdump/sdk/v1'
 import { formatGroupedNumber } from '@nuxtseo/design-system/app/composables/formatting'
 import { assessIndexingSubmissionPreviewRisk } from '@nuxtseo/pro-shell/shared/preview-site'
 import { useClipboard, useEventListener, useMounted } from '@vueuse/core'
 import { customAlphabet, nanoid } from 'nanoid'
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { useIndexNowConnection } from '#layers/indexing/app/composables/useSiteSubmissions'
 import IndexingChannelsCard from '#layers/indexing/app/internal/components/indexing/IndexingChannelsCard.vue'
 import IndexNowAutomaticSending from '#layers/indexing/app/internal/components/indexing/IndexNowAutomaticSending.vue'
@@ -25,8 +25,12 @@ import {
   describeIndexNowVerificationFailure,
   describeWordPressIndexNowNotice,
   detectUnsupportedIndexNowHost,
+  INDEXNOW_SETUP_METHOD_QUESTION,
+  INDEXNOW_SETUP_METHODS,
+  INDEXNOW_WORDPRESS_PASTE_ACTION,
+  INDEXNOW_WORDPRESS_STEPS,
   indexNowChangedUrlSample,
-  isChatBuilderHost,
+  resolveIndexNowSetupMethod,
   unsupportedHostNoticeForPlatform,
 } from '#layers/indexing/shared/indexnow-onboarding'
 import { shouldTurnOnAutomaticSending } from '#layers/indexing/shared/submissions'
@@ -74,8 +78,10 @@ const editingKey = ref(false)
 const key = ref('')
 const keyLocation = ref('')
 const customAddressOpen = ref(false)
-const setupMethod = ref<'agent' | 'chat-builder' | 'manual'>('agent')
 const hostHint = shallowRef<IndexNowHostHint | null>(null)
+const pickedMethod = ref<IndexNowSetupMethod | null>(null)
+const methodQuestionId = useId()
+const keyInputId = useId()
 const savedFile = shallowRef<KeyFile | null>(null)
 const createKey = customAlphabet('0123456789abcdef', 32)
 const urlInput = ref('')
@@ -91,6 +97,10 @@ const receipts = useGscdumpQuery<GscdumpV1OperationResponse<'partner.sites.index
   [receiptOffset],
 )
 const setup = computed(() => connection.data.value)
+// The platform opens on what the host tells us (a WordPress plugin, a chat
+// builder hostname). A choice the reader makes wins, even when the host
+// probe answers after it.
+const setupMethod = computed(() => pickedMethod.value ?? resolveIndexNowSetupMethod({ host: setup.value?.host, hint: hostHint.value }))
 const emptyReceiptsDetail = computed(() => describeEmptyReceipts(setup.value))
 const unconfiguredEngineId = computed(() =>
   engineId.value && setup.value && setup.value._tag !== 'connected' ? engineId.value : undefined,
@@ -267,11 +277,6 @@ onMounted(() => {
   }, { immediate: true })
 })
 
-watch(() => setup.value?.host, (host) => {
-  if (host && isChatBuilderHost(host))
-    setupMethod.value = 'chat-builder'
-}, { immediate: true })
-
 watch(() => setup.value?._tag, (tag) => {
   const siteId = engineId.value
   if (tag === 'disconnected')
@@ -321,6 +326,19 @@ function useExistingWordPressKey() {
   customAddressOpen.value = true
   if (wordPressNotice.value?.existingKeyLocation && !keyLocation.value.trim())
     keyLocation.value = wordPressNotice.value.existingKeyLocation
+}
+
+// The WordPress platform: open the key field and select the generated key, so
+// the plugin's key replaces it on paste.
+function openPluginKeyField() {
+  useExistingWordPressKey()
+  void nextTick(() => {
+    const input = document.getElementById(keyInputId)
+    if (input instanceof HTMLInputElement) {
+      input.focus()
+      input.select()
+    }
+  })
 }
 
 function openKeyEditor() {
@@ -572,7 +590,7 @@ watch(engineId, () => {
   key.value = ''
   keyLocation.value = ''
   customAddressOpen.value = false
-  setupMethod.value = setup.value?.host && isChatBuilderHost(setup.value.host) ? 'chat-builder' : 'agent'
+  pickedMethod.value = null
   hostHint.value = null
   savedFile.value = null
   urlInput.value = ''
@@ -746,45 +764,31 @@ function formatDate(value: string) {
               </div>
             </div>
 
-            <div v-if="draft._tag === 'ready'" class="grid gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label="Setup method">
-              <button
-                type="button"
-                class="flex cursor-pointer flex-col gap-1.5 rounded-lg border p-3.5 text-left transition-colors"
-                :class="setupMethod === 'agent' ? 'border-primary bg-elevated/60' : 'border-default bg-default hover:bg-elevated/30'"
-                @click="setupMethod = 'agent'"
-              >
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-sm font-medium text-highlighted">Coding agent</span>
-                  <span class="size-3.5 rounded-full border" :class="setupMethod === 'agent' ? 'border-[4px] border-primary' : 'border-accented'" />
-                </div>
-                <span class="text-xs text-muted">Paste one prompt to create, deploy, and check the file.</span>
-              </button>
-              <button
-                type="button"
-                class="flex cursor-pointer flex-col gap-1.5 rounded-lg border p-3.5 text-left transition-colors"
-                :class="setupMethod === 'chat-builder' ? 'border-primary bg-elevated/60' : 'border-default bg-default hover:bg-elevated/30'"
-                @click="setupMethod = 'chat-builder'"
-              >
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-sm font-medium text-highlighted">Lovable / Bolt / v0</span>
-                  <span class="size-3.5 rounded-full border" :class="setupMethod === 'chat-builder' ? 'border-[4px] border-primary' : 'border-accented'" />
-                </div>
-                <span class="text-xs text-muted">Paste one prompt into your AI builder. No terminal needed.</span>
-              </button>
-              <button
-                type="button"
-                class="flex cursor-pointer flex-col gap-1.5 rounded-lg border p-3.5 text-left transition-colors"
-                :class="setupMethod === 'manual' ? 'border-primary bg-elevated/60' : 'border-default bg-default hover:bg-elevated/30'"
-                @click="setupMethod = 'manual'"
-              >
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-sm font-medium text-highlighted">Add file yourself</span>
-                  <span class="size-3.5 rounded-full border" :class="setupMethod === 'manual' ? 'border-[4px] border-primary' : 'border-accented'" />
-                </div>
-                <span class="text-xs text-muted">
-                  Drop <span class="font-mono">{{ draft.file.requiresRouteHelp ? draft.file.name : `public/${draft.file.name.slice(0, 8)}….txt` }}</span> in your repo and deploy.
-                </span>
-              </button>
+            <div v-if="draft._tag === 'ready'" class="space-y-2">
+              <p :id="methodQuestionId" class="text-sm font-medium text-highlighted">
+                {{ INDEXNOW_SETUP_METHOD_QUESTION }}
+              </p>
+              <div class="grid gap-2.5 sm:grid-cols-2" role="radiogroup" :aria-labelledby="methodQuestionId">
+                <button
+                  v-for="method in INDEXNOW_SETUP_METHODS"
+                  :key="method.id"
+                  type="button"
+                  role="radio"
+                  :aria-checked="setupMethod === method.id"
+                  class="flex min-h-11 cursor-pointer flex-col gap-1.5 rounded-lg border p-3.5 text-left transition-colors"
+                  :class="setupMethod === method.id ? 'border-primary bg-elevated/60' : 'border-default bg-default hover:bg-elevated/30'"
+                  @click="pickedMethod = method.id"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-sm font-medium text-highlighted">{{ method.label }}</span>
+                    <span class="size-3.5 rounded-full border" :class="setupMethod === method.id ? 'border-[4px] border-primary' : 'border-accented'" />
+                  </div>
+                  <span v-if="method.detail" class="text-xs text-muted">{{ method.detail }}</span>
+                  <span v-else class="text-xs text-muted">
+                    Drop <span class="font-mono">{{ draft.file.requiresRouteHelp ? draft.file.name : `public/${draft.file.name.slice(0, 8)}….txt` }}</span> in your repo and deploy.
+                  </span>
+                </button>
+              </div>
             </div>
 
             <div v-if="draft._tag === 'ready' && setupMethod === 'agent'" class="space-y-3 rounded-lg border border-default bg-elevated p-4">
@@ -832,6 +836,17 @@ function formatDate(value: string) {
               </p>
             </div>
 
+            <div v-else-if="draft._tag === 'ready' && setupMethod === 'wordpress'" class="space-y-3 rounded-lg border border-default bg-elevated p-4" data-testid="indexnow-wordpress-recipe">
+              <ol class="list-decimal space-y-1.5 pl-5 text-sm text-default">
+                <li v-for="step in INDEXNOW_WORDPRESS_STEPS" :key="step">
+                  {{ step }}
+                </li>
+              </ol>
+              <UiButton type="button" purpose="secondary" size="sm" class="min-h-11" :disabled="!canWrite || busy" @click="openPluginKeyField">
+                {{ INDEXNOW_WORDPRESS_PASTE_ACTION }}
+              </UiButton>
+            </div>
+
             <div v-else-if="draft._tag === 'ready'" class="space-y-3 rounded-lg border border-default bg-elevated p-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span class="font-mono text-xs text-muted">{{ draft.file.requiresRouteHelp ? draft.file.address : `public/${draft.file.name}` }}</span>
@@ -847,7 +862,7 @@ function formatDate(value: string) {
               <div class="mt-3 space-y-3">
                 <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
                   <UFormField label="IndexNow key" description="Use 8 to 128 letters, numbers, or hyphens. Generate a key if you do not have one." class="min-w-0 flex-1">
-                    <UiInput :model-value="key" autocomplete="off" :disabled="!canWrite || busy" class="w-full" :ui="{ base: 'min-h-10 font-mono text-sm' }" @update:model-value="key = $event ?? ''" />
+                    <UiInput :id="keyInputId" :model-value="key" autocomplete="off" :disabled="!canWrite || busy" class="w-full" :ui="{ base: 'min-h-10 font-mono text-sm' }" @update:model-value="key = $event ?? ''" />
                   </UFormField>
                   <UiButton type="button" purpose="secondary" class="min-h-10 shrink-0" :disabled="!canWrite || busy" @click="generateKey">
                     Generate key

@@ -217,6 +217,10 @@ Engine contracts own IndexNow and Submission Receipt terms.
 | Generate action | Generate key |
 | Download action | Download key file |
 | Download instruction | Download the key file, publish it at the key location, then save and verify the key. |
+| Platform question | Where do you build this Site? · Above the platform choices. `layers/indexing/shared/indexnow-onboarding.ts` holds the platform strings |
+| Platform choices | Coding agent · Paste one prompt to create, deploy, and check the file. / Lovable / Bolt / v0 · Paste one prompt into your AI builder. No terminal needed. / WordPress · A plugin publishes the key file. No file upload needed. / Add file yourself, with the key file path |
+| WordPress steps | 1. In WordPress, install the official IndexNow plugin. If you use Rank Math, turn on its Instant Indexing module instead. 2. Copy the IndexNow API key from the plugin settings. The plugin publishes the key file for you. 3. Paste that key here, select Save key, then select Verify key. |
+| WordPress paste action | Paste plugin key. It opens the key field and selects the generated key |
 | Key location label | Key location |
 | Save action | Save key |
 | Verify action | Verify key |
@@ -256,6 +260,11 @@ Automatic sending is gscdump.com ADR-0031. The verify action turns it on when a 
 verified and the switch is off; nothing else changes the switch for the reader. gscdump caps it at
 500 URLs a day per Site, but no contract constant exports that number, so no string states it.
 Never say that an engine indexed or crawled a URL that automatic sending sent.
+
+The page asks for the platform first, as gscdump.com does (harlan-zw/gscdump.com#1763).
+It opens on WordPress when the host probe finds a WordPress plugin, and on Lovable / Bolt / v0 for a chat builder hostname.
+Every other host opens on Coding agent. A platform the reader chooses wins over the host probe.
+Blogger, Canva, Wix, and WordPress.com hosts cannot serve a root key file. They keep their own notice and get no platform choice.
 
 IndexNow reason codes use the corrective-action strings in the IndexNow page.
 Each string names the failed step and the next action.
@@ -667,7 +676,10 @@ it here.
 
 The Connect Google step, the signup page, and the return from Google's consent screen.
 Show the read scope before Google access. On the Connect Google step, a consent preview card
-shows what Google will ask for, which Google account to choose, and how to remove access, above the Connect button. Its Read-only
+shows what Google will ask for, which Google account to choose, and how to remove access, above the Connect button.
+Google shows the Search Console scope as a checkbox, and a reader who leaves it unticked returns with no Search Console access.
+So the preview draws that checkbox ticked and marked Required, as gscdump.com does (harlan-zw/gscdump.com#1762).
+Show the cue only where the connect link asks for the Search Console scope. Sign-in asks for no Search Console scope, so it shows no cue. Its Read-only
 chip states the access, so no sentence repeats it. The step guide states what Request Indexing
 changes. The step has no disclosure rows. Strings live in `layers/pro-saas/shared/gsc-connect-copy.ts`.
 
@@ -677,7 +689,9 @@ changes. The step has no disclosure rows. Strings live in `layers/pro-saas/share
 | Opening account or dashboard | Opening Request Indexing… |
 | URL Inspection example heading | What you can check |
 | Signup description | See which pages Google indexed and why others are missing. Start free. |
-| Consent preview lead | Google will ask you to allow |
+| Consent preview lead | On Google's next screen, tick this box before you select Continue: · Above a picture of Google's Search Console checkbox, ticked. Continue is the name of Google's button |
+| Consent preview lead, scope missing | Google left this box unticked. Tick it before you select Continue: · Only after Google returned a grant without the Search Console scope. The Connect scope missing alert stays above it |
+| Consent preview required chip | Required · Beside the scope line, in the warning colour |
 | Consent preview chip | Read-only |
 | Consent preview scope | View Search Console data for your verified sites. Google's own description of the `webmasters.readonly` scope, verbatim, from Google's OAuth 2.0 scopes page. Change it only when Google does |
 | Consent preview account choice | the Google account sentence in Agent setup assets, verbatim. Under the scope line, because Google's screen offers every signed-in Google account |
@@ -916,7 +930,7 @@ The goals question and its options are Request Indexing's own, in `layers/pro-sa
 | Asset | String |
 | --- | --- |
 | Card heading | About you |
-| Card detail | Optional. Your answers help us improve Request Indexing. |
+| Card detail | Optional. Your answers set your next steps after setup and help us improve Request Indexing. |
 | Role question | What best describes you? |
 | Role options | Solo developer, Site or business owner, Agency or freelancer, In-house team, Building an SEO tool, Something else |
 | Site count question | How many websites do you look after? |
@@ -934,6 +948,34 @@ The goals question and its options are Request Indexing's own, in `layers/pro-sa
 | Admin heading | Onboarding Answers |
 | Admin explanation | Self-reported answers from the optional About you card. Unanswered questions are not counted. |
 | Admin free text | Anything else |
+
+## About you handoff
+
+The last setup step turns the About you answers into next steps for the Site in the First Site report, as gscdump.com does (harlan-zw/gscdump.com#1766).
+It shows only when the reader answered About you. `layers/pro-saas/app/utils/about-you-handoff.ts` holds the strings and the rules.
+Each goal opens one screen for that Site. A next step finishes setup, then opens its screen.
+Get new pages indexed reuses the IndexNow Setup offer, and Watch indexing across many sites reuses Connect another Site, verbatim.
+A reader with 6 to 20 or 21+ sites also gets Connect another Site. A host that cannot serve a key file gets no IndexNow step.
+A reader who chose an agent also gets up to three questions for it. A reader new to SEO gets plain words instead of Google's terms.
+Every question ends with the saved-verdicts sentence, so a question pasted alone spends no URL Inspection.
+Request Indexing has no MCP server of its own: the agent reads gscdump's, set up by Agent setup.
+
+| Asset | String |
+| --- | --- |
+| Heading | Next steps for {host} |
+| Detail | We chose these from your About you answers. |
+| Why not indexed step | See why pages are not indexed · Read the reason Google gives for each page that is not indexed. · Open Indexing |
+| Launch step | Find the pages Google does not index · Recovery groups the pages Google does not index, so you can decide which to keep. · Open Recovery |
+| New pages step | the IndexNow Setup offer, verbatim: Send pages with IndexNow · its body · Set up IndexNow |
+| Many sites step | the Connect another Site Setup offer, verbatim |
+| Questions heading | Ask {agent} about {host}. `{agent}` is Claude, ChatGPT, Gemini, or "your coding agent" |
+| Questions detail | After you set up {agent}, paste a question into the same chat. |
+| Question, not indexed | Which pages on {host} are not indexed, and what reason does Google give for each? · plain: Which pages on {host} are missing from Google, and what reason does Google give? |
+| Question, new pages | Which pages on {host} are discovered or crawled but not indexed yet? · plain: Which pages on {host} has Google found but not added yet? |
+| Question, launch | Which pages on {host} redirect, return an error, or have another canonical in Google's verdicts? · plain: Which pages on {host} does Google say are moved or broken? |
+| Question, many sites | Which of my Sites has the most pages that are not indexed? · plain: Which of my Sites has the most pages missing from Google? |
+| Saved-verdicts sentence | Use saved URL Inspection verdicts only. |
+| Copy action | Copy question / Question copied |
 
 ## Dashboard shell assets
 

@@ -20,7 +20,12 @@ export const GSC_CONNECT_COPY = {
   removeHref: 'https://myaccount.google.com/connections',
   /** The consent preview on Connect Google: what Google's screen asks for, before the reader leaves. */
   consent: {
-    ask: 'Google will ask you to allow',
+    /** The lead above the checkbox cue, before the reader leaves for Google. */
+    tick: 'On Google\'s next screen, tick this box before you select Continue:',
+    /** The lead after Google returned a grant without the Search Console scope. */
+    tickScopeMissing: 'Google left this box unticked. Tick it before you select Continue:',
+    /** The chip that marks the Search Console box as the one setup needs. */
+    required: 'Required',
     readOnly: 'Read-only',
     /**
      * Google's own description of the `webmasters.readonly` scope, verbatim, from

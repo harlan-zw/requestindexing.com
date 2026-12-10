@@ -3,8 +3,11 @@ import {
   buildIndexNowChatBuilderPrompt,
   describeWordPressIndexNowNotice,
   detectUnsupportedIndexNowHost,
+  INDEXNOW_SETUP_METHODS,
+  INDEXNOW_WORDPRESS_STEPS,
   indexNowChangedUrlSample,
   isChatBuilderHost,
+  resolveIndexNowSetupMethod,
   unsupportedHostNoticeForPlatform,
 } from './indexnow-onboarding'
 
@@ -154,5 +157,36 @@ describe('indexNowChangedUrlSample', () => {
         timestamp: 2000,
       },
     ])
+  })
+})
+
+describe('resolveIndexNowSetupMethod', () => {
+  it('preselects WordPress when the host probe finds a WordPress plugin', () => {
+    expect(resolveIndexNowSetupMethod({ host: 'studio-example.de', hint: { _tag: 'wordpress', plugin: 'rank-math', existingKeyLocation: null } })).toBe('wordpress')
+  })
+
+  it('preselects the chat builder for Lovable, Bolt, and v0 hosts', () => {
+    expect(resolveIndexNowSetupMethod({ host: 'studio-example.lovable.app', hint: null })).toBe('chat-builder')
+    expect(resolveIndexNowSetupMethod({ host: 'studio-example.bolt.host', hint: null })).toBe('chat-builder')
+  })
+
+  it('falls back to the coding agent for any other host, or no host yet', () => {
+    expect(resolveIndexNowSetupMethod({ host: 'studio-example.de', hint: null })).toBe('agent')
+    expect(resolveIndexNowSetupMethod({ host: 'studio-example.de', hint: { _tag: 'unsupported', platform: 'wix' } })).toBe('agent')
+    expect(resolveIndexNowSetupMethod({ host: null, hint: null })).toBe('agent')
+  })
+})
+
+describe('the IndexNow platform choices', () => {
+  it('offer every platform a site owner can pick, WordPress included', () => {
+    expect(INDEXNOW_SETUP_METHODS.map(method => method.label)).toEqual(['Coding agent', 'Lovable / Bolt / v0', 'WordPress', 'Add file yourself'])
+  })
+
+  it('walk a WordPress owner through a plugin key, with no file upload', () => {
+    const steps = INDEXNOW_WORDPRESS_STEPS.join(' ')
+    expect(steps).toContain('official IndexNow plugin')
+    expect(steps).toContain('Rank Math')
+    expect(steps).toContain('Save key')
+    expect(steps).not.toMatch(/\bpush|\bping|auto-submit|automatic indexing|guaranteed/i)
   })
 })
