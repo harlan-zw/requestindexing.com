@@ -298,7 +298,8 @@ describe('indexNow page', () => {
   it('generates a valid key and keeps its download after saving', async () => {
     const host = mount()
     button(host, 'Change key').click()
-    await nextTick()
+    // The editor waits for the platform check before it offers a key.
+    await flush()
     button(host, 'Generate key').click()
     await nextTick()
     const key = host.querySelector('input')!.value
@@ -750,6 +751,57 @@ describe('indexNow page', () => {
     await nextTick()
     expect(button(host, 'Generate key')).toBeDefined()
     expect(host.textContent).toContain('Already have a key or custom file URL?')
+  })
+
+  it('holds Generate key and Save in the verified key editor until the platform check answers WordPress', async () => {
+    connectionData.value = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' }
+    const hint = Promise.withResolvers<{ hint: Record<string, unknown> }>()
+    vi.mocked(globalThis.$fetch).mockImplementationOnce((() => hint.promise) as never)
+    const host = mount()
+    await flush()
+    button(host, 'Change key').click()
+    await flush()
+    expect(host.textContent).toContain('Checking which platform builds this Site…')
+    expect(button(host, 'Generate key').disabled).toBe(true)
+    await fill(host.querySelector('input')!, 'generated12')
+    expect(button(host, 'Save key').disabled).toBe(true)
+
+    hint.resolve({ hint: { _tag: 'wordpress', plugin: null, existingKeyLocation: null } })
+    await flush()
+    expect(host.textContent).not.toContain('Checking which platform builds this Site…')
+    expect(button(host, 'Generate key')).toBeUndefined()
+    // The reader typed that key, so it counts as the plugin key.
+    expect(button(host, 'Save key').disabled).toBe(false)
+  })
+
+  it('asks for the plugin key once the platform check answers WordPress in the verified key editor', async () => {
+    connectionData.value = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' }
+    const hint = Promise.withResolvers<{ hint: Record<string, unknown> }>()
+    vi.mocked(globalThis.$fetch).mockImplementationOnce((() => hint.promise) as never)
+    const host = mount()
+    await flush()
+    button(host, 'Change key').click()
+    await flush()
+    button(host, 'Generate key').click()
+    await nextTick()
+    expect(host.querySelector('input')!.value).toBe('')
+    hint.resolve({ hint: { _tag: 'wordpress', plugin: null, existingKeyLocation: null } })
+    await flush()
+    expect(button(host, 'Save key').disabled).toBe(true)
+    expect(host.textContent).toContain('Paste the key from your IndexNow plugin to save it.')
+  })
+
+  it('releases the verified key editor when the platform check fails', async () => {
+    connectionData.value = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' }
+    vi.mocked(globalThis.$fetch).mockImplementationOnce((() => Promise.reject(new Error('probe failed'))) as never)
+    const host = mount()
+    await flush()
+    button(host, 'Change key').click()
+    await flush()
+    expect(host.textContent).not.toContain('Checking which platform builds this Site…')
+    expect(button(host, 'Generate key').disabled).toBe(false)
+    await fill(host.querySelector('input')!, 'newkey1234')
+    expect(button(host, 'Save key').disabled).toBe(false)
   })
 
   it('asks for the plugin key when a verified WordPress Site changes its key', async () => {
