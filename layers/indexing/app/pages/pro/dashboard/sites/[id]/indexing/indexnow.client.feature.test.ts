@@ -704,13 +704,28 @@ describe('indexNow page', () => {
     expect(rail?.textContent).toContain('Once your plugin key verifies, Request Indexing turns on automatic sending for sitemap updates.')
     expect(rail?.textContent).not.toContain('key file verifies')
 
-    fixture.configure.mockResolvedValueOnce({ _tag: 'verification-required', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', reason: null })
-    await fill(host.querySelector('input')!, 'pluginkey12')
+    // The generated key never reached the plugin, so Save waits for the
+    // plugin's key.
+    expect(button(host, 'Save key').disabled).toBe(true)
     button(host, 'Save key').click()
     await flush()
+    expect(fixture.configure).not.toHaveBeenCalled()
+
+    fixture.configure.mockResolvedValueOnce({ _tag: 'verification-required', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', reason: null })
+    await fill(host.querySelector('input')!, 'pluginkey12')
+    expect(button(host, 'Save key').disabled).toBe(false)
+    button(host, 'Save key').click()
+    await flush()
+    expect(fixture.configure).toHaveBeenCalledWith({ params: { siteId: 's_engine' }, body: { key: 'pluginkey12' } }, true)
     expect(host.textContent).toContain('Key saved. Your plugin publishes the key file, so verify it now.')
+    expect(host.textContent).toContain('Your plugin publishes the key file at this URL. Verify it here.')
     expect(host.textContent).not.toContain('Publish the key file')
     expect(host.textContent).not.toContain('Publish a UTF-8 text file')
+    // The plugin serves the file, so no download, deploy prompt, or prompt preview.
+    expect(host.textContent).not.toContain('Download key file')
+    expect(host.textContent).not.toContain('Copy agent prompt')
+    expect(host.textContent).not.toContain('Preview agent prompt')
+    expect(button(host, 'Verify key')).toBeDefined()
   })
 
   it('keeps the key file steps on every other platform', async () => {

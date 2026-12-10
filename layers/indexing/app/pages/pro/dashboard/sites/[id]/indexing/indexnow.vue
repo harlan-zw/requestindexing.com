@@ -134,6 +134,10 @@ const setupMethod = computed(() => pickedMethod.value ?? resolveIndexNowSetupMet
 // The WordPress plugin publishes the key file, so the page never asks the
 // reader to host, download, or deploy one.
 const pluginPublishesKey = computed(() => setupMethod.value === 'wordpress')
+// The generated key never reaches the plugin, so on WordPress Save waits until
+// the reader enters the plugin's key.
+const keyEntered = ref(false)
+const awaitingPluginKey = computed(() => pluginPublishesKey.value && !keyEntered.value)
 const emptyReceiptsDetail = computed(() => describeEmptyReceipts(setup.value))
 const unconfiguredEngineId = computed(() =>
   engineId.value && setup.value && setup.value._tag !== 'connected' ? engineId.value : undefined,
@@ -461,9 +465,14 @@ function errorMessage(error: unknown): string {
 
 const receiptLabels = INDEXNOW_RECEIPT_LABELS
 
+function enterKey(value: string | undefined) {
+  key.value = value ?? ''
+  keyEntered.value = true
+}
+
 async function saveKey() {
   const siteId = engineId.value
-  if (!siteId || !canWrite.value || busy.value || !key.value.trim())
+  if (!siteId || !canWrite.value || busy.value || !key.value.trim() || awaitingPluginKey.value)
     return
   const currentDraft = { key: key.value, keyLocation: keyLocation.value }
   const parsed = indexNowConfigureV1Schema.safeParse({ key: key.value.trim(), ...(keyLocation.value.trim() ? { keyLocation: keyLocation.value.trim() } : {}) })
@@ -501,6 +510,7 @@ async function saveKey() {
   if (key.value === currentDraft.key && keyLocation.value === currentDraft.keyLocation) {
     key.value = ''
     keyLocation.value = ''
+    keyEntered.value = false
     editingKey.value = false
     customAddressOpen.value = false
   }
@@ -655,6 +665,7 @@ watch(engineId, () => {
   editingKey.value = false
   key.value = ''
   keyLocation.value = ''
+  keyEntered.value = false
   customAddressOpen.value = false
   pickedMethod.value = null
   hostHint.value = null
@@ -948,7 +959,7 @@ function formatDate(value: string) {
               <div class="mt-3 space-y-3">
                 <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
                   <UFormField label="IndexNow key" description="Use 8 to 128 letters, numbers, or hyphens. Generate a key if you do not have one." class="min-w-0 flex-1">
-                    <UiInput :id="keyInputId" :model-value="key" autocomplete="off" :disabled="!canWrite || busy" class="w-full" :ui="{ base: 'min-h-10 font-mono text-sm' }" @update:model-value="key = $event ?? ''" />
+                    <UiInput :id="keyInputId" :model-value="key" autocomplete="off" :disabled="!canWrite || busy" class="w-full" :ui="{ base: 'min-h-10 font-mono text-sm' }" @update:model-value="enterKey" />
                   </UFormField>
                   <UiButton type="button" purpose="secondary" class="min-h-10 shrink-0" :disabled="!canWrite || busy" @click="generateKey">
                     Generate key
@@ -968,7 +979,7 @@ function formatDate(value: string) {
                 <UiButton v-if="editingKey" type="button" purpose="quiet" class="min-h-11" :disabled="busy" @click="closeKeyEditor">
                   Cancel
                 </UiButton>
-                <UiButton type="submit" purpose="cta" class="min-h-11" :disabled="!canWrite || busy || !key.trim()" :loading="action._tag === 'busy' && action.action === 'save'">
+                <UiButton type="submit" purpose="cta" class="min-h-11" :disabled="!canWrite || busy || !key.trim() || awaitingPluginKey" :loading="action._tag === 'busy' && action.action === 'save'">
                   Save key
                 </UiButton>
               </div>
@@ -1021,7 +1032,7 @@ function formatDate(value: string) {
                 Verify key
               </UiButton>
               <UiButton
-                v-if="canWrite && verificationAgentPrompt && !deterministicUnsupportedHost"
+                v-if="canWrite && verificationAgentPrompt && !deterministicUnsupportedHost && !pluginPublishesKey"
                 type="button"
                 purpose="secondary"
                 :icon="promptCopied ? 'check' : 'copy'"
@@ -1031,7 +1042,7 @@ function formatDate(value: string) {
                 {{ promptCopied ? 'Copied prompt' : 'Copy agent prompt' }}
               </UiButton>
               <UiButton
-                v-if="savedDownload"
+                v-if="savedDownload && !pluginPublishesKey"
                 :to="downloadUrl(savedDownload)"
                 :download="savedDownload.name"
                 purpose="quiet"
@@ -1045,7 +1056,7 @@ function formatDate(value: string) {
                 Change key
               </UiButton>
             </div>
-            <UiDisclosure v-if="canWrite && verificationAgentPrompt && !deterministicUnsupportedHost" label="Preview agent prompt">
+            <UiDisclosure v-if="canWrite && verificationAgentPrompt && !deterministicUnsupportedHost && !pluginPublishesKey" label="Preview agent prompt">
               <pre class="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-default bg-muted/30 px-3.5 py-3 font-mono text-xs leading-relaxed text-default" data-testid="indexnow-agent-prompt">{{ verificationAgentPrompt }}</pre>
             </UiDisclosure>
           </div>
