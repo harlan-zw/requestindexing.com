@@ -217,6 +217,10 @@ Engine contracts own IndexNow and Submission Receipt terms.
 | Generate action | Generate key |
 | Download action | Download key file |
 | Download instruction | Download the key file, publish it at the key location, then save and verify the key. |
+| Platform question | Where do you build this Site? · Above the platform choices. `layers/indexing/shared/indexnow-onboarding.ts` holds the platform strings |
+| Platform choices | Coding agent · Paste one prompt to create, deploy, and check the file. / Lovable / Bolt / v0 · Paste one prompt into your AI builder. No terminal needed. / WordPress · A plugin publishes the key file. No file upload needed. / Add file yourself, with the key file path |
+| WordPress steps | 1. In WordPress, install the official IndexNow plugin. If you use Rank Math, turn on its Instant Indexing module instead. 2. Copy the IndexNow API key from the plugin settings. The plugin publishes the key file for you. 3. Paste that key here, select Save key, then select Verify key. |
+| WordPress paste action | Paste plugin key. It opens the key field and selects the generated key |
 | Key location label | Key location |
 | Save action | Save key |
 | Verify action | Verify key |
@@ -256,6 +260,11 @@ Automatic sending is gscdump.com ADR-0031. The verify action turns it on when a 
 verified and the switch is off; nothing else changes the switch for the reader. gscdump caps it at
 500 URLs a day per Site, but no contract constant exports that number, so no string states it.
 Never say that an engine indexed or crawled a URL that automatic sending sent.
+
+The page asks for the platform first, as gscdump.com does (harlan-zw/gscdump.com#1763).
+It opens on WordPress when the host probe finds a WordPress plugin, and on Lovable / Bolt / v0 for a chat builder hostname.
+Every other host opens on Coding agent. A platform the reader chooses wins over the host probe.
+Blogger, Canva, Wix, and WordPress.com hosts cannot serve a root key file. They keep their own notice and get no platform choice.
 
 IndexNow reason codes use the corrective-action strings in the IndexNow page.
 Each string names the failed step and the next action.

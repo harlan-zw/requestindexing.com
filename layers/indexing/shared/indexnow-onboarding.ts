@@ -91,6 +91,59 @@ export function isChatBuilderHost(host: string): boolean {
   return CHAT_BUILDER_HOST_RE.test(normalized)
 }
 
+/**
+ * Where the reader builds the Site, and so how they publish the key file.
+ * gscdump.com asks for the platform first (harlan-zw/gscdump.com#1763). Hosts
+ * that cannot serve a root key file (Blogger, Canva, Wix, WordPress.com) get
+ * their own notice instead of a platform, because no platform choice helps them.
+ */
+export type IndexNowSetupMethod = 'agent' | 'chat-builder' | 'wordpress' | 'manual'
+
+export interface IndexNowSetupMethodOption {
+  readonly id: IndexNowSetupMethod
+  readonly label: string
+  /** The line under the label. Null for the manual choice, which names the file path itself. */
+  readonly detail: string | null
+}
+
+/** COPY.md, IndexNow dashboard assets. In the order the page shows them. */
+export const INDEXNOW_SETUP_METHODS: readonly IndexNowSetupMethodOption[] = [
+  { id: 'agent', label: 'Coding agent', detail: 'Paste one prompt to create, deploy, and check the file.' },
+  { id: 'chat-builder', label: 'Lovable / Bolt / v0', detail: 'Paste one prompt into your AI builder. No terminal needed.' },
+  { id: 'wordpress', label: 'WordPress', detail: 'A plugin publishes the key file. No file upload needed.' },
+  { id: 'manual', label: 'Add file yourself', detail: null },
+]
+
+/** COPY.md, IndexNow dashboard assets: the question above the platforms. */
+export const INDEXNOW_SETUP_METHOD_QUESTION = 'Where do you build this Site?'
+
+/**
+ * The WordPress steps. Each plugin publishes its own key file at the site
+ * root, so the reader only copies the plugin's key into Request Indexing.
+ * COPY.md, IndexNow dashboard assets.
+ */
+export const INDEXNOW_WORDPRESS_STEPS: readonly string[] = [
+  'In WordPress, install the official IndexNow plugin. If you use Rank Math, turn on its Instant Indexing module instead.',
+  'Copy the IndexNow API key from the plugin settings. The plugin publishes the key file for you.',
+  'Paste that key here, select Save key, then select Verify key.',
+]
+
+/** COPY.md, IndexNow dashboard assets: opens the key field for the plugin key. */
+export const INDEXNOW_WORDPRESS_PASTE_ACTION = 'Paste plugin key'
+
+/**
+ * The platform the page opens on, from what the host tells us: a WordPress
+ * plugin the host probe found, or a chat builder hostname. Anything else opens
+ * on the coding agent. The reader's own choice always wins over this.
+ */
+export function resolveIndexNowSetupMethod(input: { host: string | null | undefined, hint: IndexNowHostHint | null }): IndexNowSetupMethod {
+  if (input.hint?._tag === 'wordpress')
+    return 'wordpress'
+  if (input.host && isChatBuilderHost(input.host))
+    return 'chat-builder'
+  return 'agent'
+}
+
 const WORDPRESS_PLUGIN_NAMES: Record<IndexNowWordPressPlugin, string> = {
   'aioseo': 'All in One SEO (AIOSEO)',
   'rank-math': 'Rank Math',

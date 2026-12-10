@@ -660,6 +660,48 @@ describe('indexNow page', () => {
     expect(notice?.textContent).toContain('existing')
   })
 
+  it('preselects the WordPress platform from the host probe, with plugin steps and a paste action', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    fixture.hostHint = { _tag: 'wordpress', plugin: 'rank-math', existingKeyLocation: null }
+    const host = mount()
+    await flush()
+    expect(host.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toContain('WordPress')
+    const recipe = host.querySelector('[data-testid="indexnow-wordpress-recipe"]')
+    expect(recipe?.textContent).toContain('official IndexNow plugin')
+    expect(recipe?.textContent).toContain('Rank Math')
+    expect(host.querySelector('[data-testid="indexnow-agent-prompt"]')).toBeNull()
+    // The Rank Math note from the host probe stays above the platforms.
+    expect(host.querySelector('[data-testid="indexnow-wordpress-notice"]')?.textContent).toContain('Rank Math')
+    expect(button(host, 'Paste plugin key')).toBeDefined()
+  })
+
+  it('offers the WordPress platform for any host and keeps the coding agent as the default', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    const host = mount()
+    await flush()
+    expect(host.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toContain('Coding agent')
+    button(host, 'WordPress').click()
+    await nextTick()
+    expect(host.querySelector('[data-testid="indexnow-wordpress-recipe"]')?.textContent).toContain('official IndexNow plugin')
+  })
+
+  it('keeps the platform the reader chose when the host probe answers later', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    // The host probe answers only after the reader chose a platform.
+    let answerProbe!: (value: { hint: Record<string, unknown> }) => void
+    vi.mocked(globalThis.$fetch).mockImplementationOnce(() => new Promise((resolve) => {
+      answerProbe = resolve
+    }) as never)
+    const host = mount()
+    await nextTick()
+    button(host, 'Add file yourself').click()
+    answerProbe({ hint: { _tag: 'wordpress', plugin: 'indexnow', existingKeyLocation: null } })
+    await flush()
+    expect(host.querySelector('[data-testid="indexnow-wordpress-notice"]')).not.toBeNull()
+    expect(host.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toContain('Add file yourself')
+    expect(host.querySelector('[data-testid="indexnow-wordpress-recipe"]')).toBeNull()
+  })
+
   it('surfaces apex-to-www redirects with a one-click switch CTA and failure-aware prompt', async () => {
     connectionData.value = {
       _tag: 'verification-required',
