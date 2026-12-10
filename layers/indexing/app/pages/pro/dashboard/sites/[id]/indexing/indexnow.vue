@@ -293,7 +293,10 @@ onMounted(() => {
     clearIndexNowDraftKey(currentEngineId, resolveBrowserDraftKeyStorage())
   ensureInitialKey()
 
-  watch([() => siteId.value, () => setup.value?._tag, () => setup.value?.host], async ([id, tag, host], _prev, onCleanup) => {
+  watch([() => siteId.value, () => setup.value?._tag, () => setup.value?.host], async ([id, tag, host], prev, onCleanup) => {
+    // A save moves the setup state, not the Site or host, so the hint stays.
+    if (hostHint.value && tag !== 'connected' && prev?.[0] === id && prev?.[2] === host)
+      return
     hostHint.value = null
     if (!id || tag === 'connected' || !host || detectUnsupportedIndexNowHost(host))
       return
@@ -338,6 +341,7 @@ function generateKey() {
     return
   const next = createKey()
   key.value = next
+  keyEntered.value = false
   if (engineId.value && !editingKey.value && setup.value?._tag === 'disconnected')
     writeIndexNowDraftKey(engineId.value, next, resolveBrowserDraftKeyStorage())
   action.value = { _tag: 'idle' }
@@ -349,6 +353,7 @@ function generateAndCopyPrompt(mode: 'agent' | 'chat-builder' = 'agent') {
   if (draft.value._tag !== 'ready') {
     const next = createKey()
     key.value = next
+    keyEntered.value = false
     if (engineId.value && !editingKey.value && setup.value?._tag === 'disconnected')
       writeIndexNowDraftKey(engineId.value, next, resolveBrowserDraftKeyStorage())
   }
@@ -1185,7 +1190,7 @@ function formatDate(value: string) {
           <div class="space-y-3">
             <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
               <UFormField label="IndexNow key" description="Use 8 to 128 letters, numbers, or hyphens. Generate a key if you do not have one." class="min-w-0 flex-1">
-                <UiInput :model-value="key" autocomplete="off" :disabled="!canWrite || busy" class="w-full" :ui="{ base: 'min-h-10 font-mono text-sm' }" @update:model-value="key = $event ?? ''" />
+                <UiInput :model-value="key" autocomplete="off" :disabled="!canWrite || busy" class="w-full" :ui="{ base: 'min-h-10 font-mono text-sm' }" @update:model-value="enterKey" />
               </UFormField>
               <UiButton type="button" purpose="secondary" class="min-h-10 shrink-0" :disabled="!canWrite || busy" @click="generateKey">
                 Generate key
@@ -1204,7 +1209,7 @@ function formatDate(value: string) {
               <UiButton type="button" purpose="quiet" class="min-h-11" :disabled="busy" @click="closeKeyEditor">
                 Cancel
               </UiButton>
-              <UiButton type="submit" purpose="cta" class="min-h-11" :disabled="!canWrite || busy || !key.trim()" :loading="action._tag === 'busy' && action.action === 'save'">
+              <UiButton type="submit" purpose="cta" class="min-h-11" :disabled="!canWrite || busy || !key.trim() || awaitingPluginKey" :loading="action._tag === 'busy' && action.action === 'save'">
                 Save key
               </UiButton>
             </div>

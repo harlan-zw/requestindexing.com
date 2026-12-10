@@ -728,6 +728,58 @@ describe('indexNow page', () => {
     expect(button(host, 'Verify key')).toBeDefined()
   })
 
+  it('waits for the plugin key again after Generate key replaces it on WordPress', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    fixture.hostHint = { _tag: 'wordpress', plugin: null, existingKeyLocation: null }
+    const host = mount()
+    await flush()
+    await fill(host.querySelector('input')!, 'pluginkey12')
+    expect(button(host, 'Save key').disabled).toBe(false)
+    button(host, 'Generate key').click()
+    await nextTick()
+    expect(button(host, 'Save key').disabled).toBe(true)
+  })
+
+  it('keeps the WordPress lines while the platform probe answers again after a save', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    fixture.hostHint = { _tag: 'wordpress', plugin: null, existingKeyLocation: null }
+    const host = mount()
+    await flush()
+    // The second probe never answers, so only the first one's hint can hold.
+    vi.mocked(globalThis.$fetch).mockImplementationOnce((() => new Promise(() => {})) as never)
+    fixture.configure.mockResolvedValueOnce({ _tag: 'verification-required', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', reason: null })
+    await fill(host.querySelector('input')!, 'pluginkey12')
+    button(host, 'Save key').click()
+    await flush()
+    expect(host.textContent).toContain('Your plugin publishes the key file at this URL. Verify it here.')
+    expect(host.textContent).not.toContain('Publish a UTF-8 text file')
+    expect(host.textContent).not.toContain('Download key file')
+  })
+
+  it('saves a new plugin key from the verified key editor on WordPress', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    const host = mount()
+    await flush()
+    button(host, 'WordPress').click()
+    await nextTick()
+    fixture.configure.mockResolvedValueOnce({ _tag: 'verification-required', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', reason: null })
+    await fill(host.querySelector('input')!, 'pluginkey12')
+    button(host, 'Save key').click()
+    await flush()
+    fixture.verify.mockResolvedValueOnce({ _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' })
+    button(host, 'Verify key').click()
+    await flush()
+
+    button(host, 'Change key').click()
+    await nextTick()
+    fixture.configure.mockResolvedValueOnce({ _tag: 'verification-required', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey34.txt', reason: null })
+    await fill(host.querySelector('input')!, 'pluginkey34')
+    expect(button(host, 'Save key').disabled).toBe(false)
+    button(host, 'Save key').click()
+    await flush()
+    expect(fixture.configure).toHaveBeenLastCalledWith({ params: { siteId: 's_engine' }, body: { key: 'pluginkey34' } }, true)
+  })
+
   it('keeps the key file steps on every other platform', async () => {
     connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
     fixture.hostHint = { _tag: 'wordpress', plugin: null, existingKeyLocation: null }
