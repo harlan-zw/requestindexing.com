@@ -80,7 +80,7 @@ async function mount() {
   app.component('ProAboutYouHandoff', ProAboutYouHandoff)
   // Each action reports its purpose, so a test can count the solid buttons.
   app.component('UiCopyButton', defineComponent({ props: ['label', 'purpose'], setup: props => () => h('button', { 'data-testid': 'copy-setup-prompt', 'data-purpose': props.purpose }, props.label) }))
-  app.component('UiButton', defineComponent({ props: ['to', 'label', 'purpose'], setup: (props, { attrs }) => () => props.to ? h('a', { 'href': props.to, 'data-purpose': props.purpose }, props.label) : h('button', { 'type': 'button', 'data-testid': attrs['data-testid'], 'data-purpose': props.purpose, 'onClick': attrs.onClick as () => void }, props.label) }))
+  app.component('UiButton', defineComponent({ props: ['to', 'label', 'purpose', 'loading', 'disabled'], setup: (props, { attrs }) => () => props.to ? h('a', { 'href': props.to, 'data-purpose': props.purpose }, props.label) : h('button', { 'type': 'button', 'data-testid': attrs['data-testid'], 'data-purpose': props.purpose, 'data-loading': props.loading ? 'true' : undefined, 'disabled': props.disabled, 'onClick': attrs.onClick as () => void }, props.label) }))
   // The Connect action is the step's only way forward, so the stub keeps its
   // test id and link for the assertions below.
   app.component('UButton', defineComponent({
@@ -335,6 +335,41 @@ it('finishes setup and opens the screen a next step names', async () => {
   expect(appFetchMock).toHaveBeenCalledWith('/api/pro/onboarding/complete', { method: 'POST', body: undefined })
   expect(navigateTo).toHaveBeenCalledWith('/pro/dashboard/sites/ri_1/indexing/indexnow')
   answersState.value = { _tag: 'Open', answers: { intents: [] } }
+})
+
+it('shows the wait on the next step the reader chose, and holds the other steps', async () => {
+  navigateTo.mockClear()
+  route.query = { step: 'sync' }
+  session.value = { hasSites: true, gscdumpConnected: true }
+  answersState.value = { _tag: 'Open', answers: { intents: ['new-pages', 'why-not'] } }
+  const host = await mount()
+  const read = appFetchMock.getMockImplementation()!
+  const complete = Promise.withResolvers<Awaited<ReturnType<typeof read>>>()
+  appFetchMock.mockImplementation(((url: string) => url === '/api/pro/onboarding/complete' ? complete.promise : read()) as typeof read)
+  try {
+    const steps = () => [...host.querySelectorAll<HTMLButtonElement>('[data-next-step] button')]
+      .map(button => ({ label: button.textContent, loading: button.dataset.loading === 'true', disabled: button.disabled }))
+    expect(steps()).toEqual([
+      { label: 'Set up IndexNow', loading: false, disabled: false },
+      { label: 'Open Indexing', loading: false, disabled: false },
+    ])
+    host.querySelector<HTMLButtonElement>('[data-next-step] button')!.click()
+    await nextTick()
+    expect(steps()).toEqual([
+      { label: 'Set up IndexNow', loading: true, disabled: true },
+      { label: 'Open Indexing', loading: false, disabled: true },
+    ])
+    complete.resolve(await read())
+    for (let index = 0; index < 6; index++)
+      await Promise.resolve()
+    await nextTick()
+    expect(navigateTo).toHaveBeenCalledWith('/pro/dashboard/sites/ri_1/indexing/indexnow')
+    expect(steps().some(step => step.loading)).toBe(false)
+  }
+  finally {
+    appFetchMock.mockImplementation(read)
+    answersState.value = { _tag: 'Open', answers: { intents: [] } }
+  }
 })
 
 it('shows no handoff when the reader skipped About you', async () => {
