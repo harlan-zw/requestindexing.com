@@ -853,6 +853,24 @@ describe('indexNow page', () => {
     expect(host.textContent).not.toContain('Publish a UTF-8 text file')
   })
 
+  it('applies a WordPress hint read before verification in the verified key editor', async () => {
+    fixture.hostHint = { _tag: 'wordpress', plugin: null, existingKeyLocation: null }
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    const host = mount()
+    await flush()
+    // A platform chosen during setup, then the key verifies with the hint already read.
+    button(host, 'Coding agent').click()
+    await nextTick()
+    connectionData.value = { _tag: 'verification-required', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', reason: null }
+    await flush()
+    connectionData.value = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' }
+    await flush()
+    button(host, 'Change key').click()
+    await flush()
+    expect(button(host, 'Generate key')).toBeUndefined()
+    expect(host.textContent).toContain('Paste the key from your IndexNow plugin to save it.')
+  })
+
   it('releases the verified key editor when the platform check fails', async () => {
     connectionData.value = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' }
     vi.mocked(globalThis.$fetch).mockImplementationOnce((() => Promise.reject(new Error('probe failed'))) as never)

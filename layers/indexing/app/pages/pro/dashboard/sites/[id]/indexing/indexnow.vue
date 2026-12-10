@@ -296,6 +296,14 @@ function ensureInitialKey() {
   key.value = resolveIndexNowDraftKey(siteId, createKey, resolveBrowserDraftKeyStorage())
 }
 
+// The verified key editor offers no platform choice, so a hint, read now or
+// before, wins over a choice from setup and holds through the save. With no
+// hint, the earlier choice stands.
+function applyKeyEditorHint(tag: string | undefined, editing: boolean, host: string) {
+  if (tag === 'connected' && editing && hostHint.value)
+    pickedMethod.value = resolveIndexNowSetupMethod({ host, hint: hostHint.value })
+}
+
 onMounted(() => {
   const currentEngineId = engineId.value
   if (currentEngineId && setup.value && setup.value._tag !== 'disconnected')
@@ -313,8 +321,10 @@ onMounted(() => {
     // Site is asked for its plugin key there too.
     if (!id || (tag === 'connected' && !editing) || !host || detectUnsupportedIndexNowHost(host))
       return
-    if (sameTarget && hostHint.value)
+    if (sameTarget && hostHint.value) {
+      applyKeyEditorHint(tag, editing, host)
       return
+    }
     if (typeof $fetch !== 'function')
       return
     const controller = new AbortController()
@@ -331,11 +341,7 @@ onMounted(() => {
       return
     hostHint.value = res?.hint ?? null
     hintPending.value = false
-    // The verified key editor offers no platform choice, so a hint it reads
-    // wins over a choice from setup and holds through the save. With no
-    // hint, the earlier choice stands.
-    if (tag === 'connected' && editing && hostHint.value)
-      pickedMethod.value = resolveIndexNowSetupMethod({ host, hint: hostHint.value })
+    applyKeyEditorHint(tag, editing, host)
   }, { immediate: true })
 })
 
