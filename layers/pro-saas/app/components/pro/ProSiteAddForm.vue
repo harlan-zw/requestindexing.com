@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SiteAllowance } from '#layers/pro-gsc/shared/free-allowance'
 
-import type { CanonicalHostProbe, ConnectRedirectGuard, PickerProperty, PropertyPickerResponse } from '#layers/pro-gsc/shared/property-picker'
+import type { CanonicalHostProbe, ConnectRedirectGuard, HostRedirectCheck, PairRecommendation, PropertyPickerResponse } from '#layers/pro-gsc/shared/property-picker'
 import { useIntervalFn } from '@vueuse/core'
 import { isVerifiedGscPermission, pickBestGscProperty } from 'gscdump'
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
@@ -22,6 +22,7 @@ import {
   RECOMMENDED_PROPERTY_LABEL,
   recommendedPairRow,
   resolveConnectRedirectGuard,
+  settlePairProbe,
   SINGLE_PROPERTY_DETAIL,
   singleConnectableProperty,
   singlePropertyAction,
@@ -270,14 +271,16 @@ function visibleError(source: 'field' | 'list'): string | undefined {
 const fieldError = computed(() => visibleError('field') || typedError.value || undefined)
 const listError = computed(() => visibleError('list'))
 
-async function checkHostRedirect(domain: string): Promise<{ _tag: 'host-redirects', from: string, to: string } | null> {
-  const res = await getAppFetch()<{ redirect?: { _tag: 'host-redirects', from: string, to: string } | null }>('/api/pro/gsc-host-check', {
+// A refused or failed check is its own answer, never "no redirect": the pair
+// badge must not recommend a host the check could not see.
+async function checkHostRedirect(domain: string): Promise<HostRedirectCheck> {
+  return getAppFetch()<{ redirect?: { _tag: 'host-redirects', from: string, to: string } | null, unknown?: boolean }>('/api/pro/gsc-host-check', {
     query: { host: domain },
-  }).catch(() => {
-    // Advisory connect-time redirect hint; connecting proceeds if the probe fails.
-    return null
-  })
-  return res?.redirect?._tag === 'host-redirects' && res.redirect.to !== domain ? res.redirect : null
+  }).then((res): HostRedirectCheck => {
+    if (res?.redirect?._tag === 'host-redirects' && res.redirect.to !== domain)
+      return { _tag: 'Redirects', from: res.redirect.from, to: res.redirect.to }
+    return res?.unknown ? { _tag: 'Failed' } : { _tag: 'NoRedirect' }
+  }).catch((): HostRedirectCheck => ({ _tag: 'Failed' }))
 }
 
 // An apex and its www sibling, both listed: mark the one to connect before
@@ -294,33 +297,31 @@ watch(pairs, (next) => {
     if (pairProbes.value[key])
       continue
     pairProbes.value[key] = { _tag: 'Pending' }
-    void Promise.all([checkHostRedirect(pair.apex.domain), checkHostRedirect(pair.www.domain)]).then((found) => {
-      const redirects = new Map(found.flatMap(redirect => redirect ? [[redirect.from, redirect.to] as const] : []))
-      pairProbes.value[key] = { _tag: 'Settled', redirects }
+    void Promise.all([checkHostRedirect(pair.apex.domain), checkHostRedirect(pair.www.domain)]).then((checks) => {
+      pairProbes.value[key] = settlePairProbe(pair, checks)
     })
   }
 }, { immediate: true })
-const recommendedDomains = computed(() => new Set(pairs.value.flatMap((pair) => {
+const pairRecommendations = computed(() => pairs.value.map((pair) => {
   const probe = pairProbes.value[pair.apex.domain]
-  const row = probe ? recommendedPairRow(pair, probe) : null
-  return row ? [row.domain] : []
-})))
-// One notice per pair, on the first of its rows the list shows.
+  const recommendation: PairRecommendation | null = probe ? recommendedPairRow(pair, probe) : null
+  return { pair, recommendation }
+}))
+const recommendedDomains = computed(() => new Set(pairRecommendations.value.flatMap(({ recommendation }) => recommendation ? [recommendation.row.domain] : [])))
+// One notice per pair: on the recommended row, else on the first of its rows
+// the list shows.
 const pairNotices = computed(() => {
+  const listed = listedProperties.value.map(property => property.domain)
   const notices = new Map<string, string>()
-  const shown = new Set<string>()
-  for (const property of listedProperties.value) {
-    const pair = pairs.value.find(candidate => candidate.apex.domain === property.domain || candidate.www.domain === property.domain)
-    if (!pair || shown.has(pair.apex.domain))
-      continue
-    shown.add(pair.apex.domain)
-    notices.set(property.domain, apexWwwNotice(pair.apex.domain, pair.www.domain))
+  for (const { pair, recommendation } of pairRecommendations.value) {
+    const domain = recommendation && listed.includes(recommendation.row.domain)
+      ? recommendation.row.domain
+      : listed.find(candidate => candidate === pair.apex.domain || candidate === pair.www.domain)
+    if (domain)
+      notices.set(domain, apexWwwNotice(pair, recommendation))
   }
   return notices
 })
-function pairNotice(property: PickerProperty): string | undefined {
-  return pairNotices.value.get(property.domain)
-}
 
 async function connect(
   value: string,
@@ -341,8 +342,10 @@ async function connect(
   submitting.value = parsed.domain
   try {
     if (!options.skipRedirectCheck && !targetUrl) {
+      // Advisory: a failed check lets the connect go ahead, and the server
+      // still refuses an address no verified property covers.
       const redirect = await checkHostRedirect(parsed.domain)
-      if (redirect) {
+      if (redirect._tag === 'Redirects') {
         pendingRedirect.value = {
           guard: resolveConnectRedirectGuard({
             from: redirect.from,
@@ -608,15 +611,19 @@ async function connect(
               {{ pathScopedPropertyNote(singleProperty.siteUrl) }}
             </p>
           </div>
+          <!-- White on emerald is DESIGN.md's button contrast exception, which
+               holds only for a large bold label. The label wraps, so a long
+               host is never cut short on a phone. -->
           <UButton
             color="primary"
-            size="lg"
-            class="min-h-11 shrink-0 justify-center"
-            :label="singlePropertyAction(singleProperty.domain)"
+            size="xl"
+            class="min-h-11 shrink-0 justify-center font-semibold"
             :loading="submitting === singleProperty.domain"
             :disabled="atLimit || !!submitting"
             @click="connect(singleProperty.siteUrl, 'list')"
-          />
+          >
+            <span class="min-w-0 text-center [overflow-wrap:anywhere]">{{ singlePropertyAction(singleProperty.domain) }}</span>
+          </UButton>
         </div>
 
         <div v-if="showPropertyFilter" class="flex flex-wrap items-center gap-2.5">
@@ -649,14 +656,16 @@ async function connect(
             data-testid="gsc-property"
           >
             <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2 min-w-0">
-                <span class="truncate text-sm text-highlighted">
+              <!-- The host wraps whole and the badges move to their own line
+                   on a phone, so the host is never cut short. -->
+              <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                <span class="min-w-0 break-all text-sm text-highlighted">
                   {{ property.domain }}
                 </span>
                 <UBadge
                   color="neutral"
                   variant="subtle"
-                  size="sm"
+                  size="md"
                   :label="propertyKindLabel(property.siteUrl)"
                   class="shrink-0"
                 />
@@ -664,7 +673,7 @@ async function connect(
                   v-if="property.preview"
                   color="warning"
                   variant="subtle"
-                  size="sm"
+                  size="md"
                   label="Preview"
                   class="shrink-0"
                   data-testid="gsc-property-preview-badge"
@@ -673,13 +682,13 @@ async function connect(
                   v-if="recommendedDomains.has(property.domain)"
                   color="primary"
                   variant="subtle"
-                  size="sm"
+                  size="md"
                   :label="RECOMMENDED_PROPERTY_LABEL"
                   class="shrink-0"
                 />
               </div>
-              <div v-if="pairNotice(property)" class="text-xs text-muted" data-testid="gsc-apex-www-notice">
-                {{ pairNotice(property) }}
+              <div v-if="pairNotices.has(property.domain)" class="text-xs text-muted" data-testid="gsc-apex-www-notice">
+                {{ pairNotices.get(property.domain) }}
               </div>
               <div v-if="isPathScopedProperty(property.siteUrl)" class="break-all text-xs text-muted" data-testid="gsc-path-scoped-note">
                 {{ pathScopedPropertyNote(property.siteUrl) }}
@@ -728,9 +737,11 @@ async function connect(
             class="w-full"
             :disabled="atLimit"
           />
+          <!-- One solid Connect at a time: the fast lane's leads while it shows. -->
           <UButton
             type="submit"
-            color="primary"
+            :color="singleProperty ? 'neutral' : 'primary'"
+            :variant="singleProperty ? 'subtle' : 'solid'"
             size="lg"
             class="min-h-11 shrink-0"
             label="Connect"

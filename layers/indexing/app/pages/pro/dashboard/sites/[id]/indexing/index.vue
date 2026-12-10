@@ -702,10 +702,8 @@ const overviewErrorAction = computed(() => overviewErrorView.value?.actionLabel 
     </ProPageZone>
 
     <template v-else>
-      <!-- The Site's IndexNow and Watched URLs offers. A one-Site Team lands
-           here, so this is where it meets them. They sit above the data in
-           every state, so a Site in its first sync shows them too. -->
-      <ProSiteSetupOffers :site-id="siteId" :gscdump-site-id="gscdumpSiteId ?? null" />
+      <!-- Blocking alerts come first: each names what stops this page, so the
+           Setup offers never sit above them. -->
       <div v-if="isPermissionLost" class="mb-6">
         <UiAlert
           status="error"
@@ -739,6 +737,10 @@ const overviewErrorAction = computed(() => overviewErrorView.value?.actionLabel 
           </template>
         </UiAlert>
       </div>
+      <!-- The Site's IndexNow and Watched URLs offers. A one-Site Team lands
+           here, so this is where it meets them. They sit above the data in
+           every state, so a Site in its first sync shows them too. -->
+      <ProSiteSetupOffers :site-id="siteId" :gscdump-site-id="gscdumpSiteId ?? null" class="mb-6" />
       <ProFirstSiteReport v-if="gscdumpSiteId && !overviewBlockedBy && !overviewLoading && overviewModel?._tag !== 'diagnosis'" :site-id="siteId" class="mb-6" />
       <div v-if="overviewError && overviewModel" class="mb-6">
         <UiAlert

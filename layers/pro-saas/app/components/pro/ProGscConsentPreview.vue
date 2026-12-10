@@ -45,7 +45,7 @@ const googleUser = computed(() => {
       :class="scopeMissing ? 'border-warning/60 bg-warning/10' : 'border-warning/35 bg-warning/5'"
     >
       <span class="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-sm bg-primary text-inverted" aria-hidden="true">
-        <UIcon name="i-lucide-check" class="size-3.5" />
+        <UiIcon name="check" class="size-3.5" />
       </span>
       <p class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1 text-base text-highlighted">
         <span>{{ copy.consent.scope }}</span>

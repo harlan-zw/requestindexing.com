@@ -1,7 +1,7 @@
 import type { PropertyPickerInput } from './property-picker'
 import { describe, expect, it } from 'vitest'
 import { connectedSiteDomain } from '#layers/pro-saas/shared/site-url'
-import { apexWwwNotice, apexWwwPairs, filterPickerProperties, isPathScopedProperty, isPreviewMirrorHost, pathScopedPropertyNote, projectPropertyPicker, propertyKindLabel, propertyPickerBlocksConnect, recommendedPairRow, resolveConnectRedirectGuard, singleConnectableProperty } from './property-picker'
+import { apexWwwNotice, apexWwwPairs, filterPickerProperties, isPathScopedProperty, isPreviewMirrorHost, pathScopedPropertyNote, projectPropertyPicker, propertyKindLabel, propertyPickerBlocksConnect, recommendedPairRow, resolveConnectRedirectGuard, settlePairProbe, singleConnectableProperty } from './property-picker'
 
 function loaded(data: PropertyPickerInput['data'], connectedDomains: string[] = []): PropertyPickerInput {
   return { queryStatus: 'success', data, sitesLoaded: true, connectedDomains: new Set(connectedDomains) }
@@ -258,24 +258,58 @@ describe('apex and www pairs', () => {
   })
 
   it('recommends the host the other one redirects to', () => {
-    expect(recommendedPairRow({ apex, www }, settled({ 'studio-example.de': 'www.studio-example.de' }))).toEqual(www)
-    expect(recommendedPairRow({ apex, www }, settled({ 'www.studio-example.de': 'studio-example.de' }))).toEqual(apex)
+    expect(recommendedPairRow({ apex, www }, settled({ 'studio-example.de': 'www.studio-example.de' }))).toEqual({ row: www, reason: 'Redirect' })
+    expect(recommendedPairRow({ apex, www }, settled({ 'www.studio-example.de': 'studio-example.de' }))).toEqual({ row: apex, reason: 'Redirect' })
   })
 
   it('falls back to the Domain property, then to the www host, with no redirect evidence', () => {
     const domain = { ...apex, siteUrl: 'sc-domain:studio-example.de' }
-    expect(recommendedPairRow({ apex: domain, www }, settled())).toEqual(domain)
-    expect(recommendedPairRow({ apex, www }, settled())).toEqual(www)
+    expect(recommendedPairRow({ apex: domain, www }, settled())).toEqual({ row: domain, reason: 'Fallback' })
+    expect(recommendedPairRow({ apex, www }, settled())).toEqual({ row: www, reason: 'Fallback' })
   })
 
   it('recommends no row Google has not verified for this account', () => {
     expect(recommendedPairRow({ apex, www: { ...www, verified: false } }, settled())).toBeNull()
   })
 
-  it('names both hosts and asks for the host the site redirects to', () => {
-    expect(apexWwwNotice('studio-example.de', 'www.studio-example.de')).toBe(
-      'Search Console lists studio-example.de and www.studio-example.de. Request Indexing inspects only the host you connect. Connect the host your site redirects to.',
-    )
+  it('recommends nothing when the redirect check failed', () => {
+    expect(recommendedPairRow({ apex, www }, { _tag: 'Failed' })).toBeNull()
+  })
+
+  describe('settlePairProbe', () => {
+    const pair = { apex, www }
+
+    it('reads two answers with no redirect as no redirect', () => {
+      expect(settlePairProbe(pair, [{ _tag: 'NoRedirect' }, { _tag: 'NoRedirect' }])).toEqual(settled())
+    })
+
+    it('fails the pair when a check fails and no redirect inside the pair was found', () => {
+      expect(settlePairProbe(pair, [{ _tag: 'Failed' }, { _tag: 'NoRedirect' }])).toEqual({ _tag: 'Failed' })
+      expect(settlePairProbe(pair, [{ _tag: 'Failed' }, { _tag: 'Failed' }])).toEqual({ _tag: 'Failed' })
+      // A redirect to a third host does not decide between the two.
+      expect(settlePairProbe(pair, [{ _tag: 'Redirects', from: 'studio-example.de', to: 'studio-example.com' }, { _tag: 'Failed' }])).toEqual({ _tag: 'Failed' })
+    })
+
+    it('lets a redirect inside the pair decide when the other check failed', () => {
+      expect(settlePairProbe(pair, [{ _tag: 'Redirects', from: 'studio-example.de', to: 'www.studio-example.de' }, { _tag: 'Failed' }]))
+        .toEqual(settled({ 'studio-example.de': 'www.studio-example.de' }))
+    })
+  })
+
+  describe('apexWwwNotice', () => {
+    const lead = 'Search Console lists studio-example.de and www.studio-example.de. Request Indexing inspects only the host you connect.'
+
+    it('asks for the host the site redirects to while no host is recommended', () => {
+      expect(apexWwwNotice({ apex, www }, null)).toBe(`${lead} Connect the host your site redirects to.`)
+    })
+
+    it('names the host the other one redirects to', () => {
+      expect(apexWwwNotice({ apex, www }, { row: www, reason: 'Redirect' })).toBe(`${lead} Connect www.studio-example.de, the host your site redirects to.`)
+    })
+
+    it('names the recommended host without claiming a redirect when none was found', () => {
+      expect(apexWwwNotice({ apex, www }, { row: www, reason: 'Fallback' })).toBe(`${lead} Request Indexing found no permanent redirect between them. Connect www.studio-example.de.`)
+    })
   })
 })
 

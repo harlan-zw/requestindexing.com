@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AgentSetupRoute } from '#layers/pro-gsc/shared/agent-setup'
 import type { AboutYouHandoffAnswers, AboutYouNextStep } from '#layers/pro-saas/app/utils/about-you-handoff'
-import { useId } from 'vue'
+import { ref, useId, watch } from 'vue'
 import { buildAboutYouHandoff, ABOUT_YOU_HANDOFF_COPY as copy } from '#layers/pro-saas/app/utils/about-you-handoff'
 
 // The About you handoff (gscdump.com #1766): the next screen for each goal the
@@ -20,6 +20,21 @@ const emit = defineEmits<{ open: [step: AboutYouNextStep] }>()
 
 const headingId = useId()
 const handoff = computed(() => buildAboutYouHandoff({ answers, site: { id: siteId, host }, agent }))
+
+// The step the reader chose shows the wait while setup finishes. The other
+// steps stay disabled. A failed finish ends `busy`, so the wait clears.
+const opening = ref<AboutYouNextStep['id'] | null>(null)
+watch(() => busy, (next) => {
+  if (!next)
+    opening.value = null
+})
+
+function open(step: AboutYouNextStep) {
+  if (busy)
+    return
+  opening.value = step.id
+  emit('open', step)
+}
 </script>
 
 <template>
@@ -62,8 +77,9 @@ const handoff = computed(() => buildAboutYouHandoff({ answers, site: { id: siteI
           size="sm"
           class="min-h-11 shrink-0 sm:min-h-9"
           :label="step.actionLabel"
+          :loading="busy && opening === step.id"
           :disabled="busy"
-          @click="emit('open', step)"
+          @click="open(step)"
         />
       </li>
     </ul>

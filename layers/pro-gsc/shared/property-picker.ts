@@ -193,27 +193,60 @@ export function apexWwwPairs(properties: readonly PickerProperty[]): ApexWwwPair
   })
 }
 
-/** The answer of `/api/pro/gsc-host-check` for both hosts of a pair. */
+/** The answer of `/api/pro/gsc-host-check` for one host. */
+export type HostRedirectCheck
+  = | { _tag: 'Redirects', from: string, to: string }
+    | { _tag: 'NoRedirect' }
+    /** The check was refused or could not run: the host's redirect is unknown. */
+    | { _tag: 'Failed' }
+
+/** The redirect checks of both hosts of a pair. */
 export type CanonicalHostProbe
   = | { _tag: 'Pending' }
     /** Each permanent redirect found, from host to host. */
     | { _tag: 'Settled', redirects: ReadonlyMap<string, string> }
+    /** A check failed and no redirect between the two hosts was found. */
+    | { _tag: 'Failed' }
+
+function redirectsInsidePair(pair: ApexWwwPair, redirects: ReadonlyMap<string, string>): boolean {
+  return redirects.get(pair.apex.domain) === pair.www.domain || redirects.get(pair.www.domain) === pair.apex.domain
+}
+
+/**
+ * The checks of a pair as one probe. A redirect from one host to the other
+ * decides, even when the other check failed. Otherwise one failed check
+ * leaves the canonical host unknown.
+ */
+export function settlePairProbe(pair: ApexWwwPair, checks: readonly HostRedirectCheck[]): CanonicalHostProbe {
+  const redirects = new Map(checks.flatMap(check => check._tag === 'Redirects' ? [[check.from, check.to] as const] : []))
+  if (!redirectsInsidePair(pair, redirects) && checks.some(check => check._tag === 'Failed'))
+    return { _tag: 'Failed' }
+  return { _tag: 'Settled', redirects }
+}
+
+/** The row to mark Recommended, and whether a redirect found it. */
+export interface PairRecommendation {
+  row: PickerProperty
+  /** `Redirect`: the other host redirects here. `Fallback`: no redirect was found. */
+  reason: 'Redirect' | 'Fallback'
+}
 
 /**
  * The row of a pair to mark Recommended. A permanent redirect decides. With
  * no redirect found, a Domain property wins, because connecting it checks the
  * redirect again, and then the `www` row. Nothing is recommended while the
- * check runs, or when the pick is not verified for this Google account.
+ * check runs, when it failed, or when the pick is not verified for this
+ * Google account.
  */
-export function recommendedPairRow(pair: ApexWwwPair, probe: CanonicalHostProbe): PickerProperty | null {
-  if (probe._tag === 'Pending')
+export function recommendedPairRow(pair: ApexWwwPair, probe: CanonicalHostProbe): PairRecommendation | null {
+  if (probe._tag !== 'Settled')
     return null
-  const pick = probe.redirects.get(pair.apex.domain) === pair.www.domain
-    ? pair.www
+  const recommendation: PairRecommendation = probe.redirects.get(pair.apex.domain) === pair.www.domain
+    ? { row: pair.www, reason: 'Redirect' }
     : probe.redirects.get(pair.www.domain) === pair.apex.domain
-      ? pair.apex
-      : [pair.apex, pair.www].find(row => row.siteUrl.startsWith('sc-domain:')) ?? pair.www
-  return pick.verified ? pick : null
+      ? { row: pair.apex, reason: 'Redirect' }
+      : { row: [pair.apex, pair.www].find(row => row.siteUrl.startsWith('sc-domain:')) ?? pair.www, reason: 'Fallback' }
+  return recommendation.row.verified ? recommendation : null
 }
 
 export const RECOMMENDED_PROPERTY_LABEL = 'Recommended'
@@ -230,16 +263,29 @@ export function singleConnectableProperty(properties: readonly PickerProperty[])
   return only && !only.preview ? only : null
 }
 
-/** COPY.md, Connect a Site assets: the line above the single property action. */
-export const SINGLE_PROPERTY_DETAIL = 'This Google account has one verified Search Console property.'
+/**
+ * COPY.md, Connect a Site assets: the line above the single property action.
+ * The list leaves out connected Sites and merges a host's properties, so the
+ * line counts what is left to connect, never the account.
+ */
+export const SINGLE_PROPERTY_DETAIL = 'One verified Search Console property is ready to connect.'
 
 /** COPY.md, Connect a Site assets: the single property action. */
 export function singlePropertyAction(domain: string): string {
   return `Connect ${domain}`
 }
 
-export function apexWwwNotice(host: string, sibling: string): string {
-  return `Search Console lists ${host} and ${sibling}. Request Indexing inspects only the host you connect. Connect the host your site redirects to.`
+/**
+ * COPY.md, Connect a Site assets: the one notice for a pair. It names the
+ * recommended host, and claims a redirect only when the check found one.
+ */
+export function apexWwwNotice(pair: ApexWwwPair, recommendation: PairRecommendation | null): string {
+  const lead = `Search Console lists ${pair.apex.domain} and ${pair.www.domain}. Request Indexing inspects only the host you connect.`
+  if (!recommendation)
+    return `${lead} Connect the host your site redirects to.`
+  if (recommendation.reason === 'Redirect')
+    return `${lead} Connect ${recommendation.row.domain}, the host your site redirects to.`
+  return `${lead} Request Indexing found no permanent redirect between them. Connect ${recommendation.row.domain}.`
 }
 
 export function projectPropertyPicker(input: PropertyPickerInput): PropertyPickerState {

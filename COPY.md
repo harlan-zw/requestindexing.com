@@ -221,6 +221,7 @@ Engine contracts own IndexNow and Submission Receipt terms.
 | Platform choices | Coding agent · Paste one prompt to create, deploy, and check the file. / Lovable / Bolt / v0 · Paste one prompt into your AI builder. No terminal needed. / WordPress · A plugin publishes the key file. No file upload needed. / Add file yourself, with the key file path |
 | WordPress steps | 1. In WordPress, install the official IndexNow plugin. If you use Rank Math, turn on its Instant Indexing module instead. 2. Copy the IndexNow API key from the plugin settings. The plugin publishes the key file for you. 3. Paste that key here, select Save key, then select Verify key. |
 | WordPress paste action | Paste plugin key. It opens the key field and selects the generated key |
+| WordPress lines | Your WordPress plugin publishes the key file. Paste the plugin key below, then save and verify it. · Key saved. Your plugin publishes the key file, so verify it now. · Your plugin publishes the key file at this URL. Verify it here. · Once your plugin key verifies, Request Indexing turns on automatic sending for sitemap updates. · They replace the key file lines, so WordPress shows no generated key file, download, deploy line, or agent prompt. Save key waits for the plugin key |
 | Key location label | Key location |
 | Save action | Save key |
 | Verify action | Verify key |
@@ -261,13 +262,12 @@ verified and the switch is off; nothing else changes the switch for the reader. 
 500 URLs a day per Site, but no contract constant exports that number, so no string states it.
 Never say that an engine indexed or crawled a URL that automatic sending sent.
 
-The page asks for the platform first, as gscdump.com does (harlan-zw/gscdump.com#1763).
-It opens on WordPress when the host probe finds WordPress: a generator tag, theme or core assets, or a known SEO plugin.
-When the homepage refuses the probe, it also opens on WordPress when the Site's sitemaps are WordPress sitemaps: `wp-sitemap.xml`, a sitemap under `/wp-content/`, or the `post-sitemap.xml` and `page-sitemap.xml` pair.
-It opens on Lovable / Bolt / v0 for a chat builder hostname.
-A found SEO plugin adds its own note above the platforms. WordPress with no known plugin adds no note, because the WordPress steps say what to install.
-Every other host opens on Coding agent. A platform the reader chooses wins over the host probe.
-Blogger, Canva, Wix, and WordPress.com hosts cannot serve a root key file. They keep their own notice and get no platform choice.
+The page asks for the platform first:
+
+- It opens on WordPress when the host probe finds WordPress: a generator tag, theme or core assets, or a known SEO plugin. When the homepage refuses the probe, WordPress sitemaps also open it: `wp-sitemap.xml`, a sitemap under `/wp-content/`, or the `post-sitemap.xml` and `page-sitemap.xml` pair.
+- It opens on Lovable / Bolt / v0 for a chat builder hostname, and on Coding agent for every other host. A platform the reader chooses wins over the host probe.
+- A found SEO plugin adds its own note above the platforms. WordPress with no known plugin adds no note, because the WordPress steps say what to install.
+- Blogger, Canva, Wix, and WordPress.com hosts cannot serve a root key file. They keep their own notice and get no platform choice.
 
 IndexNow reason codes use the corrective-action strings in the IndexNow page.
 Each string names the failed step and the next action.
@@ -680,11 +680,11 @@ it here.
 The Connect Google step, the signup page, and the return from Google's consent screen.
 Show the read scope before Google access. On the Connect Google step, a consent preview card
 shows what Google will ask for, which Google account to choose, and how to remove access, above the Connect button.
+Its Read-only chip states the access, so no sentence repeats it. The step guide states what Request Indexing changes.
+The step has no disclosure rows. Strings live in `layers/pro-saas/shared/gsc-connect-copy.ts`.
+
 Google shows the Search Console scope as a checkbox, and a reader who leaves it unticked returns with no Search Console access.
-So the preview draws that checkbox ticked and marked Required, as gscdump.com does (harlan-zw/gscdump.com#1762).
-Show the cue only where the connect link asks for the Search Console scope. Sign-in asks for no Search Console scope, so it shows no cue. Its Read-only
-chip states the access, so no sentence repeats it. The step guide states what Request Indexing
-changes. The step has no disclosure rows. Strings live in `layers/pro-saas/shared/gsc-connect-copy.ts`.
+So the preview draws that checkbox ticked and marked Required. Show the cue only where the connect link asks for the Search Console scope. Sign-in asks for no Search Console scope, so it shows no cue.
 
 | Asset | String |
 | --- | --- |
@@ -860,9 +860,9 @@ These surfaces show the no-property state, each with the same title and the same
 | Every property connected | Every property in this Google account is already connected. Add and verify another site here, or add it in Search Console and refresh this list. |
 | Unverified property | Unverified for this Google account. Select Verify here, or verify it in Search Console and refresh the list. |
 | Unverified property, action | Verify |
-| Apex and www pair, badge | Recommended. On the row the other host permanently redirects to. With no redirect, on the Domain property, else on the www row |
-| Apex and www pair, notice | Search Console lists {host} and {sibling}. Request Indexing inspects only the host you connect. Connect the host your site redirects to. |
-| Single property, detail | This Google account has one verified Search Console property. Above its action, when the list has exactly one verified row and it is no preview mirror. Every other row stays below. Ported from gscdump.com #1681 |
+| Apex and www pair, badge | Recommended. On the row the other host permanently redirects to. With no redirect, on the Domain property, else on the www row. On no row while the redirect check runs, or after it fails |
+| Apex and www pair, notice | Search Console lists {host} and {sibling}. Request Indexing inspects only the host you connect. Then one of: Connect the host your site redirects to. / Connect {recommended}, the host your site redirects to. / Request Indexing found no permanent redirect between them. Connect {recommended}. · Once per pair, on the Recommended row. It names a redirect only when the check found one |
+| Single property, detail | One verified Search Console property is ready to connect. Above its action, when the list has exactly one verified row and it is no preview mirror. The list leaves out connected Sites, so never count the Google account's properties. Every other row stays below |
 | Single property, action | Connect {domain} |
 | Path-scoped property | This property covers only the URLs that start with {siteUrl}. Under a URL-prefix property with a path |
 | Address field help | For a subdomain of one of your properties, type its address. |
@@ -957,14 +957,11 @@ The goals question and its options are Request Indexing's own, in `layers/pro-sa
 
 ## About you handoff
 
-The last setup step turns the About you answers into next steps for the Site in the First Site report, as gscdump.com does (harlan-zw/gscdump.com#1766).
-It shows only when the reader answered About you. `layers/pro-saas/app/utils/about-you-handoff.ts` holds the strings and the rules.
-Each goal opens one screen for that Site. A next step finishes setup, then opens its screen.
-Get new pages indexed reuses the IndexNow Setup offer, and Watch indexing across many sites reuses Connect another Site, verbatim.
-A reader with 6 to 20 or 21+ sites also gets Connect another Site. A host that cannot serve a key file gets no IndexNow step.
-A reader who chose an agent also gets up to three questions for it. A reader new to SEO gets plain words instead of Google's terms.
-Every question ends with the saved-verdicts sentence, so a question pasted alone spends no URL Inspection.
-Request Indexing has no MCP server of its own: the agent reads gscdump's, set up by Agent setup.
+The last setup step turns the About you answers into next steps for the Site in the First Site report. It shows only when the reader answered About you. `layers/pro-saas/app/utils/about-you-handoff.ts` holds the strings and the rules. Each goal opens one screen for that Site. A next step finishes setup, then opens its screen.
+
+Get new pages indexed reuses the IndexNow Setup offer, and Watch indexing across many sites reuses Connect another Site, verbatim. A reader with 6 to 20 or 21+ sites also gets Connect another Site. A host that cannot serve a key file gets no IndexNow step.
+
+A reader who chose an agent also gets up to three questions for it. A reader new to SEO gets plain words instead of Google's terms. Every question ends with the saved-verdicts sentence, so a question pasted alone spends no URL Inspection. Request Indexing has no MCP server of its own: the agent reads gscdump's, set up by Agent setup.
 
 | Asset | String |
 | --- | --- |

@@ -689,6 +689,174 @@ describe('indexNow page', () => {
     expect(button(host, 'Paste plugin key')).toBeDefined()
   })
 
+  it('drops the key file steps on the WordPress platform, because the plugin publishes the key file', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    fixture.hostHint = { _tag: 'wordpress', plugin: null, existingKeyLocation: null }
+    const host = mount()
+    await flush()
+    expect(host.textContent).toContain('Your WordPress plugin publishes the key file. Paste the plugin key below, then save and verify it.')
+    expect(host.textContent).not.toContain('Host a one-line text file')
+    expect(host.textContent).not.toContain('Your generated key file')
+    expect(host.textContent).not.toContain('Download key file')
+    expect(host.textContent).not.toContain('Regenerate')
+    expect(host.textContent).not.toContain('Once deployed')
+    const rail = host.querySelector('[data-testid="indexnow-flow-preview"]')
+    expect(rail?.textContent).toContain('Once your plugin key verifies, Request Indexing turns on automatic sending for sitemap updates.')
+    expect(rail?.textContent).not.toContain('key file verifies')
+
+    // The generated key never reached the plugin, so Save waits for the
+    // plugin's key.
+    expect(button(host, 'Save key').disabled).toBe(true)
+    button(host, 'Save key').click()
+    await flush()
+    expect(fixture.configure).not.toHaveBeenCalled()
+
+    fixture.configure.mockResolvedValueOnce({ _tag: 'verification-required', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', reason: null })
+    await fill(host.querySelector('input')!, 'pluginkey12')
+    expect(button(host, 'Save key').disabled).toBe(false)
+    button(host, 'Save key').click()
+    await flush()
+    expect(fixture.configure).toHaveBeenCalledWith({ params: { siteId: 's_engine' }, body: { key: 'pluginkey12' } }, true)
+    expect(host.textContent).toContain('Key saved. Your plugin publishes the key file, so verify it now.')
+    expect(host.textContent).toContain('Your plugin publishes the key file at this URL. Verify it here.')
+    expect(host.textContent).not.toContain('Publish the key file')
+    expect(host.textContent).not.toContain('Publish a UTF-8 text file')
+    // The plugin serves the file, so no download, deploy prompt, or prompt preview.
+    expect(host.textContent).not.toContain('Download key file')
+    expect(host.textContent).not.toContain('Copy agent prompt')
+    expect(host.textContent).not.toContain('Preview agent prompt')
+    expect(button(host, 'Verify key')).toBeDefined()
+  })
+
+  it('waits for the plugin key again after Generate key replaces it on WordPress', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    fixture.hostHint = { _tag: 'wordpress', plugin: null, existingKeyLocation: null }
+    const host = mount()
+    await flush()
+    await fill(host.querySelector('input')!, 'pluginkey12')
+    expect(button(host, 'Save key').disabled).toBe(false)
+    button(host, 'Generate key').click()
+    await nextTick()
+    expect(button(host, 'Save key').disabled).toBe(true)
+  })
+
+  it('keeps the WordPress lines while the platform probe answers again after a save', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    fixture.hostHint = { _tag: 'wordpress', plugin: null, existingKeyLocation: null }
+    const host = mount()
+    await flush()
+    // The second probe never answers, so only the first one's hint can hold.
+    vi.mocked(globalThis.$fetch).mockImplementationOnce((() => new Promise(() => {})) as never)
+    fixture.configure.mockResolvedValueOnce({ _tag: 'verification-required', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', reason: null })
+    await fill(host.querySelector('input')!, 'pluginkey12')
+    button(host, 'Save key').click()
+    await flush()
+    expect(host.textContent).toContain('Your plugin publishes the key file at this URL. Verify it here.')
+    expect(host.textContent).not.toContain('Publish a UTF-8 text file')
+    expect(host.textContent).not.toContain('Download key file')
+  })
+
+  it('saves a new plugin key from the verified key editor on WordPress', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    const host = mount()
+    await flush()
+    button(host, 'WordPress').click()
+    await nextTick()
+    fixture.configure.mockResolvedValueOnce({ _tag: 'verification-required', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', reason: null })
+    await fill(host.querySelector('input')!, 'pluginkey12')
+    button(host, 'Save key').click()
+    await flush()
+    fixture.verify.mockResolvedValueOnce({ _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' })
+    button(host, 'Verify key').click()
+    await flush()
+
+    button(host, 'Change key').click()
+    await nextTick()
+    fixture.configure.mockResolvedValueOnce({ _tag: 'verification-required', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey34.txt', reason: null })
+    await fill(host.querySelector('input')!, 'pluginkey34')
+    expect(button(host, 'Save key').disabled).toBe(false)
+    button(host, 'Save key').click()
+    await flush()
+    expect(fixture.configure).toHaveBeenLastCalledWith({ params: { siteId: 's_engine' }, body: { key: 'pluginkey34' } }, true)
+  })
+
+  it('keeps the key file steps on every other platform', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    fixture.hostHint = { _tag: 'wordpress', plugin: null, existingKeyLocation: null }
+    const host = mount()
+    await flush()
+    button(host, 'Add file yourself').click()
+    await nextTick()
+    expect(host.textContent).toContain('Host a one-line text file')
+    expect(host.textContent).toContain('Download key file')
+    expect(host.textContent).toContain('Once deployed, save the key to verify it is live.')
+    expect(host.querySelector('[data-testid="indexnow-flow-preview"]')?.textContent).toContain('Once your key file verifies')
+  })
+
+  it('focuses and selects the key field when Paste plugin key opens it', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    fixture.hostHint = { _tag: 'wordpress', plugin: null, existingKeyLocation: null }
+    const host = mount()
+    await flush()
+    const keyInput = host.querySelector('input')!
+    // Chromium keeps a just-opened <details> body out of focus for a frame or
+    // two, while its content-visibility transition starts. Model that delay.
+    let opened = false
+    keyInput.checkVisibility = () => opened
+    const focus = keyInput.focus.bind(keyInput)
+    keyInput.focus = (options?: FocusOptions) => opened ? focus(options) : undefined
+    button(host, 'Paste plugin key').click()
+    await nextTick()
+    await nextTick()
+    opened = true
+    for (let frame = 0; frame < 3; frame++)
+      await new Promise(resolve => requestAnimationFrame(resolve))
+    expect(document.activeElement).toBe(keyInput)
+    expect(keyInput.value).not.toBe('')
+    expect([keyInput.selectionStart, keyInput.selectionEnd]).toEqual([0, keyInput.value.length])
+  })
+
+  it('moves through the platforms with the arrow keys, Home, and End, with one tab stop', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    const host = mount()
+    await flush()
+    const radios = () => [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
+    const checked = () => radios().find(radio => radio.getAttribute('aria-checked') === 'true')!
+    async function press(key: string) {
+      (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+      await nextTick()
+    }
+    expect(radios().map(radio => radio.tabIndex)).toEqual([0, -1, -1, -1])
+    radios()[0]!.focus()
+
+    const visited: string[] = []
+    for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'ArrowUp', 'ArrowRight', 'End', 'Home']) {
+      await press(key)
+      expect(document.activeElement).toBe(checked())
+      visited.push(checked().querySelector('.text-sm')!.textContent!.trim())
+    }
+    expect(visited).toEqual(['Lovable / Bolt / v0', 'WordPress', 'Lovable / Bolt / v0', 'Coding agent', 'Add file yourself', 'Coding agent', 'Add file yourself', 'Coding agent'])
+    expect(radios().map(radio => radio.tabIndex)).toEqual([0, -1, -1, -1])
+    await press('ArrowRight')
+    expect(radios().map(radio => radio.tabIndex)).toEqual([-1, 0, -1, -1])
+  })
+
+  it('shows the platform logos on every IndexNow setup choice, hidden from screen readers', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    const host = mount()
+    await flush()
+    const marks = (label: string) => {
+      const radio = [...host.querySelectorAll('[role="radio"]')].find(el => el.textContent?.includes(label))
+      return [...(radio?.querySelectorAll('[data-testid="indexnow-method-mark"]') ?? [])]
+    }
+    expect(marks('Coding agent').map(el => el.getAttribute('data-mark'))).toEqual(['Claude Code', 'Codex', 'Cursor'])
+    expect(marks('Lovable / Bolt / v0').map(el => el.getAttribute('data-mark'))).toEqual(['Lovable', 'Bolt', 'v0'])
+    expect(marks('WordPress').map(el => el.getAttribute('data-mark'))).toEqual(['WordPress'])
+    expect(marks('Add file yourself').map(el => el.getAttribute('data-mark'))).toEqual(['Key file'])
+    for (const mark of host.querySelectorAll('[data-testid="indexnow-method-mark"]'))
+      expect(mark.getAttribute('aria-hidden')).toBe('true')
+  })
+
   it('offers the WordPress platform for any host and keeps the coding agent as the default', async () => {
     connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
     const host = mount()

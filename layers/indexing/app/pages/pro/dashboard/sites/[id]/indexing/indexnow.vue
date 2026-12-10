@@ -27,6 +27,7 @@ import {
   detectUnsupportedIndexNowHost,
   INDEXNOW_SETUP_METHOD_QUESTION,
   INDEXNOW_SETUP_METHODS,
+  INDEXNOW_WORDPRESS_COPY,
   INDEXNOW_WORDPRESS_PASTE_ACTION,
   INDEXNOW_WORDPRESS_STEPS,
   indexNowChangedUrlSample,
@@ -50,6 +51,35 @@ interface KeyFile {
   readonly address: string
   readonly name: string
   readonly requiresRouteHelp: boolean
+}
+
+interface SetupMethodMark {
+  readonly label: string
+  readonly icon: string
+  /** Single-colour mark that follows the text colour. */
+  readonly mono?: boolean
+  /** Dark mark that needs inverting in dark mode. */
+  readonly invertDark?: boolean
+}
+
+/** Decorative platform logos beside each IndexNow setup choice; the label names the platform. */
+const SETUP_METHOD_MARKS: Record<IndexNowSetupMethod, readonly SetupMethodMark[]> = {
+  'agent': [
+    { label: 'Claude Code', icon: 'i-logos-claude-icon' },
+    { label: 'Codex', icon: 'i-logos-openai-icon', invertDark: true },
+    { label: 'Cursor', icon: 'i-simple-icons-cursor', mono: true },
+  ],
+  'chat-builder': [
+    { label: 'Lovable', icon: 'i-logos-lovable-icon' },
+    { label: 'Bolt', icon: 'i-logos-bolt-icon', invertDark: true },
+    { label: 'v0', icon: 'i-simple-icons-v0', mono: true },
+  ],
+  'wordpress': [
+    { label: 'WordPress', icon: 'i-logos-wordpress-icon', invertDark: true },
+  ],
+  'manual': [
+    { label: 'Key file', icon: 'i-ph-file-text-duotone', mono: true },
+  ],
 }
 
 const CODING_AGENT_MARKS = [
@@ -101,6 +131,13 @@ const setup = computed(() => connection.data.value)
 // builder hostname). A choice the reader makes wins, even when the host
 // probe answers after it.
 const setupMethod = computed(() => pickedMethod.value ?? resolveIndexNowSetupMethod({ host: setup.value?.host, hint: hostHint.value }))
+// The WordPress plugin publishes the key file, so the page never asks the
+// reader to host, download, or deploy one.
+const pluginPublishesKey = computed(() => setupMethod.value === 'wordpress')
+// The generated key never reaches the plugin, so on WordPress Save waits until
+// the reader enters the plugin's key.
+const keyEntered = ref(false)
+const awaitingPluginKey = computed(() => pluginPublishesKey.value && !keyEntered.value)
 const emptyReceiptsDetail = computed(() => describeEmptyReceipts(setup.value))
 const unconfiguredEngineId = computed(() =>
   engineId.value && setup.value && setup.value._tag !== 'connected' ? engineId.value : undefined,
@@ -256,7 +293,10 @@ onMounted(() => {
     clearIndexNowDraftKey(currentEngineId, resolveBrowserDraftKeyStorage())
   ensureInitialKey()
 
-  watch([() => siteId.value, () => setup.value?._tag, () => setup.value?.host], async ([id, tag, host], _prev, onCleanup) => {
+  watch([() => siteId.value, () => setup.value?._tag, () => setup.value?.host], async ([id, tag, host], prev, onCleanup) => {
+    // A save moves the setup state, not the Site or host, so the hint stays.
+    if (hostHint.value && tag !== 'connected' && prev?.[0] === id && prev?.[2] === host)
+      return
     hostHint.value = null
     if (!id || tag === 'connected' || !host || detectUnsupportedIndexNowHost(host))
       return
@@ -301,6 +341,7 @@ function generateKey() {
     return
   const next = createKey()
   key.value = next
+  keyEntered.value = false
   if (engineId.value && !editingKey.value && setup.value?._tag === 'disconnected')
     writeIndexNowDraftKey(engineId.value, next, resolveBrowserDraftKeyStorage())
   action.value = { _tag: 'idle' }
@@ -312,6 +353,7 @@ function generateAndCopyPrompt(mode: 'agent' | 'chat-builder' = 'agent') {
   if (draft.value._tag !== 'ready') {
     const next = createKey()
     key.value = next
+    keyEntered.value = false
     if (engineId.value && !editingKey.value && setup.value?._tag === 'disconnected')
       writeIndexNowDraftKey(engineId.value, next, resolveBrowserDraftKeyStorage())
   }
@@ -328,17 +370,50 @@ function useExistingWordPressKey() {
     keyLocation.value = wordPressNotice.value.existingKeyLocation
 }
 
+// Chromium keeps a just-opened <details> body out of focus for a frame or
+// two, while the disclosure's content-visibility transition starts. A focus()
+// in the same tick, after one frame, or on the `toggle` event does nothing.
+const KEY_FIELD_FRAME_LIMIT = 10
+
+function canFocus(input: HTMLInputElement) {
+  return typeof input.checkVisibility !== 'function' || input.checkVisibility()
+}
+
 // The WordPress platform: open the key field and select the generated key, so
 // the plugin's key replaces it on paste.
-function openPluginKeyField() {
+async function openPluginKeyField() {
   useExistingWordPressKey()
-  void nextTick(() => {
-    const input = document.getElementById(keyInputId)
-    if (input instanceof HTMLInputElement) {
-      input.focus()
-      input.select()
-    }
-  })
+  await nextTick()
+  const input = document.getElementById(keyInputId)
+  if (!(input instanceof HTMLInputElement))
+    return
+  for (let frame = 0; frame < KEY_FIELD_FRAME_LIMIT && !canFocus(input); frame++)
+    await new Promise(resolve => requestAnimationFrame(resolve))
+  input.focus()
+  input.select()
+}
+
+// The platforms are one radio group: one tab stop on the checked platform,
+// and the arrow keys, Home, and End move the choice (WAI-ARIA radio group).
+const SETUP_METHOD_KEY_STEPS: Record<string, (index: number, count: number) => number> = {
+  ArrowRight: index => index + 1,
+  ArrowDown: index => index + 1,
+  ArrowLeft: index => index - 1,
+  ArrowUp: index => index - 1,
+  Home: () => 0,
+  End: (_, count) => count - 1,
+}
+
+function moveSetupMethod(event: KeyboardEvent, current: IndexNowSetupMethod) {
+  const step = SETUP_METHOD_KEY_STEPS[event.key]
+  if (!step)
+    return
+  event.preventDefault()
+  const ids = INDEXNOW_SETUP_METHODS.map(method => method.id)
+  const next = ids[(step(ids.indexOf(current), ids.length) + ids.length) % ids.length]!
+  pickedMethod.value = next
+  const group = (event.currentTarget as HTMLElement | null)?.closest('[role="radiogroup"]')
+  group?.querySelector<HTMLElement>(`[data-method="${next}"]`)?.focus()
 }
 
 function openKeyEditor() {
@@ -395,9 +470,14 @@ function errorMessage(error: unknown): string {
 
 const receiptLabels = INDEXNOW_RECEIPT_LABELS
 
+function enterKey(value: string | undefined) {
+  key.value = value ?? ''
+  keyEntered.value = true
+}
+
 async function saveKey() {
   const siteId = engineId.value
-  if (!siteId || !canWrite.value || busy.value || !key.value.trim())
+  if (!siteId || !canWrite.value || busy.value || !key.value.trim() || awaitingPluginKey.value)
     return
   const currentDraft = { key: key.value, keyLocation: keyLocation.value }
   const parsed = indexNowConfigureV1Schema.safeParse({ key: key.value.trim(), ...(keyLocation.value.trim() ? { keyLocation: keyLocation.value.trim() } : {}) })
@@ -435,10 +515,11 @@ async function saveKey() {
   if (key.value === currentDraft.key && keyLocation.value === currentDraft.keyLocation) {
     key.value = ''
     keyLocation.value = ''
+    keyEntered.value = false
     editingKey.value = false
     customAddressOpen.value = false
   }
-  action.value = { _tag: 'message', message: 'Key saved. Publish the key file, then verify it.' }
+  action.value = { _tag: 'message', message: pluginPublishesKey.value ? INDEXNOW_WORDPRESS_COPY.saved : 'Key saved. Publish the key file, then verify it.' }
 }
 
 async function completeVerification(
@@ -589,6 +670,7 @@ watch(engineId, () => {
   editingKey.value = false
   key.value = ''
   keyLocation.value = ''
+  keyEntered.value = false
   customAddressOpen.value = false
   pickedMethod.value = null
   hostHint.value = null
@@ -730,7 +812,10 @@ function formatDate(value: string) {
               </UiButton>
             </template>
           </UiAlert>
-          <p class="mb-4 text-sm text-muted">
+          <p v-if="pluginPublishesKey" class="mb-4 text-sm text-muted">
+            {{ INDEXNOW_WORDPRESS_COPY.lead }}
+          </p>
+          <p v-else class="mb-4 text-sm text-muted">
             Host a one-line text file at <span class="font-mono text-default">https://{{ setup.host }}/&lt;key&gt;.txt</span>, then save and verify it here.
           </p>
           <p v-if="!canWrite" class="mb-4 text-sm text-muted">
@@ -738,7 +823,7 @@ function formatDate(value: string) {
           </p>
 
           <form v-if="showKeyForm" class="space-y-5" novalidate @submit.prevent="saveKey">
-            <div v-if="draft._tag === 'ready'" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-elevated px-3.5 py-2.5">
+            <div v-if="draft._tag === 'ready' && !pluginPublishesKey" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-elevated px-3.5 py-2.5">
               <div class="min-w-0">
                 <p class="text-xs font-medium text-muted">
                   Your generated key file
@@ -775,12 +860,29 @@ function formatDate(value: string) {
                   type="button"
                   role="radio"
                   :aria-checked="setupMethod === method.id"
+                  :tabindex="setupMethod === method.id ? 0 : -1"
+                  :data-method="method.id"
                   class="flex min-h-11 cursor-pointer flex-col gap-1.5 rounded-lg border p-3.5 text-left transition-colors"
-                  :class="setupMethod === method.id ? 'border-primary bg-elevated/60' : 'border-default bg-default hover:bg-elevated/30'"
+                  :class="setupMethod === method.id ? 'border-primary bg-elevated' : 'border-default bg-default hover:border-accented'"
                   @click="pickedMethod = method.id"
+                  @keydown="moveSetupMethod($event, method.id)"
                 >
                   <div class="flex items-center justify-between gap-2">
-                    <span class="text-sm font-medium text-highlighted">{{ method.label }}</span>
+                    <span class="flex min-w-0 items-center gap-2">
+                      <span class="flex shrink-0 items-center gap-1">
+                        <UiIcon
+                          v-for="mark in SETUP_METHOD_MARKS[method.id]"
+                          :key="mark.label"
+                          :name="mark.icon"
+                          class="size-4 shrink-0"
+                          :class="{ 'text-highlighted': mark.mono, 'dark:invert': mark.invertDark }"
+                          :data-mark="mark.label"
+                          data-testid="indexnow-method-mark"
+                          aria-hidden="true"
+                        />
+                      </span>
+                      <span class="text-sm font-medium text-highlighted">{{ method.label }}</span>
+                    </span>
                     <span class="size-3.5 rounded-full border" :class="setupMethod === method.id ? 'border-[4px] border-primary' : 'border-accented'" />
                   </div>
                   <span v-if="method.detail" class="text-xs text-muted">{{ method.detail }}</span>
@@ -862,7 +964,7 @@ function formatDate(value: string) {
               <div class="mt-3 space-y-3">
                 <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
                   <UFormField label="IndexNow key" description="Use 8 to 128 letters, numbers, or hyphens. Generate a key if you do not have one." class="min-w-0 flex-1">
-                    <UiInput :id="keyInputId" :model-value="key" autocomplete="off" :disabled="!canWrite || busy" class="w-full" :ui="{ base: 'min-h-10 font-mono text-sm' }" @update:model-value="key = $event ?? ''" />
+                    <UiInput :id="keyInputId" :model-value="key" autocomplete="off" :disabled="!canWrite || busy" class="w-full" :ui="{ base: 'min-h-10 font-mono text-sm' }" @update:model-value="enterKey" />
                   </UFormField>
                   <UiButton type="button" purpose="secondary" class="min-h-10 shrink-0" :disabled="!canWrite || busy" @click="generateKey">
                     Generate key
@@ -874,15 +976,15 @@ function formatDate(value: string) {
               </div>
             </UiDisclosure>
 
-            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-default pt-4">
-              <p class="text-sm text-muted">
+            <div class="flex flex-wrap items-center gap-3 border-t border-default pt-4" :class="pluginPublishesKey ? 'justify-end' : 'justify-between'">
+              <p v-if="!pluginPublishesKey" class="text-sm text-muted">
                 Once deployed, save the key to verify it is live.
               </p>
               <div class="flex flex-wrap items-center gap-2">
                 <UiButton v-if="editingKey" type="button" purpose="quiet" class="min-h-11" :disabled="busy" @click="closeKeyEditor">
                   Cancel
                 </UiButton>
-                <UiButton type="submit" purpose="cta" class="min-h-11" :disabled="!canWrite || busy || !key.trim()" :loading="action._tag === 'busy' && action.action === 'save'">
+                <UiButton type="submit" purpose="cta" class="min-h-11" :disabled="!canWrite || busy || !key.trim() || awaitingPluginKey" :loading="action._tag === 'busy' && action.action === 'save'">
                   Save key
                 </UiButton>
               </div>
@@ -922,7 +1024,7 @@ function formatDate(value: string) {
               </template>
             </UiAlert>
             <p v-else class="text-sm text-muted">
-              Publish a UTF-8 text file containing only your key at this URL, then verify it.
+              {{ pluginPublishesKey ? INDEXNOW_WORDPRESS_COPY.verify : 'Publish a UTF-8 text file containing only your key at this URL, then verify it.' }}
             </p>
             <div class="flex flex-wrap items-center gap-2">
               <UiButton
@@ -935,7 +1037,7 @@ function formatDate(value: string) {
                 Verify key
               </UiButton>
               <UiButton
-                v-if="canWrite && verificationAgentPrompt && !deterministicUnsupportedHost"
+                v-if="canWrite && verificationAgentPrompt && !deterministicUnsupportedHost && !pluginPublishesKey"
                 type="button"
                 purpose="secondary"
                 :icon="promptCopied ? 'check' : 'copy'"
@@ -945,7 +1047,7 @@ function formatDate(value: string) {
                 {{ promptCopied ? 'Copied prompt' : 'Copy agent prompt' }}
               </UiButton>
               <UiButton
-                v-if="savedDownload"
+                v-if="savedDownload && !pluginPublishesKey"
                 :to="downloadUrl(savedDownload)"
                 :download="savedDownload.name"
                 purpose="quiet"
@@ -959,7 +1061,7 @@ function formatDate(value: string) {
                 Change key
               </UiButton>
             </div>
-            <UiDisclosure v-if="canWrite && verificationAgentPrompt && !deterministicUnsupportedHost" label="Preview agent prompt">
+            <UiDisclosure v-if="canWrite && verificationAgentPrompt && !deterministicUnsupportedHost && !pluginPublishesKey" label="Preview agent prompt">
               <pre class="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-default bg-muted/30 px-3.5 py-3 font-mono text-xs leading-relaxed text-default" data-testid="indexnow-agent-prompt">{{ verificationAgentPrompt }}</pre>
             </UiDisclosure>
           </div>
@@ -1030,7 +1132,7 @@ function formatDate(value: string) {
                 {{ setup.host }}/&lt;key&gt;.txt
               </p>
               <p class="mt-1.5 text-sm text-muted">
-                Once your key file verifies, Request Indexing turns on automatic sending for sitemap updates.
+                {{ pluginPublishesKey ? INDEXNOW_WORDPRESS_COPY.rail : 'Once your key file verifies, Request Indexing turns on automatic sending for sitemap updates.' }}
               </p>
             </div>
 
@@ -1088,7 +1190,7 @@ function formatDate(value: string) {
           <div class="space-y-3">
             <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
               <UFormField label="IndexNow key" description="Use 8 to 128 letters, numbers, or hyphens. Generate a key if you do not have one." class="min-w-0 flex-1">
-                <UiInput :model-value="key" autocomplete="off" :disabled="!canWrite || busy" class="w-full" :ui="{ base: 'min-h-10 font-mono text-sm' }" @update:model-value="key = $event ?? ''" />
+                <UiInput :model-value="key" autocomplete="off" :disabled="!canWrite || busy" class="w-full" :ui="{ base: 'min-h-10 font-mono text-sm' }" @update:model-value="enterKey" />
               </UFormField>
               <UiButton type="button" purpose="secondary" class="min-h-10 shrink-0" :disabled="!canWrite || busy" @click="generateKey">
                 Generate key
@@ -1107,7 +1209,7 @@ function formatDate(value: string) {
               <UiButton type="button" purpose="quiet" class="min-h-11" :disabled="busy" @click="closeKeyEditor">
                 Cancel
               </UiButton>
-              <UiButton type="submit" purpose="cta" class="min-h-11" :disabled="!canWrite || busy || !key.trim()" :loading="action._tag === 'busy' && action.action === 'save'">
+              <UiButton type="submit" purpose="cta" class="min-h-11" :disabled="!canWrite || busy || !key.trim() || awaitingPluginKey" :loading="action._tag === 'busy' && action.action === 'save'">
                 Save key
               </UiButton>
             </div>

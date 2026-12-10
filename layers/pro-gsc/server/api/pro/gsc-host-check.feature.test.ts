@@ -17,7 +17,7 @@ vi.mock('#layers/pro-gsc/server/utils/gscdump-client', async importOriginal => (
   useGscdumpClient: () => h.client,
 }))
 vi.mock('#layers/pro-saas/server/utils/canonical-host-probe', () => ({
-  probeCanonicalHostRedirect: (...args: unknown[]) => h.probe(...args),
+  probeCanonicalHost: (...args: unknown[]) => h.probe(...args),
 }))
 
 vi.stubGlobal('defineEventHandler', defineEventHandler)
@@ -62,12 +62,36 @@ describe('gET /api/pro/gsc-host-check', () => {
         sites: [{ siteUrl: 'sc-domain:owned.example', permissionLevel: 'siteOwner', registered: false }],
       }),
     }
-    h.probe.mockResolvedValue({ _tag: 'host-redirects', from: 'owned.example', to: 'www.owned.example' })
+    h.probe.mockResolvedValue({ _tag: 'Redirects', redirect: { _tag: 'host-redirects', from: 'owned.example', to: 'www.owned.example' } })
     const { default: handler } = await import('./gsc-host-check.get')
 
     expect(await handler(mockEvent('/api/pro/gsc-host-check?host=owned.example'))).toEqual({
       redirect: { _tag: 'host-redirects', from: 'owned.example', to: 'www.owned.example' },
     })
     expect(h.probe).toHaveBeenCalledWith('owned.example', { timeoutMs: 2_500 })
+  })
+
+  // Connect a Site recommends a pair host only from a redirect it saw.
+  it('says the check is unknown when the host cannot be probed or the properties cannot be read', async () => {
+    h.client = {
+      getAvailableSites: async () => ({
+        sites: [{ siteUrl: 'sc-domain:owned.example', permissionLevel: 'siteOwner', registered: false }],
+      }),
+    }
+    h.probe.mockResolvedValue({ _tag: 'Unknown' })
+    const { default: handler } = await import('./gsc-host-check.get')
+    expect(await handler(mockEvent('/api/pro/gsc-host-check?host=owned.example'))).toEqual({ redirect: null, unknown: true })
+
+    h.probe.mockResolvedValue({ _tag: 'NoRedirect' })
+    expect(await handler(mockEvent('/api/pro/gsc-host-check?host=owned.example'))).toEqual({ redirect: null })
+
+    h.client = {
+      getAvailableSites: async () => {
+        throw new Error('gscdump unavailable')
+      },
+    }
+    h.probe.mockClear()
+    expect(await handler(mockEvent('/api/pro/gsc-host-check?host=owned.example'))).toEqual({ redirect: null, unknown: true })
+    expect(h.probe).not.toHaveBeenCalled()
   })
 })

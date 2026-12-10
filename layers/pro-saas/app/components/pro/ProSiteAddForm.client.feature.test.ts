@@ -47,11 +47,13 @@ function mount(onBlocked = vi.fn(), { suspense = true, targetUrl = undefined as 
   const app = createApp({
     render: () => suspense ? h(Suspense, null, { default: form }) : form(),
   })
+  // Each button reports its colour and variant, so a test can tell the one
+  // solid primary action from the secondary ones.
   app.component('UButton', defineComponent({
-    props: ['label', 'to', 'disabled', 'type', 'loading'],
-    setup: (props, { attrs }) => () => props.to
+    props: ['label', 'to', 'disabled', 'type', 'loading', 'color', 'variant'],
+    setup: (props, { attrs, slots }) => () => props.to
       ? h('a', { href: props.to }, props.label)
-      : h('button', { type: props.type || 'button', disabled: props.disabled, onClick: attrs.onClick as () => void }, props.label),
+      : h('button', { 'type': props.type || 'button', 'disabled': props.disabled, 'data-color': props.color, 'data-variant': props.variant ?? 'solid', 'onClick': attrs.onClick as () => void }, slots.default?.() ?? props.label),
   }))
   app.component('ULink', defineComponent({
     props: ['to'],
@@ -376,9 +378,10 @@ describe('connect a Site', () => {
     expect(rows.map(row => row.querySelector('[data-badge="Recommended"]') !== null)).toEqual([false, true])
     // Two verified hosts: no single property leads, the badge decides.
     expect(host.querySelector('[data-testid="gsc-single-property"]')).toBeNull()
-    const notices = [...host.querySelectorAll('[data-testid="gsc-apex-www-notice"]')]
-    expect(notices.map(notice => notice.textContent?.trim())).toEqual([
-      'Search Console lists studio-example.de and www.studio-example.de. Request Indexing inspects only the host you connect. Connect the host your site redirects to.',
+    // One notice for the pair, on the recommended row, naming its host.
+    expect(rows.map(row => row.querySelector('[data-testid="gsc-apex-www-notice"]')?.textContent?.trim() ?? null)).toEqual([
+      null,
+      'Search Console lists studio-example.de and www.studio-example.de. Request Indexing inspects only the host you connect. Connect www.studio-example.de, the host your site redirects to.',
     ])
     expect(post).not.toHaveBeenCalledWith('/api/pro/sites', expect.anything())
   })
@@ -398,7 +401,36 @@ describe('connect a Site', () => {
 
     const rows = [...host.querySelectorAll('[data-testid="gsc-property"]')]
     expect(rows.map(row => row.querySelector('[data-badge="Recommended"]') !== null)).toEqual([false, true])
-    expect(host.querySelectorAll('[data-testid="gsc-apex-www-notice"]')).toHaveLength(1)
+    // No redirect was found, so the notice names the host without claiming one.
+    expect(rows.map(row => row.querySelector('[data-testid="gsc-apex-www-notice"]')?.textContent?.trim() ?? null)).toEqual([
+      null,
+      'Search Console lists studio-example.de and www.studio-example.de. Request Indexing inspects only the host you connect. Request Indexing found no permanent redirect between them. Connect www.studio-example.de.',
+    ])
+  })
+
+  it.each([
+    ['refused', () => Promise.reject(Object.assign(new Error('Forbidden'), { statusCode: 403 }))],
+    ['unreachable', () => Promise.reject(new TypeError('fetch failed'))],
+    ['answered as unknown', () => Promise.resolve({ redirect: null, unknown: true })],
+  ])('recommends neither host when the redirect check is %s, and keeps the pair notice', async (_, fail) => {
+    reads.properties.value = {
+      connected: true,
+      properties: [
+        { siteUrl: 'https://studio-example.de/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://www.studio-example.de/', permissionLevel: 'siteOwner' },
+      ],
+    }
+    post.mockImplementation(async (url: string) => url === '/api/pro/gsc-host-check' ? fail() : { site: { id: 's_studio', domain: 'studio-example.de' } })
+
+    const host = mount()
+    await flush()
+
+    const rows = [...host.querySelectorAll('[data-testid="gsc-property"]')]
+    expect(rows).toHaveLength(2)
+    expect(host.querySelector('[data-badge="Recommended"]')).toBeNull()
+    expect([...host.querySelectorAll('[data-testid="gsc-apex-www-notice"]')].map(notice => notice.textContent?.trim())).toEqual([
+      'Search Console lists studio-example.de and www.studio-example.de. Request Indexing inspects only the host you connect. Connect the host your site redirects to.',
+    ])
   })
 
   it('warns before connecting when a property permanently redirects to www and offers the canonical property', async () => {
@@ -481,7 +513,7 @@ describe('connect a Site', () => {
     await flush()
 
     const lead = host.querySelector('[data-testid="gsc-single-property"]')!
-    expect(lead.textContent).toContain('This Google account has one verified Search Console property.')
+    expect(lead.textContent).toContain('One verified Search Console property is ready to connect.')
     const action = [...lead.querySelectorAll('button')].find(button => button.textContent === 'Connect studio-example.de')
     expect(action).toBeDefined()
     // The lead is not listed twice. The unverified host, the address field,
@@ -494,6 +526,51 @@ describe('connect a Site', () => {
     await flush()
     expect(post).toHaveBeenCalledWith('/api/pro/sites', { method: 'POST', body: { url: 'https://studio-example.de' } })
     expect(toast.add).toHaveBeenCalledWith({ title: 'Connected studio-example.de', color: 'success' })
+  })
+
+  // The account holds two verified properties, and one is already a Site. The
+  // lead must not say the account has one.
+  it('leads with the one property left to connect, and says only what is true', async () => {
+    reads.preview.value = { sites: [{ siteId: 's_shop', domain: 'shop-example.de', property: 'sc-domain:shop-example.de' }], siteAllowance: { _tag: 'Uncapped' } }
+    reads.properties.value = {
+      connected: true,
+      properties: [
+        { siteUrl: 'sc-domain:shop-example.de', permissionLevel: 'siteOwner' },
+        { siteUrl: 'sc-domain:studio-example.de', permissionLevel: 'siteOwner' },
+      ],
+    }
+
+    const host = mount()
+    await flush()
+
+    const lead = host.querySelector('[data-testid="gsc-single-property"]')!
+    expect(lead.textContent).toContain('One verified Search Console property is ready to connect.')
+    expect(lead.textContent).not.toContain('This Google account has one')
+    expect([...lead.querySelectorAll('button')].map(button => button.textContent)).toEqual(['Connect studio-example.de'])
+  })
+
+  it('keeps one solid primary Connect: the lead\'s while it shows, else the address field\'s', async () => {
+    reads.properties.value = { connected: true, properties: [{ siteUrl: 'sc-domain:studio-example.de', permissionLevel: 'siteOwner' }] }
+    const lead = mount()
+    await flush()
+    const solidPrimary = (host: HTMLElement) => [...host.querySelectorAll<HTMLButtonElement>('button[data-color="primary"][data-variant="solid"]')].map(button => button.textContent)
+    expect(solidPrimary(lead)).toEqual(['Connect studio-example.de'])
+    expect(lead.querySelector<HTMLButtonElement>('form button[type="submit"]')?.dataset.color).toBe('neutral')
+
+    apps.pop()!.unmount()
+    document.body.innerHTML = ''
+    reads.properties.value = {
+      connected: true,
+      properties: [
+        { siteUrl: 'sc-domain:studio-example.de', permissionLevel: 'siteOwner' },
+        { siteUrl: 'sc-domain:agency-example.com', permissionLevel: 'siteOwner' },
+      ],
+    }
+    const list = mount()
+    await flush()
+    expect(list.querySelector('[data-testid="gsc-single-property"]')).toBeNull()
+    expect(solidPrimary(list)).toEqual(['Connect'])
+    expect(list.querySelector<HTMLButtonElement>('form button[type="submit"]')?.dataset.color).toBe('primary')
   })
 
   it('says a path-scoped property covers only its path, on the lead and on list rows', async () => {
