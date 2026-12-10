@@ -18,6 +18,8 @@ export type IndexNowWordPressPlugin = 'aioseo' | 'rank-math' | 'yoast' | 'indexn
 export type IndexNowHostHint
   = | { readonly _tag: 'unsupported', readonly platform: 'wix' | 'canva' | 'blogger' }
     | { readonly _tag: 'wordpress', readonly plugin: IndexNowWordPressPlugin, readonly existingKeyLocation: string | null }
+    /** WordPress core with no known SEO plugin, so no existing key either. */
+    | { readonly _tag: 'wordpress', readonly plugin: null, readonly existingKeyLocation: null }
 
 export interface IndexNowWordPressNotice {
   readonly title: string
@@ -132,8 +134,8 @@ export const INDEXNOW_WORDPRESS_STEPS: readonly string[] = [
 export const INDEXNOW_WORDPRESS_PASTE_ACTION = 'Paste plugin key'
 
 /**
- * The platform the page opens on, from what the host tells us: a WordPress
- * plugin the host probe found, or a chat builder hostname. Anything else opens
+ * The platform the page opens on, from what the host tells us: WordPress the
+ * host probe found (with or without an SEO plugin), or a chat builder hostname. Anything else opens
  * on the coding agent. The reader's own choice always wins over this.
  */
 export function resolveIndexNowSetupMethod(input: { host: string | null | undefined, hint: IndexNowHostHint | null }): IndexNowSetupMethod {
@@ -151,10 +153,15 @@ const WORDPRESS_PLUGIN_NAMES: Record<IndexNowWordPressPlugin, string> = {
   'indexnow': 'WordPress IndexNow',
 }
 
-/** Concise guidance when a WordPress SEO or IndexNow plugin is detected. */
+/**
+ * Concise guidance when a WordPress SEO or IndexNow plugin is detected. WordPress
+ * with no plugin gets no note: the WordPress steps already say what to install.
+ */
 export function describeWordPressIndexNowNotice(
   hint: Extract<IndexNowHostHint, { _tag: 'wordpress' }>,
-): IndexNowWordPressNotice {
+): IndexNowWordPressNotice | null {
+  if (hint.plugin === null)
+    return null
   const name = WORDPRESS_PLUGIN_NAMES[hint.plugin]
   if (hint.existingKeyLocation) {
     return {

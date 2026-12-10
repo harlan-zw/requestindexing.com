@@ -17,6 +17,11 @@ const BLOGGER_META_RE = /<meta[^>]+(?:name=["']generator["'][^>]+content=["']blo
 const CANVA_META_RE = /<meta[^>]+(?:name=["']generator["'][^>]+content=["'][^"']*canva|content=["'][^"']*canva[^>]+name=["']generator["'])/i
 const CANVA_STATIC_RE = /static\.canva\.com/i
 
+// WordPress core with no known SEO plugin: its generator tag, or theme and core
+// assets in an href or src. Prose that names WordPress does not match.
+const WORDPRESS_META_RE = /<meta[^>]+(?:name=["']generator["'][^>]+content=["']WordPress|content=["']WordPress[^>]+name=["']generator["'])/i
+const WORDPRESS_ASSET_RE = /\b(?:href|src)=["'][^"']*\/wp-(?:content|includes)\//i
+
 const WORDPRESS_PLUGIN_SIGNATURES: ReadonlyArray<{ readonly plugin: IndexNowWordPressPlugin, readonly pattern: RegExp }> = [
   { plugin: 'aioseo', pattern: /All in One SEO|\baioseo-/i },
   { plugin: 'rank-math', pattern: /Search Engine Optimization by Rank Math|\brank-math-schema\b/i },
@@ -90,8 +95,8 @@ async function readHeadSample(response: Response): Promise<string> {
 
 /**
  * Advisory single-request probe for custom-domain host platforms that change
- * IndexNow setup (Wix, Canva Websites, Blogger, or WordPress SEO plugins that
- * may already manage an IndexNow key).
+ * IndexNow setup (Wix, Canva Websites, Blogger, or WordPress). A WordPress SEO
+ * plugin match names the plugin, because it may already manage an IndexNow key.
  */
 export async function probeIndexNowHostHints(
   rawHost: string | null | undefined,
@@ -156,6 +161,8 @@ export async function probeIndexNowHostHints(
         }
       }
     }
+    if (WORDPRESS_META_RE.test(html) || WORDPRESS_ASSET_RE.test(html))
+      return { _tag: 'wordpress', plugin: null, existingKeyLocation: null }
 
     return null
   }

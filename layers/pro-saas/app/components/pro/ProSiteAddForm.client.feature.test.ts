@@ -204,6 +204,7 @@ describe('connect a Site', () => {
       properties: [
         { siteUrl: 'sc-domain:mysite.dev', permissionLevel: 'siteOwner' },
         { siteUrl: 'https://mysite.dev/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'sc-domain:othersite.dev', permissionLevel: 'siteOwner' },
       ],
     }
     post.mockResolvedValue({ site: { id: 's_new', domain: 'mysite.dev' } })
@@ -214,7 +215,8 @@ describe('connect a Site', () => {
     connect[0]!.click()
     await flush()
 
-    expect(connect).toHaveLength(2) // one row, one address field
+    expect(connect).toHaveLength(3) // one row per host, one address field
+    expect(host.querySelector('[data-testid="gsc-single-property"]')).toBeNull()
     expect(post).toHaveBeenCalledWith('/api/pro/sites', { method: 'POST', body: { url: 'https://mysite.dev' } })
     expect(toast.add).toHaveBeenCalledWith({ title: 'Connected mysite.dev', color: 'success' })
   })
@@ -319,7 +321,8 @@ describe('connect a Site', () => {
 
       expect(onBlocked).not.toHaveBeenCalled()
       expect(onUnblocked).toHaveBeenCalled()
-      expect(host.querySelectorAll('[data-testid="gsc-property"]')).toHaveLength(1)
+      // The one verified property arrives as the lead.
+      expect(host.querySelector('[data-testid="gsc-single-property"]')?.textContent).toContain('Connect ready.dev')
     }
     finally {
       vi.useRealTimers()
@@ -371,6 +374,8 @@ describe('connect a Site', () => {
 
     const rows = [...host.querySelectorAll('[data-testid="gsc-property"]')]
     expect(rows.map(row => row.querySelector('[data-badge="Recommended"]') !== null)).toEqual([false, true])
+    // Two verified hosts: no single property leads, the badge decides.
+    expect(host.querySelector('[data-testid="gsc-single-property"]')).toBeNull()
     const notices = [...host.querySelectorAll('[data-testid="gsc-apex-www-notice"]')]
     expect(notices.map(notice => notice.textContent?.trim())).toEqual([
       'Search Console lists studio-example.de and www.studio-example.de. Request Indexing inspects only the host you connect. Connect the host your site redirects to.',
@@ -445,7 +450,8 @@ describe('connect a Site', () => {
     const host = mount()
     await flush()
 
-    host.querySelector<HTMLButtonElement>('[data-testid="gsc-property"] button')!.click()
+    // The only property leads, and its action keeps the redirect check.
+    host.querySelector<HTMLButtonElement>('[data-testid="gsc-single-property"] button')!.click()
     await flush()
 
     expect(host.querySelector('[data-testid="gsc-connect-redirect-warning"]')?.textContent).toContain('www.customblog.example')
@@ -456,5 +462,58 @@ describe('connect a Site', () => {
     await flush()
 
     expect(post).toHaveBeenCalledWith('/api/pro/sites', { method: 'POST', body: { url: 'https://demo.blogspot.com', keepHost: true } })
+  })
+  // gscdump.com #1681: one verified property leads with its own Connect action.
+  it('leads with Connect <host> when the account has one verified property, and keeps the other options below', async () => {
+    reads.properties.value = {
+      connected: true,
+      properties: [
+        { siteUrl: 'sc-domain:draft-example.dev', permissionLevel: 'siteUnverifiedUser' },
+        { siteUrl: 'sc-domain:studio-example.de', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://studio-example.de/', permissionLevel: 'siteOwner' },
+      ],
+    }
+    post.mockImplementation(async (url: string) => url === '/api/pro/gsc-host-check'
+      ? { redirect: null }
+      : { site: { id: 's_studio', domain: 'studio-example.de' } })
+
+    const host = mount()
+    await flush()
+
+    const lead = host.querySelector('[data-testid="gsc-single-property"]')!
+    expect(lead.textContent).toContain('This Google account has one verified Search Console property.')
+    const action = [...lead.querySelectorAll('button')].find(button => button.textContent === 'Connect studio-example.de')
+    expect(action).toBeDefined()
+    // The lead is not listed twice. The unverified host, the address field,
+    // and Add and verify stay below.
+    expect([...host.querySelectorAll('[data-testid="gsc-property"]')].map(row => row.textContent)).toEqual([expect.stringContaining('draft-example.dev')])
+    expect(host.querySelector('form input')).not.toBeNull()
+    expect(addVerifyDomains(host)).toEqual(expect.arrayContaining(['draft-example.dev', '']))
+
+    action!.click()
+    await flush()
+    expect(post).toHaveBeenCalledWith('/api/pro/sites', { method: 'POST', body: { url: 'https://studio-example.de' } })
+    expect(toast.add).toHaveBeenCalledWith({ title: 'Connected studio-example.de', color: 'success' })
+  })
+
+  it('says a path-scoped property covers only its path, on the lead and on list rows', async () => {
+    reads.properties.value = { connected: true, properties: [{ siteUrl: 'https://studio-example.de/blog/', permissionLevel: 'siteOwner' }] }
+    const lead = mount()
+    await flush()
+    expect(lead.querySelector('[data-testid="gsc-single-property"]')?.textContent).toContain('This property covers only the URLs that start with https://studio-example.de/blog/.')
+
+    apps.pop()!.unmount()
+    document.body.innerHTML = ''
+    reads.properties.value = {
+      connected: true,
+      properties: [
+        { siteUrl: 'https://studio-example.de/blog/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'sc-domain:agency-example.com', permissionLevel: 'siteOwner' },
+      ],
+    }
+    const list = mount()
+    await flush()
+    const notes = [...list.querySelectorAll('[data-testid="gsc-property"]')].map(row => row.querySelector('[data-testid="gsc-path-scoped-note"]')?.textContent?.trim() ?? null)
+    expect(notes).toEqual([null, 'This property covers only the URLs that start with https://studio-example.de/blog/.'])
   })
 })

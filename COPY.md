@@ -262,7 +262,9 @@ verified and the switch is off; nothing else changes the switch for the reader. 
 Never say that an engine indexed or crawled a URL that automatic sending sent.
 
 The page asks for the platform first, as gscdump.com does (harlan-zw/gscdump.com#1763).
-It opens on WordPress when the host probe finds a WordPress plugin, and on Lovable / Bolt / v0 for a chat builder hostname.
+It opens on WordPress when the host probe finds WordPress: a generator tag, theme or core assets, or a known SEO plugin.
+It opens on Lovable / Bolt / v0 for a chat builder hostname.
+A found SEO plugin adds its own note above the platforms. WordPress with no known plugin adds no note, because the WordPress steps say what to install.
 Every other host opens on Coding agent. A platform the reader chooses wins over the host probe.
 Blogger, Canva, Wix, and WordPress.com hosts cannot serve a root key file. They keep their own notice and get no platform choice.
 
@@ -859,6 +861,9 @@ These surfaces show the no-property state, each with the same title and the same
 | Unverified property, action | Verify |
 | Apex and www pair, badge | Recommended. On the row the other host permanently redirects to. With no redirect, on the Domain property, else on the www row |
 | Apex and www pair, notice | Search Console lists {host} and {sibling}. Request Indexing inspects only the host you connect. Connect the host your site redirects to. |
+| Single property, detail | This Google account has one verified Search Console property. Above its action, when the list has exactly one verified row and it is no preview mirror. Every other row stays below. Ported from gscdump.com #1681 |
+| Single property, action | Connect {domain} |
+| Path-scoped property | This property covers only the URLs that start with {siteUrl}. Under a URL-prefix property with a path |
 | Address field help | For a subdomain of one of your properties, type its address. |
 | Refused, not connected | Connect Google Search Console before you connect a Site. Request Indexing reads each Site from its Search Console property. |
 | Refused, no property | This Google account has no Search Console property, so {domain} is not connected. Add the site in Search Console, or connect a different Google account. |

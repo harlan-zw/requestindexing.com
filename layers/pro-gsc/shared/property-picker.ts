@@ -66,11 +66,29 @@ const RECONNECT_REASONS: ReadonlySet<string> = new Set([
 
 // Google can list one site as a Domain property and as URL-prefix properties.
 // Two rows with one label make the choice impossible to read, so one row per
-// host, the Domain property first, as on nuxtseo.com.
+// host, the Domain property first, as on nuxtseo.com. A path-scoped URL-prefix
+// property sorts last, as on gscdump.com, so a wider property for the host wins
+// whatever order Google lists them in.
 function rank(siteUrl: string): number {
   if (siteUrl.startsWith('sc-domain:'))
     return 0
-  return siteUrl.startsWith('https://') ? 1 : 2
+  return (siteUrl.startsWith('https://') ? 1 : 2) + (isPathScopedProperty(siteUrl) ? 2 : 0)
+}
+
+/**
+ * A URL-prefix property with a path, such as `https://example.com/blog/`.
+ * Ported from gscdump.com `isPathScopedProperty` (#1681).
+ */
+export function isPathScopedProperty(siteUrl: string): boolean {
+  if (siteUrl.startsWith('sc-domain:'))
+    return false
+  const url = URL.parse(siteUrl)
+  return url !== null && url.pathname !== '/'
+}
+
+/** COPY.md, Connect a Site assets: under a path-scoped property. */
+export function pathScopedPropertyNote(siteUrl: string): string {
+  return `This property covers only the URLs that start with ${siteUrl}.`
 }
 
 // AI builder previews. A site there is a draft even with no custom domain.
@@ -199,6 +217,26 @@ export function recommendedPairRow(pair: ApexWwwPair, probe: CanonicalHostProbe)
 }
 
 export const RECOMMENDED_PROPERTY_LABEL = 'Recommended'
+
+/**
+ * The property to lead with, as gscdump.com's single-property fast lane does
+ * (#1681): the only verified row in the list. An apex and www pair is two rows,
+ * so the Recommended badge decides there. A preview mirror is never the lead,
+ * and a verified one next to a production host makes two rows to choose from.
+ */
+export function singleConnectableProperty(properties: readonly PickerProperty[]): PickerProperty | null {
+  const verified = properties.filter(property => property.verified)
+  const only = verified.length === 1 ? verified[0]! : null
+  return only && !only.preview ? only : null
+}
+
+/** COPY.md, Connect a Site assets: the line above the single property action. */
+export const SINGLE_PROPERTY_DETAIL = 'This Google account has one verified Search Console property.'
+
+/** COPY.md, Connect a Site assets: the single property action. */
+export function singlePropertyAction(domain: string): string {
+  return `Connect ${domain}`
+}
 
 export function apexWwwNotice(host: string, sibling: string): string {
   return `Search Console lists ${host} and ${sibling}. Request Indexing inspects only the host you connect. Connect the host your site redirects to.`

@@ -1,7 +1,7 @@
 import type { PropertyPickerInput } from './property-picker'
 import { describe, expect, it } from 'vitest'
 import { connectedSiteDomain } from '#layers/pro-saas/shared/site-url'
-import { apexWwwNotice, apexWwwPairs, filterPickerProperties, isPreviewMirrorHost, projectPropertyPicker, propertyKindLabel, propertyPickerBlocksConnect, recommendedPairRow, resolveConnectRedirectGuard } from './property-picker'
+import { apexWwwNotice, apexWwwPairs, filterPickerProperties, isPathScopedProperty, isPreviewMirrorHost, pathScopedPropertyNote, projectPropertyPicker, propertyKindLabel, propertyPickerBlocksConnect, recommendedPairRow, resolveConnectRedirectGuard, singleConnectableProperty } from './property-picker'
 
 function loaded(data: PropertyPickerInput['data'], connectedDomains: string[] = []): PropertyPickerInput {
   return { queryStatus: 'success', data, sitesLoaded: true, connectedDomains: new Set(connectedDomains) }
@@ -403,5 +403,72 @@ describe('filterPickerProperties', () => {
     expect(filterPickerProperties(properties, 'url prefix').map(p => p.domain)).toEqual(['shop.alorair.com'])
     expect(filterPickerProperties(properties, 'sc-domain:alorair').map(p => p.domain)).toEqual(['alorair.com'])
     expect(filterPickerProperties(properties, 'no-such-domain')).toEqual([])
+  })
+})
+
+describe('singleConnectableProperty', () => {
+  function rows(properties: Array<{ siteUrl: string, permissionLevel: string }>) {
+    const state = projectPropertyPicker(loaded({ connected: true, properties }))
+    return state._tag === 'Properties' ? state.properties : []
+  }
+
+  it('leads with the one verified host, even when Google lists it as Domain and URL prefix', () => {
+    expect(singleConnectableProperty(rows([
+      { siteUrl: 'https://studio-example.de/', permissionLevel: 'siteOwner' },
+      { siteUrl: 'sc-domain:studio-example.de', permissionLevel: 'siteOwner' },
+    ]))).toMatchObject({ siteUrl: 'sc-domain:studio-example.de', domain: 'studio-example.de' })
+  })
+
+  it('leads with the one verified host when the other rows are unverified', () => {
+    expect(singleConnectableProperty(rows([
+      { siteUrl: 'sc-domain:draft-example.dev', permissionLevel: 'siteUnverifiedUser' },
+      { siteUrl: 'sc-domain:studio-example.de', permissionLevel: 'siteFullUser' },
+    ]))?.domain).toBe('studio-example.de')
+  })
+
+  it('leads with nothing for an apex and www pair, so the Recommended badge decides', () => {
+    expect(singleConnectableProperty(rows([
+      { siteUrl: 'https://studio-example.de/', permissionLevel: 'siteOwner' },
+      { siteUrl: 'https://www.studio-example.de/', permissionLevel: 'siteOwner' },
+    ]))).toBeNull()
+  })
+
+  it('leads with nothing next to a verified preview mirror, or with only a preview', () => {
+    expect(singleConnectableProperty(rows([
+      { siteUrl: 'sc-domain:studio-example.de', permissionLevel: 'siteOwner' },
+      { siteUrl: 'https://studio-example.pages.dev/', permissionLevel: 'siteOwner' },
+    ]))).toBeNull()
+    expect(singleConnectableProperty(rows([
+      { siteUrl: 'https://studio-example.lovable.app/', permissionLevel: 'siteOwner' },
+    ]))).toBeNull()
+  })
+
+  it('leads with nothing when no row is verified', () => {
+    expect(singleConnectableProperty(rows([
+      { siteUrl: 'sc-domain:studio-example.de', permissionLevel: 'siteUnverifiedUser' },
+    ]))).toBeNull()
+  })
+})
+
+describe('path-scoped URL-prefix properties', () => {
+  it.each([
+    ['https://studio-example.de/blog/', true],
+    ['http://studio-example.de/blog', true],
+    ['https://studio-example.de/', false],
+    ['sc-domain:studio-example.de', false],
+  ] as const)('reads %s as path-scoped: %s', (siteUrl, expected) => {
+    expect(isPathScopedProperty(siteUrl)).toBe(expected)
+  })
+
+  it('says the property covers only its own path', () => {
+    expect(pathScopedPropertyNote('https://studio-example.de/blog/')).toBe('This property covers only the URLs that start with https://studio-example.de/blog/.')
+  })
+
+  it.each([
+    ['root first', ['https://studio-example.de/', 'https://studio-example.de/blog/']],
+    ['path first', ['https://studio-example.de/blog/', 'https://studio-example.de/']],
+  ])('keeps the root URL-prefix property over a path-scoped one for the same host (%s)', (_order, siteUrls) => {
+    const state = projectPropertyPicker(loaded({ connected: true, properties: siteUrls.map(siteUrl => ({ siteUrl, permissionLevel: 'siteOwner' })) }))
+    expect(state).toMatchObject({ _tag: 'Properties', properties: [{ siteUrl: 'https://studio-example.de/' }] })
   })
 })
