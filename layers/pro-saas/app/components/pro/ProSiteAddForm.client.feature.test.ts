@@ -436,6 +436,82 @@ describe('connect a Site', () => {
     ])
   })
 
+  // An unknown check saw nothing, so a fresh read of the property list (Refresh
+  // list, Add and verify) runs it again. A decided check stands.
+  it('checks an unknown pair again when the property list is read again, and then recommends', async () => {
+    const properties = () => ({
+      connected: true,
+      properties: [
+        { siteUrl: 'https://studio-example.de/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://www.studio-example.de/', permissionLevel: 'siteOwner' },
+      ],
+    })
+    reads.properties.value = properties()
+    let answer: (host?: string) => unknown = () => ({ redirect: null, unknown: true })
+    post.mockImplementation(async (url: string, opts?: { query?: { host?: string } }) => url === '/api/pro/gsc-host-check' ? answer(opts?.query?.host) : { site: { id: 's_studio', domain: 'studio-example.de' } })
+    const hostChecks = () => post.mock.calls.filter(([url]) => url === '/api/pro/gsc-host-check').length
+
+    const host = mount()
+    await flush()
+    expect(hostChecks()).toBe(2)
+    expect(host.querySelector('[data-badge="Recommended"]')).toBeNull()
+
+    answer = target => target === 'studio-example.de'
+      ? { redirect: { _tag: 'host-redirects', from: 'studio-example.de', to: 'www.studio-example.de' } }
+      : { redirect: null }
+    reads.properties.value = properties()
+    await flush()
+    expect(hostChecks()).toBe(4)
+    const rows = [...host.querySelectorAll('[data-testid="gsc-property"]')]
+    expect(rows.map(row => row.querySelector('[data-badge="Recommended"]') !== null)).toEqual([false, true])
+  })
+
+  it('keeps a decided pair check when the same properties are read again', async () => {
+    const properties = () => ({
+      connected: true,
+      properties: [
+        { siteUrl: 'https://studio-example.de/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://www.studio-example.de/', permissionLevel: 'siteOwner' },
+      ],
+    })
+    reads.properties.value = properties()
+    post.mockResolvedValue({ redirect: null })
+    const hostChecks = () => post.mock.calls.filter(([url]) => url === '/api/pro/gsc-host-check').length
+
+    const host = mount()
+    await flush()
+    expect(hostChecks()).toBe(2)
+    reads.properties.value = properties()
+    await flush()
+    expect(hostChecks()).toBe(2)
+    expect(host.querySelectorAll('[data-badge="Recommended"]')).toHaveLength(1)
+  })
+
+  it('checks a pair again when the verification of one of its properties changes', async () => {
+    reads.properties.value = {
+      connected: true,
+      properties: [
+        { siteUrl: 'https://studio-example.de/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://www.studio-example.de/', permissionLevel: 'siteUnverifiedUser' },
+      ],
+    }
+    post.mockResolvedValue({ redirect: null })
+    const hostChecks = () => post.mock.calls.filter(([url]) => url === '/api/pro/gsc-host-check').length
+
+    mount()
+    await flush()
+    expect(hostChecks()).toBe(2)
+    reads.properties.value = {
+      connected: true,
+      properties: [
+        { siteUrl: 'https://studio-example.de/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://www.studio-example.de/', permissionLevel: 'siteOwner' },
+      ],
+    }
+    await flush()
+    expect(hostChecks()).toBe(4)
+  })
+
   it('warns before connecting when a property permanently redirects to www and offers the canonical property', async () => {
     reads.properties.value = {
       connected: true,

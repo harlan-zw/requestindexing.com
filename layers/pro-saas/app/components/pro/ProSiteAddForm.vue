@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SiteAllowance } from '#layers/pro-gsc/shared/free-allowance'
 
-import type { CanonicalHostProbe, ConnectRedirectGuard, HostRedirectCheck, PairRecommendation, PropertyPickerResponse } from '#layers/pro-gsc/shared/property-picker'
+import type { ApexWwwPair, CanonicalHostProbe, ConnectRedirectGuard, HostRedirectCheck, PairRecommendation, PropertyPickerResponse } from '#layers/pro-gsc/shared/property-picker'
 import { useIntervalFn } from '@vueuse/core'
 import { isVerifiedGscPermission, pickBestGscProperty } from 'gscdump'
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
@@ -285,25 +285,50 @@ async function checkHostRedirect(domain: string): Promise<HostRedirectCheck> {
 
 // An apex and its www sibling, both listed: mark the one to connect before
 // the reader picks, as gscdump.com does. The redirect check decides, so the
-// badge never contradicts the redirect warning on Connect. Each host is
-// checked once per page, for the first few pairs only.
+// badge never contradicts the redirect warning on Connect. Only the first few
+// pairs are checked.
+//
+// A decided check stands while the pair's properties stay the same. A check
+// that saw nothing (`Failed`) runs again after the property list is read
+// again, such as after Refresh list or Add and verify, because the server
+// may now cover the host.
 const PAIR_PROBE_LIMIT = 5
 // A saved-page connect shows no list, so it checks nothing.
 const pairs = computed(() => picker.value._tag === 'Properties' && !targetUrl ? apexWwwPairs(picker.value.properties) : [])
-const pairProbes = ref<Record<string, CanonicalHostProbe>>({})
+
+interface PairProbeEntry {
+  probe: CanonicalHostProbe
+  /** The pair's properties and their verification when the check ran. */
+  signature: string
+  /** The property list read the check ran against. */
+  list: unknown
+}
+
+function pairSignature(pair: ApexWwwPair): string {
+  return [pair.apex, pair.www].map(row => `${row.siteUrl}:${row.verified}`).join('|')
+}
+
+const pairProbes = shallowRef<Record<string, PairProbeEntry>>({})
 watch(pairs, (next) => {
+  const list = gsc.value
   for (const pair of next.slice(0, PAIR_PROBE_LIMIT)) {
     const key = pair.apex.domain
-    if (pairProbes.value[key])
+    const signature = pairSignature(pair)
+    const current = pairProbes.value[key]
+    if (current && current.signature === signature && (current.probe._tag !== 'Failed' || current.list === list))
       continue
-    pairProbes.value[key] = { _tag: 'Pending' }
+    const entry: PairProbeEntry = { probe: { _tag: 'Pending' }, signature, list }
+    pairProbes.value = { ...pairProbes.value, [key]: entry }
     void Promise.all([checkHostRedirect(pair.apex.domain), checkHostRedirect(pair.www.domain)]).then((checks) => {
-      pairProbes.value[key] = settlePairProbe(pair, checks)
+      // A newer check for this pair replaced this one.
+      if (pairProbes.value[key] !== entry)
+        return
+      pairProbes.value = { ...pairProbes.value, [key]: { ...entry, probe: settlePairProbe(pair, checks) } }
     })
   }
 }, { immediate: true })
 const pairRecommendations = computed(() => pairs.value.map((pair) => {
-  const probe = pairProbes.value[pair.apex.domain]
+  const probe = pairProbes.value[pair.apex.domain]?.probe
   const recommendation: PairRecommendation | null = probe ? recommendedPairRow(pair, probe) : null
   return { pair, recommendation }
 }))
