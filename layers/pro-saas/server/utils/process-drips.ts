@@ -172,11 +172,12 @@ async function gateFirstVerdicts(deps: ProcessDripsDeps, row: DueRow, step: Emai
   if (gapEnd)
     return { _tag: 'Hold', until: gapEnd }
   // Read verdicts only for a gscdump Site registered to this Site's Team and
-  // host, as every Indexing route checks. gscdump not answering waits for the
-  // next run; a refusal ends the email.
+  // host, as every Indexing route checks. Only a 403 refusal ends the email.
+  // Any other failure, such as gscdump or D1 not answering, waits for the
+  // next run.
   const scope = await assertLocalRegisteredGscSiteScope(db, siteId, site.gscdumpSiteId, deps.readRegisteredSite).then(
     admission => admission._tag,
-    (error: { statusCode?: number }) => error.statusCode === 503 ? 'Unavailable' as const : 'Refused' as const,
+    (error: { statusCode?: number }) => error?.statusCode === 403 ? 'Refused' as const : 'Unavailable' as const,
   )
   if (scope === 'Unavailable')
     return { _tag: 'ReadFailed' }
