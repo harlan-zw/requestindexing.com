@@ -820,6 +820,39 @@ describe('indexNow page', () => {
     expect(host.textContent).toContain('Paste the key from your IndexNow plugin to save it.')
   })
 
+  it('keeps a WordPress choice from setup in the verified key editor when the platform check finds nothing', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    const host = mount()
+    await flush()
+    button(host, 'WordPress').click()
+    await nextTick()
+    connectionData.value = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' }
+    await flush()
+    button(host, 'Change key').click()
+    await flush()
+    expect(button(host, 'Generate key')).toBeUndefined()
+    expect(host.textContent).toContain('Paste the key from your IndexNow plugin to save it.')
+  })
+
+  it('carries the WordPress platform from the verified key editor through the save', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    const host = mount()
+    await flush()
+    button(host, 'Coding agent').click()
+    await nextTick()
+    fixture.hostHint = { _tag: 'wordpress', plugin: null, existingKeyLocation: null }
+    connectionData.value = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' }
+    await flush()
+    button(host, 'Change key').click()
+    await flush()
+    fixture.configure.mockResolvedValueOnce({ _tag: 'verification-required', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey34.txt', reason: null })
+    await fill(host.querySelector('input')!, 'pluginkey34')
+    button(host, 'Save key').click()
+    await flush()
+    expect(host.textContent).toContain('Your plugin publishes the key file at this URL. Verify it here.')
+    expect(host.textContent).not.toContain('Publish a UTF-8 text file')
+  })
+
   it('releases the verified key editor when the platform check fails', async () => {
     connectionData.value = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' }
     vi.mocked(globalThis.$fetch).mockImplementationOnce((() => Promise.reject(new Error('probe failed'))) as never)

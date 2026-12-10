@@ -133,8 +133,8 @@ const setup = computed(() => connection.data.value)
 // The platform opens on what the host tells us (a WordPress plugin, a chat
 // builder hostname). A choice the reader makes wins, even when the host
 // probe answers after it. A verified Site's key editor offers no choice, so
-// there the host probe decides.
-const setupMethod = computed(() => (setup.value?._tag === 'connected' ? null : pickedMethod.value) ?? resolveIndexNowSetupMethod({ host: setup.value?.host, hint: hostHint.value }))
+// a hint it reads becomes the choice (see the hint watch below).
+const setupMethod = computed(() => pickedMethod.value ?? resolveIndexNowSetupMethod({ host: setup.value?.host, hint: hostHint.value }))
 // The WordPress plugin publishes the key file, so the page never asks the
 // reader to host, download, or deploy one.
 const pluginPublishesKey = computed(() => setupMethod.value === 'wordpress')
@@ -331,6 +331,11 @@ onMounted(() => {
       return
     hostHint.value = res?.hint ?? null
     hintPending.value = false
+    // The verified key editor offers no platform choice, so a hint it reads
+    // wins over a choice from setup and holds through the save. With no
+    // hint, the earlier choice stands.
+    if (tag === 'connected' && editing && hostHint.value)
+      pickedMethod.value = resolveIndexNowSetupMethod({ host, hint: hostHint.value })
   }, { immediate: true })
 })
 
