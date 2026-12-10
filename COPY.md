@@ -263,6 +263,7 @@ Never say that an engine indexed or crawled a URL that automatic sending sent.
 
 The page asks for the platform first, as gscdump.com does (harlan-zw/gscdump.com#1763).
 It opens on WordPress when the host probe finds WordPress: a generator tag, theme or core assets, or a known SEO plugin.
+When the homepage refuses the probe, it also opens on WordPress when the Site's sitemaps are WordPress sitemaps: `wp-sitemap.xml`, a sitemap under `/wp-content/`, or the `post-sitemap.xml` and `page-sitemap.xml` pair.
 It opens on Lovable / Bolt / v0 for a chat builder hostname.
 A found SEO plugin adds its own note above the platforms. WordPress with no known plugin adds no note, because the WordPress steps say what to install.
 Every other host opens on Coding agent. A platform the reader chooses wins over the host probe.

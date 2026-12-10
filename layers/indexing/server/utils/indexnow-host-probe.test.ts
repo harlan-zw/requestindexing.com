@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { probeIndexNowHostHints } from './indexnow-host-probe'
+import { probeIndexNowHostHints, resolveIndexNowHostHint } from './indexnow-host-probe'
 
 function htmlResponse(body: string, headers: Record<string, string> = {}, status = 200): Response {
   return new Response(body, {
@@ -126,5 +126,48 @@ describe('probeIndexNowHostHints', () => {
     const unusedFetch = vi.fn()
     expect(await probeIndexNowHostHints('metadata.google.internal', { fetch: unusedFetch })).toBeNull()
     expect(unusedFetch).not.toHaveBeenCalled()
+  })
+})
+
+describe('resolveIndexNowHostHint', () => {
+  const wordpressSitemaps = ['https://studio-example.de/wp-sitemap.xml']
+
+  it('keeps the homepage probe result and never reads sitemaps when the probe answers', async () => {
+    const readSitemapPaths = vi.fn(async () => wordpressSitemaps)
+    const hint = await resolveIndexNowHostHint({
+      probe: async () => ({ _tag: 'wordpress', plugin: 'yoast', existingKeyLocation: null }),
+      readSitemapPaths,
+    })
+    expect(hint).toEqual({ _tag: 'wordpress', plugin: 'yoast', existingKeyLocation: null })
+    expect(readSitemapPaths).not.toHaveBeenCalled()
+  })
+
+  it('reads WordPress from the Site sitemaps when the homepage blocks the probe', async () => {
+    const hint = await resolveIndexNowHostHint({
+      probe: async () => null,
+      readSitemapPaths: async () => wordpressSitemaps,
+    })
+    expect(hint).toEqual({ _tag: 'wordpress', plugin: null, existingKeyLocation: null })
+  })
+
+  it('returns no hint when the sitemaps are not WordPress sitemaps', async () => {
+    const hint = await resolveIndexNowHostHint({
+      probe: async () => null,
+      readSitemapPaths: async () => ['https://studio-example.de/sitemap.xml'],
+    })
+    expect(hint).toBeNull()
+  })
+
+  it('returns no hint when the sitemap read fails, because the hint is advisory', async () => {
+    const hint = await resolveIndexNowHostHint({
+      probe: async () => null,
+      readSitemapPaths: async () => { throw new Error('gscdump unavailable') },
+    })
+    expect(hint).toBeNull()
+  })
+
+  it('returns no hint when the Site has no sitemap source', async () => {
+    const hint = await resolveIndexNowHostHint({ probe: async () => null, readSitemapPaths: null })
+    expect(hint).toBeNull()
   })
 })
