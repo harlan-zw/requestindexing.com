@@ -156,6 +156,17 @@ export const INDEXNOW_WORDPRESS_STEPS: readonly string[] = [
 export const INDEXNOW_WORDPRESS_PASTE_ACTION = 'Paste plugin key'
 
 /**
+ * COPY.md, IndexNow dashboard assets: the WordPress lines. The plugin
+ * publishes the key file, so they never ask the reader to host or deploy one.
+ */
+export const INDEXNOW_WORDPRESS_COPY = {
+  lead: 'Your WordPress plugin publishes the key file. Paste the plugin key below, then save and verify it.',
+  saved: 'Key saved. Your plugin publishes the key file, so verify it now.',
+  verify: 'Your plugin publishes the key file at this URL. Verify it here.',
+  rail: 'Once your plugin key verifies, Request Indexing turns on automatic sending for sitemap updates.',
+} as const
+
+/**
  * The platform the page opens on, from what the host tells us: WordPress the
  * host probe found (with or without an SEO plugin), or a chat builder hostname. Anything else opens
  * on the coding agent. The reader's own choice always wins over this.

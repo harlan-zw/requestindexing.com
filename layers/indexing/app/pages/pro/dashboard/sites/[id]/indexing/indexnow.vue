@@ -27,6 +27,7 @@ import {
   detectUnsupportedIndexNowHost,
   INDEXNOW_SETUP_METHOD_QUESTION,
   INDEXNOW_SETUP_METHODS,
+  INDEXNOW_WORDPRESS_COPY,
   INDEXNOW_WORDPRESS_PASTE_ACTION,
   INDEXNOW_WORDPRESS_STEPS,
   indexNowChangedUrlSample,
@@ -130,6 +131,9 @@ const setup = computed(() => connection.data.value)
 // builder hostname). A choice the reader makes wins, even when the host
 // probe answers after it.
 const setupMethod = computed(() => pickedMethod.value ?? resolveIndexNowSetupMethod({ host: setup.value?.host, hint: hostHint.value }))
+// The WordPress plugin publishes the key file, so the page never asks the
+// reader to host, download, or deploy one.
+const pluginPublishesKey = computed(() => setupMethod.value === 'wordpress')
 const emptyReceiptsDetail = computed(() => describeEmptyReceipts(setup.value))
 const unconfiguredEngineId = computed(() =>
   engineId.value && setup.value && setup.value._tag !== 'connected' ? engineId.value : undefined,
@@ -357,17 +361,50 @@ function useExistingWordPressKey() {
     keyLocation.value = wordPressNotice.value.existingKeyLocation
 }
 
+// Chromium keeps a just-opened <details> body out of focus for a frame or
+// two, while the disclosure's content-visibility transition starts. A focus()
+// in the same tick, after one frame, or on the `toggle` event does nothing.
+const KEY_FIELD_FRAME_LIMIT = 10
+
+function canFocus(input: HTMLInputElement) {
+  return typeof input.checkVisibility !== 'function' || input.checkVisibility()
+}
+
 // The WordPress platform: open the key field and select the generated key, so
 // the plugin's key replaces it on paste.
-function openPluginKeyField() {
+async function openPluginKeyField() {
   useExistingWordPressKey()
-  void nextTick(() => {
-    const input = document.getElementById(keyInputId)
-    if (input instanceof HTMLInputElement) {
-      input.focus()
-      input.select()
-    }
-  })
+  await nextTick()
+  const input = document.getElementById(keyInputId)
+  if (!(input instanceof HTMLInputElement))
+    return
+  for (let frame = 0; frame < KEY_FIELD_FRAME_LIMIT && !canFocus(input); frame++)
+    await new Promise(resolve => requestAnimationFrame(resolve))
+  input.focus()
+  input.select()
+}
+
+// The platforms are one radio group: one tab stop on the checked platform,
+// and the arrow keys, Home, and End move the choice (WAI-ARIA radio group).
+const SETUP_METHOD_KEY_STEPS: Record<string, (index: number, count: number) => number> = {
+  ArrowRight: index => index + 1,
+  ArrowDown: index => index + 1,
+  ArrowLeft: index => index - 1,
+  ArrowUp: index => index - 1,
+  Home: () => 0,
+  End: (_, count) => count - 1,
+}
+
+function moveSetupMethod(event: KeyboardEvent, current: IndexNowSetupMethod) {
+  const step = SETUP_METHOD_KEY_STEPS[event.key]
+  if (!step)
+    return
+  event.preventDefault()
+  const ids = INDEXNOW_SETUP_METHODS.map(method => method.id)
+  const next = ids[(step(ids.indexOf(current), ids.length) + ids.length) % ids.length]!
+  pickedMethod.value = next
+  const group = (event.currentTarget as HTMLElement | null)?.closest('[role="radiogroup"]')
+  group?.querySelector<HTMLElement>(`[data-method="${next}"]`)?.focus()
 }
 
 function openKeyEditor() {
@@ -467,7 +504,7 @@ async function saveKey() {
     editingKey.value = false
     customAddressOpen.value = false
   }
-  action.value = { _tag: 'message', message: 'Key saved. Publish the key file, then verify it.' }
+  action.value = { _tag: 'message', message: pluginPublishesKey.value ? INDEXNOW_WORDPRESS_COPY.saved : 'Key saved. Publish the key file, then verify it.' }
 }
 
 async function completeVerification(
@@ -759,7 +796,10 @@ function formatDate(value: string) {
               </UiButton>
             </template>
           </UiAlert>
-          <p class="mb-4 text-sm text-muted">
+          <p v-if="pluginPublishesKey" class="mb-4 text-sm text-muted">
+            {{ INDEXNOW_WORDPRESS_COPY.lead }}
+          </p>
+          <p v-else class="mb-4 text-sm text-muted">
             Host a one-line text file at <span class="font-mono text-default">https://{{ setup.host }}/&lt;key&gt;.txt</span>, then save and verify it here.
           </p>
           <p v-if="!canWrite" class="mb-4 text-sm text-muted">
@@ -767,7 +807,7 @@ function formatDate(value: string) {
           </p>
 
           <form v-if="showKeyForm" class="space-y-5" novalidate @submit.prevent="saveKey">
-            <div v-if="draft._tag === 'ready'" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-elevated px-3.5 py-2.5">
+            <div v-if="draft._tag === 'ready' && !pluginPublishesKey" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-elevated px-3.5 py-2.5">
               <div class="min-w-0">
                 <p class="text-xs font-medium text-muted">
                   Your generated key file
@@ -804,9 +844,12 @@ function formatDate(value: string) {
                   type="button"
                   role="radio"
                   :aria-checked="setupMethod === method.id"
+                  :tabindex="setupMethod === method.id ? 0 : -1"
+                  :data-method="method.id"
                   class="flex min-h-11 cursor-pointer flex-col gap-1.5 rounded-lg border p-3.5 text-left transition-colors"
-                  :class="setupMethod === method.id ? 'border-primary bg-elevated/60' : 'border-default bg-default hover:bg-elevated/30'"
+                  :class="setupMethod === method.id ? 'border-primary bg-elevated' : 'border-default bg-default hover:border-accented'"
                   @click="pickedMethod = method.id"
+                  @keydown="moveSetupMethod($event, method.id)"
                 >
                   <div class="flex items-center justify-between gap-2">
                     <span class="flex min-w-0 items-center gap-2">
@@ -917,8 +960,8 @@ function formatDate(value: string) {
               </div>
             </UiDisclosure>
 
-            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-default pt-4">
-              <p class="text-sm text-muted">
+            <div class="flex flex-wrap items-center gap-3 border-t border-default pt-4" :class="pluginPublishesKey ? 'justify-end' : 'justify-between'">
+              <p v-if="!pluginPublishesKey" class="text-sm text-muted">
                 Once deployed, save the key to verify it is live.
               </p>
               <div class="flex flex-wrap items-center gap-2">
@@ -965,7 +1008,7 @@ function formatDate(value: string) {
               </template>
             </UiAlert>
             <p v-else class="text-sm text-muted">
-              Publish a UTF-8 text file containing only your key at this URL, then verify it.
+              {{ pluginPublishesKey ? INDEXNOW_WORDPRESS_COPY.verify : 'Publish a UTF-8 text file containing only your key at this URL, then verify it.' }}
             </p>
             <div class="flex flex-wrap items-center gap-2">
               <UiButton
@@ -1073,7 +1116,7 @@ function formatDate(value: string) {
                 {{ setup.host }}/&lt;key&gt;.txt
               </p>
               <p class="mt-1.5 text-sm text-muted">
-                Once your key file verifies, Request Indexing turns on automatic sending for sitemap updates.
+                {{ pluginPublishesKey ? INDEXNOW_WORDPRESS_COPY.rail : 'Once your key file verifies, Request Indexing turns on automatic sending for sitemap updates.' }}
               </p>
             </div>
 

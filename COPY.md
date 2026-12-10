@@ -221,6 +221,7 @@ Engine contracts own IndexNow and Submission Receipt terms.
 | Platform choices | Coding agent · Paste one prompt to create, deploy, and check the file. / Lovable / Bolt / v0 · Paste one prompt into your AI builder. No terminal needed. / WordPress · A plugin publishes the key file. No file upload needed. / Add file yourself, with the key file path |
 | WordPress steps | 1. In WordPress, install the official IndexNow plugin. If you use Rank Math, turn on its Instant Indexing module instead. 2. Copy the IndexNow API key from the plugin settings. The plugin publishes the key file for you. 3. Paste that key here, select Save key, then select Verify key. |
 | WordPress paste action | Paste plugin key. It opens the key field and selects the generated key |
+| WordPress lines | Your WordPress plugin publishes the key file. Paste the plugin key below, then save and verify it. · Key saved. Your plugin publishes the key file, so verify it now. · Your plugin publishes the key file at this URL. Verify it here. · Once your plugin key verifies, Request Indexing turns on automatic sending for sitemap updates. · They replace the key file lines, so WordPress shows no generated key file and no deploy line |
 | Key location label | Key location |
 | Save action | Save key |
 | Verify action | Verify key |
@@ -261,13 +262,12 @@ verified and the switch is off; nothing else changes the switch for the reader. 
 500 URLs a day per Site, but no contract constant exports that number, so no string states it.
 Never say that an engine indexed or crawled a URL that automatic sending sent.
 
-The page asks for the platform first, as gscdump.com does (harlan-zw/gscdump.com#1763).
-It opens on WordPress when the host probe finds WordPress: a generator tag, theme or core assets, or a known SEO plugin.
-When the homepage refuses the probe, it also opens on WordPress when the Site's sitemaps are WordPress sitemaps: `wp-sitemap.xml`, a sitemap under `/wp-content/`, or the `post-sitemap.xml` and `page-sitemap.xml` pair.
-It opens on Lovable / Bolt / v0 for a chat builder hostname.
-A found SEO plugin adds its own note above the platforms. WordPress with no known plugin adds no note, because the WordPress steps say what to install.
-Every other host opens on Coding agent. A platform the reader chooses wins over the host probe.
-Blogger, Canva, Wix, and WordPress.com hosts cannot serve a root key file. They keep their own notice and get no platform choice.
+The page asks for the platform first:
+
+- It opens on WordPress when the host probe finds WordPress: a generator tag, theme or core assets, or a known SEO plugin. When the homepage refuses the probe, WordPress sitemaps also open it: `wp-sitemap.xml`, a sitemap under `/wp-content/`, or the `post-sitemap.xml` and `page-sitemap.xml` pair.
+- It opens on Lovable / Bolt / v0 for a chat builder hostname, and on Coding agent for every other host. A platform the reader chooses wins over the host probe.
+- A found SEO plugin adds its own note above the platforms. WordPress with no known plugin adds no note, because the WordPress steps say what to install.
+- Blogger, Canva, Wix, and WordPress.com hosts cannot serve a root key file. They keep their own notice and get no platform choice.
 
 IndexNow reason codes use the corrective-action strings in the IndexNow page.
 Each string names the failed step and the next action.
