@@ -16,12 +16,15 @@ import { ConnectSearchConsoleButton, IndexingCohortList, IndexingCoverageTrend, 
 import { INDEXING_OVERVIEW_URLS_LIMIT } from '#layers/indexing/app/composables/useRequestIndexingSource'
 import { PRO_INDEXING_COPY_OVERRIDES } from '#layers/indexing/app/pro-indexing'
 import { formatIndexingFreshness, resolveIndexingFreshness } from '#layers/indexing/app/utils/indexing-freshness'
+import { resolveIndexingOverviewError } from '#layers/indexing/app/utils/indexing-overview-error'
 import { describeUnavailableInspectionStages, resolveInspectionStages } from '#layers/indexing/app/utils/indexing-stages'
 import { requestIndexingTrustGate } from '#layers/indexing/app/utils/indexing-trust'
 import { selectDefaultSitemapPath } from '#layers/indexing/app/utils/sitemap-default'
 import { sitemapLivenessSchema } from '#layers/indexing/shared/contracts/sitemap-liveness'
 import { diagnoseIndexing } from '#layers/indexing/shared/indexing-diagnosis'
+import { detectCrossHostSitemapTarget } from '#layers/indexing/shared/sitemap-error'
 import ProSiteSetupOffers from '#layers/pro-gsc/app/components/overview/ProSiteSetupOffers.vue'
+import ProGscSyncAlert from '#layers/pro-gsc/app/components/pro/ProGscSyncAlert.vue'
 import ProSiteHoldCard from '#layers/pro-gsc/app/components/pro/ProSiteHoldCard.vue'
 import {
   useProGscdump,
@@ -40,10 +43,13 @@ definePageMeta({
   icon: 'i-lucide-layout-dashboard',
 })
 
-const { siteId, site, siteName, gscdumpSiteId, isNotConnected, isRefused: siteIsRefused, isAwaitingLink: siteIsAwaitingLink, isPermissionLost: siteIsPermissionLost, isLifecycleSettled, hold, gscData, gscStatusError, refreshGscStatus } = useSite('Indexing')
+const { siteId, site, siteStatus, refreshSite, siteName, gscdumpSiteId, isNotConnected, isRefused: siteIsRefused, isAwaitingLink: siteIsAwaitingLink, isPermissionLost: siteIsPermissionLost, isLifecycleSettled, hold, gscData, gscError, gscStatusError, refreshGscStatus } = useSite('Indexing')
 const isRefused = computed(() => Boolean(siteIsRefused?.value || (!gscdumpSiteId.value && site.value?.syncStatus === 'refused')))
 const isAwaitingLink = computed(() => Boolean(siteIsAwaitingLink?.value && !isRefused.value && !gscdumpSiteId.value))
 const isPermissionLost = computed(() => Boolean(siteIsPermissionLost?.value || gscData.value?.permissionLost))
+const route = useRoute()
+const reconnectHref = computed(() => `/auth/integrations/gsc/connect?returnTo=${encodeURIComponent(route.fullPath)}`)
+const signInHref = computed(() => `/login?redirect=${encodeURIComponent(route.fullPath)}`)
 const proFetch = useProFetch()
 const toast = useToast()
 const teamPolicy = useTeamPolicy(() => site.value?.teamId)
@@ -107,19 +113,19 @@ const {
   status: diagnosticsStatus,
   error: diagnosticsError,
   refresh: refreshDiagnostics,
-} = useProGscdumpIndexingDiagnostics(computed(() => gscdumpSiteId.value ?? ''))
+} = useProGscdumpIndexingDiagnostics(computed(() => gscdumpSiteId.value ?? ''), { dedupe: 'defer' })
 const {
   data: sitemapsData,
   status: sitemapsStatus,
   error: sitemapsError,
   refresh: refreshSitemaps,
-} = useProGscdumpSitemaps(computed(() => gscdumpSiteId.value ?? undefined))
+} = useProGscdumpSitemaps(computed(() => gscdumpSiteId.value ?? undefined), { dedupe: 'defer' })
 const {
   data: indexingUrlsData,
   status: indexingUrlsStatus,
   error: indexingUrlsError,
   refresh: refreshIndexingUrls,
-} = useProGscdumpIndexingUrls(computed(() => gscdumpSiteId.value ?? ''), { limit: INDEXING_OVERVIEW_URLS_LIMIT })
+} = useProGscdumpIndexingUrls(computed(() => gscdumpSiteId.value ?? ''), { limit: INDEXING_OVERVIEW_URLS_LIMIT }, { dedupe: 'defer' })
 
 const summary = computed(() => diagnosticsData.value?.summary)
 const diagnosisMeta = computed(() => diagnosticsData.value?.meta)
@@ -203,34 +209,77 @@ const overviewError = computed<'diagnosis' | 'sitemap' | 'coverage' | 'sitemap-c
     return 'coverage'
   return sitemapSourceFailed.value ? 'sitemap-collection' : null
 })
+const overviewErrorCause = computed<unknown>(() => {
+  if (overviewError.value === 'diagnosis')
+    return diagnosticsError.value
+  if (overviewError.value === 'sitemap')
+    return sitemapsError.value
+  if (overviewError.value === 'coverage')
+    return gscError?.value ?? null
+  return null
+})
 // A successful read of empty snapshots cannot establish absence after the
 // authoritative source failed. Previously observed inspections remain useful.
 const hasRequiredOverviewEvidence = computed(() =>
   !!summary.value && !!sitemapsData.value && (!sitemapSourceFailed.value || inspectedCount.value > 0),
 )
-const overviewErrorTitle = computed(() => (
-  overviewError.value === 'diagnosis'
-    ? 'Indexing diagnosis failed to load'
-    : overviewError.value === 'sitemap'
-      ? 'Sitemap evidence failed to load'
-      : overviewError.value === 'sitemap-collection'
-        ? 'Latest sitemap collection failed'
-        : 'Indexing coverage failed to load'
-))
-const overviewErrorAction = computed(() => overviewError.value === 'sitemap-collection' ? 'Refresh status' : 'Retry loading')
+const retryingOverview = ref(false)
+const retryAttempts = ref(0)
+watch([overviewError, siteId], ([nextError], [, prevSiteId]) => {
+  if (!nextError || siteId.value !== prevSiteId)
+    retryAttempts.value = 0
+})
 async function retryOverview() {
-  await Promise.all([
-    refreshGscStatus(),
-    refreshDiagnostics(),
-    refreshSitemaps(),
-    refreshIndexingUrls(),
-    refreshIndexingProgress(),
-  ])
+  if (retryingOverview.value)
+    return
+  retryingOverview.value = true
+  try {
+    if (!site.value)
+      await refreshSite?.()
+    await Promise.all([
+      refreshGscStatus(),
+      refreshDiagnostics(),
+      refreshSitemaps(),
+      refreshIndexingUrls(),
+      refreshIndexingProgress(),
+    ])
+    if (overviewError.value)
+      retryAttempts.value++
+  }
+  finally {
+    retryingOverview.value = false
+  }
 }
+
+const registeredSiteHost = computed(() =>
+  site.value?.domain || site.value?.url || sitemapsData.value?.meta?.siteUrl || null,
+)
+// Same check as the Sitemaps page: when every active sitemap lives on another
+// host (such as an apex that redirects to www), no URL in them is inspected
+// for this Site. Say so here, so the waiting state has a cause.
+const crossHostTarget = computed(() => detectCrossHostSitemapTarget({
+  siteHost: registeredSiteHost.value,
+  sitemapStatus: gscData.value?.sitemapStatus ?? null,
+  sitemaps: sitemapsData.value?.sitemaps ?? null,
+}))
+
+// gscdump's sync failed. Permission lost has its own alert above.
+const syncFailed = computed(() => gscData.value?.syncStatus === 'error' && !isPermissionLost.value)
+// With no URL inspected yet, a known cause replaces the waiting card and the
+// URL preview, so the page names one cause. Before, a cross-host Site showed
+// "Sitemaps point to" above "Google has not inspected any URLs yet".
+const overviewBlockedBy = computed<'cross-host' | 'first-sync-failed' | null>(() => {
+  // A failed read keeps its own alert and retry.
+  if (inspectedCount.value > 0 || overviewError.value)
+    return null
+  if (crossHostTarget.value)
+    return 'cross-host'
+  return syncFailed.value && (gscData.value?.daysSynced ?? 0) === 0 ? 'first-sync-failed' : null
+})
 
 const primarySitemap = computed(() => {
   const preferredPath = selectDefaultSitemapPath(scopedSitemaps.value, {
-    siteHost: site.value?.domain || site.value?.url || sitemapsData.value?.meta?.siteUrl || null,
+    siteHost: registeredSiteHost.value,
   })
   return (preferredPath ? scopedSitemaps.value.find(sitemap => sitemap.path === preferredPath) : null)
     ?? scopedSitemaps.value[0]
@@ -335,7 +384,8 @@ const overviewModel = computed(() => {
 const overviewLoading = computed(() =>
   !overviewModel.value
   && !overviewError.value
-  && ((!isLifecycleSettled.value && !!gscdumpSiteId.value)
+  && ((!site.value && (siteStatus?.value === 'pending' || siteStatus?.value === 'idle'))
+    || (!isLifecycleSettled.value && !!gscdumpSiteId.value)
     || [diagnosticsStatus.value, sitemapsStatus.value].some(status => status === 'pending' || status === 'idle')),
 )
 const diagnosisAlertCard = computed(() =>
@@ -581,16 +631,20 @@ const diagnosisFreshness = computed(() => {
     return age ? `refreshing · ${age}` : 'refreshing'
   return age
 })
-const overviewErrorDescription = computed(() => {
-  if (overviewError.value === 'sitemap-collection') {
-    return overviewModel.value
-      ? 'Showing the last available indexing evidence. Refresh status to check for changes.'
-      : 'Sitemap collection failed. Refresh status to check for changes.'
-  }
-  return overviewModel.value
-    ? 'Showing the last available indexing evidence. Retry to refresh it.'
-    : 'Required indexing evidence could not be loaded. Retry to rebuild the diagnosis.'
+const overviewErrorView = computed(() => {
+  if (!overviewError.value)
+    return null
+  return resolveIndexingOverviewError({
+    kind: overviewError.value,
+    error: overviewErrorCause.value,
+    hasSnapshot: !!overviewModel.value,
+    online: typeof navigator === 'undefined' ? true : navigator.onLine,
+    retryAttempts: retryAttempts.value,
+  })
 })
+const overviewErrorTitle = computed(() => overviewErrorView.value?.title ?? '')
+const overviewErrorDescription = computed(() => overviewErrorView.value?.description ?? '')
+const overviewErrorAction = computed(() => overviewErrorView.value?.actionLabel ?? 'Retry loading')
 </script>
 
 <template>
@@ -661,13 +715,31 @@ const overviewErrorDescription = computed(() => {
           data-testid="indexing-permission-lost-alert"
         >
           <template #action>
-            <UiButton purpose="secondary" size="xs" class="min-h-11" @click="retryOverview">
+            <UiButton purpose="secondary" size="xs" class="min-h-11" :loading="retryingOverview" :disabled="retryingOverview" @click="retryOverview">
               Retry
             </UiButton>
           </template>
         </UiAlert>
       </div>
-      <ProFirstSiteReport v-if="gscdumpSiteId && !overviewLoading && overviewModel?._tag !== 'diagnosis'" :site-id="siteId" class="mb-6" />
+      <div v-if="syncFailed" class="mb-6" data-testid="indexing-sync-alert">
+        <ProGscSyncAlert :site-id="siteId" />
+      </div>
+      <div v-if="crossHostTarget" class="mb-6">
+        <UiAlert
+          status="warning"
+          icon="caution"
+          :title="`Sitemaps point to ${crossHostTarget.targetHost}`"
+          :description="crossHostTarget.description"
+          data-testid="indexing-cross-host-alert"
+        >
+          <template v-if="overviewBlockedBy === 'cross-host'" #action>
+            <UiButton :to="sitemapsRoute" purpose="secondary" size="xs" trailing-icon="next" class="min-h-11">
+              View sitemaps
+            </UiButton>
+          </template>
+        </UiAlert>
+      </div>
+      <ProFirstSiteReport v-if="gscdumpSiteId && !overviewBlockedBy && !overviewLoading && overviewModel?._tag !== 'diagnosis'" :site-id="siteId" class="mb-6" />
       <div v-if="overviewError && overviewModel" class="mb-6">
         <UiAlert
           status="warning"
@@ -675,14 +747,33 @@ const overviewErrorDescription = computed(() => {
           :description="overviewErrorDescription"
         >
           <template #action>
-            <UiButton purpose="secondary" size="xs" class="min-h-11" @click="retryOverview">
+            <UiButton
+              v-if="overviewErrorView?.action === 'reconnect'"
+              :to="reconnectHref"
+              external
+              purpose="secondary"
+              size="xs"
+              class="min-h-11"
+            >
+              {{ overviewErrorAction }}
+            </UiButton>
+            <UiButton
+              v-else-if="overviewErrorView?.action === 'sign-in'"
+              :to="signInHref"
+              purpose="secondary"
+              size="xs"
+              class="min-h-11"
+            >
+              {{ overviewErrorAction }}
+            </UiButton>
+            <UiButton v-else purpose="secondary" size="xs" class="min-h-11" :loading="retryingOverview" :disabled="retryingOverview" @click="retryOverview">
               {{ overviewErrorAction }}
             </UiButton>
           </template>
         </UiAlert>
       </div>
 
-      <ProPageZone tier="primary" first :aria-busy="overviewLoading">
+      <ProPageZone v-if="!overviewBlockedBy" tier="primary" first :aria-busy="overviewLoading">
         <IndexingDiagnosisPanel
           v-if="overviewModel"
           :class="{ 'diagnosis-alert-card': diagnosisAlertCard }"
@@ -711,7 +802,26 @@ const overviewErrorDescription = computed(() => {
           :description="overviewErrorDescription"
         >
           <template #action>
-            <UiButton purpose="secondary" size="xs" class="min-h-11" @click="retryOverview">
+            <UiButton
+              v-if="overviewErrorView?.action === 'reconnect'"
+              :to="reconnectHref"
+              external
+              purpose="secondary"
+              size="xs"
+              class="min-h-11"
+            >
+              {{ overviewErrorAction }}
+            </UiButton>
+            <UiButton
+              v-else-if="overviewErrorView?.action === 'sign-in'"
+              :to="signInHref"
+              purpose="secondary"
+              size="xs"
+              class="min-h-11"
+            >
+              {{ overviewErrorAction }}
+            </UiButton>
+            <UiButton v-else purpose="secondary" size="xs" class="min-h-11" :loading="retryingOverview" :disabled="retryingOverview" @click="retryOverview">
               {{ overviewErrorAction }}
             </UiButton>
           </template>
@@ -732,14 +842,14 @@ const overviewErrorDescription = computed(() => {
           description="No diagnosis could be built from the current evidence. Retry the indexing checks."
         >
           <template #action>
-            <UiButton purpose="secondary" size="xs" class="min-h-11" @click="retryOverview">
+            <UiButton purpose="secondary" size="xs" class="min-h-11" :loading="retryingOverview" :disabled="retryingOverview" @click="retryOverview">
               Retry
             </UiButton>
           </template>
         </UiAlert>
       </ProPageZone>
 
-      <ProPageZone v-if="overviewLoading" tier="secondary" aria-busy="true">
+      <ProPageZone v-if="overviewLoading && !overviewBlockedBy" tier="secondary" aria-busy="true">
         <ProSecondaryGrid layout="wide-narrow">
           <UiCard title="Why pages stop" size="sm">
             <div class="space-y-4">

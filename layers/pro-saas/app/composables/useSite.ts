@@ -18,7 +18,7 @@ export function useSite(pageTitle?: string) {
   const route = useRoute()
   const siteId = computed(() => readSiteRouteId(route.params) ?? '')
 
-  const { site, siteStatus } = useProSiteInjection(siteId)
+  const { site, siteStatus, refreshSite } = useProSiteInjection(siteId)
 
   const gscdumpSiteId = computed(() => site.value?.gscdumpSiteId)
 
@@ -34,7 +34,7 @@ export function useSite(pageTitle?: string) {
     }
   })
 
-  const { isNotConnected, isRefused, isAwaitingLink, isPermissionLost, isLifecycleSettled, isReady, isProcessing, isFullySynced, hold, data: gscData, hasError: gscStatusError, refresh: refreshGscStatus } = useProGscStatus(siteId)
+  const { isNotConnected, isRefused, isAwaitingLink, isPermissionLost, isLifecycleSettled, isReady, isProcessing, isFullySynced, hold, data: gscData, error: gscError, hasError: gscStatusError, refresh: refreshGscStatus } = useProGscStatus(siteId)
 
   if (pageTitle) {
     useSeoMeta({ title: () => `${pageTitle} - ${siteName.value}` })
@@ -44,6 +44,7 @@ export function useSite(pageTitle?: string) {
     siteId,
     site,
     siteStatus,
+    refreshSite,
     gscdumpSiteId,
     siteName,
     isNotConnected,
@@ -58,6 +59,7 @@ export function useSite(pageTitle?: string) {
     /** Why gscdump holds the Site before its first import, or null. */
     hold,
     gscData,
+    gscError,
     gscStatusError,
     refreshGscStatus,
   }

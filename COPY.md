@@ -217,6 +217,10 @@ Engine contracts own IndexNow and Submission Receipt terms.
 | Generate action | Generate key |
 | Download action | Download key file |
 | Download instruction | Download the key file, publish it at the key location, then save and verify the key. |
+| Platform question | Where do you build this Site? · Above the platform choices. `layers/indexing/shared/indexnow-onboarding.ts` holds the platform strings |
+| Platform choices | Coding agent · Paste one prompt to create, deploy, and check the file. / Lovable / Bolt / v0 · Paste one prompt into your AI builder. No terminal needed. / WordPress · A plugin publishes the key file. No file upload needed. / Add file yourself, with the key file path |
+| WordPress steps | 1. In WordPress, install the official IndexNow plugin. If you use Rank Math, turn on its Instant Indexing module instead. 2. Copy the IndexNow API key from the plugin settings. The plugin publishes the key file for you. 3. Paste that key here, select Save key, then select Verify key. |
+| WordPress paste action | Paste plugin key. It opens the key field and selects the generated key |
 | Key location label | Key location |
 | Save action | Save key |
 | Verify action | Verify key |
@@ -226,6 +230,8 @@ Engine contracts own IndexNow and Submission Receipt terms.
 | Receipt explanation | A receipt records the notification outcome. Search engines decide whether to index each URL. |
 | Empty receipts | No submission receipts yet |
 | Empty receipts detail | Verify your key, then submit your new or changed URLs. |
+| Empty receipts detail, verified, automatic sending off | Turn on automatic sending, or submit URLs above. |
+| Empty receipts detail, verified, automatic sending on | Receipts appear after a sitemap update finds changed URLs, or after you submit URLs above. |
 | Verification required | Verify your key before submitting URLs. |
 | Missing site | Connect this Site before setting up IndexNow. |
 | Fleet status read failure | Unavailable right now |
@@ -254,6 +260,13 @@ Automatic sending is gscdump.com ADR-0031. The verify action turns it on when a 
 verified and the switch is off; nothing else changes the switch for the reader. gscdump caps it at
 500 URLs a day per Site, but no contract constant exports that number, so no string states it.
 Never say that an engine indexed or crawled a URL that automatic sending sent.
+
+The page asks for the platform first, as gscdump.com does (harlan-zw/gscdump.com#1763).
+It opens on WordPress when the host probe finds WordPress: a generator tag, theme or core assets, or a known SEO plugin.
+It opens on Lovable / Bolt / v0 for a chat builder hostname.
+A found SEO plugin adds its own note above the platforms. WordPress with no known plugin adds no note, because the WordPress steps say what to install.
+Every other host opens on Coding agent. A platform the reader chooses wins over the host probe.
+Blogger, Canva, Wix, and WordPress.com hosts cannot serve a root key file. They keep their own notice and get no platform choice.
 
 IndexNow reason codes use the corrective-action strings in the IndexNow page.
 Each string names the failed step and the next action.
@@ -320,6 +333,9 @@ They replace older SDK and report descriptions for these two issue types.
 | Search Console collection failure | Search Console collection failed | Failed collection alert |
 | Search Console collection failure help | Search Console data collection failed. Refresh status to check for changes. | Failed collection alert |
 | Search Console status refresh | Refresh status | Failed collection alert action |
+| First sync failure | The first sync could not finish | Failed collection alert, when no day has synced. Also on the Site's Indexing page |
+| First sync failure help | Refresh status to check for changes. If the sync still fails, reconnect Google. | Failed collection alert, when no day has synced. An engine code in `lastError`, such as `registered-host-onboarding-failed`, is never shown |
+| First sync failure action | Reconnect Google | Failed collection alert, when no day has synced |
 | Search Console pages empty period | No page data was returned for this period. Try a wider date range. | Pages without rows or active filters |
 | Search Console queries empty period | No query data was returned for this period. Try a wider date range. | Queries without rows or active filters |
 | Search Console countries empty period | No country data was returned for this period. Try a wider date range. | Countries without rows or active filters |
@@ -662,7 +678,10 @@ it here.
 
 The Connect Google step, the signup page, and the return from Google's consent screen.
 Show the read scope before Google access. On the Connect Google step, a consent preview card
-shows what Google will ask for, which Google account to choose, and how to remove access, above the Connect button. Its Read-only
+shows what Google will ask for, which Google account to choose, and how to remove access, above the Connect button.
+Google shows the Search Console scope as a checkbox, and a reader who leaves it unticked returns with no Search Console access.
+So the preview draws that checkbox ticked and marked Required, as gscdump.com does (harlan-zw/gscdump.com#1762).
+Show the cue only where the connect link asks for the Search Console scope. Sign-in asks for no Search Console scope, so it shows no cue. Its Read-only
 chip states the access, so no sentence repeats it. The step guide states what Request Indexing
 changes. The step has no disclosure rows. Strings live in `layers/pro-saas/shared/gsc-connect-copy.ts`.
 
@@ -672,7 +691,9 @@ changes. The step has no disclosure rows. Strings live in `layers/pro-saas/share
 | Opening account or dashboard | Opening Request Indexing… |
 | URL Inspection example heading | What you can check |
 | Signup description | See which pages Google indexed and why others are missing. Start free. |
-| Consent preview lead | Google will ask you to allow |
+| Consent preview lead | On Google's next screen, tick this box before you select Continue: · Above a picture of Google's Search Console checkbox, ticked. Continue is the name of Google's button |
+| Consent preview lead, scope missing | Google left this box unticked. Tick it before you select Continue: · Only after Google returned a grant without the Search Console scope. The Connect scope missing alert stays above it |
+| Consent preview required chip | Required · Beside the scope line, in the warning colour |
 | Consent preview chip | Read-only |
 | Consent preview scope | View Search Console data for your verified sites. Google's own description of the `webmasters.readonly` scope, verbatim, from Google's OAuth 2.0 scopes page. Change it only when Google does |
 | Consent preview account choice | the Google account sentence in Agent setup assets, verbatim. Under the scope line, because Google's screen offers every signed-in Google account |
@@ -744,7 +765,7 @@ The last step shows its guide only when the Team has a Site.
 | --- | --- | --- | --- | --- |
 | Agent setup | Why start with an agent | Ask about your pages in the chat you already use. | Two questions: How many of my pages has Google indexed? · Which pages did Google leave out, and why? | Your agent signs in to gscdump, the engine behind Request Indexing. Use the same Google account for both. · The Setup prompt holds no API key, cookie, or token. |
 | Connect Google | Why connect Google | Google reports its verdict for each page in Search Console. | none: the consent preview and the example sit in the step | the Search Console access sentence in Truth rules, verbatim · FAQ 5's answer in Landing page assets, verbatim |
-| Connect Sites | What a Site is | One website, from a verified Search Console property. | Example, the landing page's Example card label, then one row: /pricing · Crawled - currently not indexed (VERIFIED-CLAIMS GSC-API-01) | gscdump then syncs the Site and inspects its sitemap URLs, within your Free allowance. · You can connect more Sites later from your dashboard. |
+| Connect Sites | What a Site is | One website, from a verified Search Console property. | Example, the landing page's Example card label, then one row: /pricing · Crawled - currently not indexed (VERIFIED-CLAIMS GSC-API-01) | Request Indexing then inspects the Site's sitemap URLs, within your Free allowance. · You can connect more Sites later from your dashboard. |
 | Finish setup | Saved verdicts come first | The report reads saved Google verdicts first. That read uses no URL Inspections. | none: the First Site report is the step | This report inspects more URLs only when you approve it. · After setup, the Indexing page of each Site lists its saved verdicts. |
 
 ## First Site report
@@ -838,6 +859,11 @@ These surfaces show the no-property state, each with the same title and the same
 | Every property connected | Every property in this Google account is already connected. Add and verify another site here, or add it in Search Console and refresh this list. |
 | Unverified property | Unverified for this Google account. Select Verify here, or verify it in Search Console and refresh the list. |
 | Unverified property, action | Verify |
+| Apex and www pair, badge | Recommended. On the row the other host permanently redirects to. With no redirect, on the Domain property, else on the www row |
+| Apex and www pair, notice | Search Console lists {host} and {sibling}. Request Indexing inspects only the host you connect. Connect the host your site redirects to. |
+| Single property, detail | This Google account has one verified Search Console property. Above its action, when the list has exactly one verified row and it is no preview mirror. Every other row stays below. Ported from gscdump.com #1681 |
+| Single property, action | Connect {domain} |
+| Path-scoped property | This property covers only the URLs that start with {siteUrl}. Under a URL-prefix property with a path |
 | Address field help | For a subdomain of one of your properties, type its address. |
 | Refused, not connected | Connect Google Search Console before you connect a Site. Request Indexing reads each Site from its Search Console property. |
 | Refused, no property | This Google account has no Search Console property, so {domain} is not connected. Add the site in Search Console, or connect a different Google account. |
@@ -909,7 +935,7 @@ The goals question and its options are Request Indexing's own, in `layers/pro-sa
 | Asset | String |
 | --- | --- |
 | Card heading | About you |
-| Card detail | Optional. Your answers help us improve Request Indexing. |
+| Card detail | Optional. Your answers set your next steps after setup and help us improve Request Indexing. |
 | Role question | What best describes you? |
 | Role options | Solo developer, Site or business owner, Agency or freelancer, In-house team, Building an SEO tool, Something else |
 | Site count question | How many websites do you look after? |
@@ -927,6 +953,34 @@ The goals question and its options are Request Indexing's own, in `layers/pro-sa
 | Admin heading | Onboarding Answers |
 | Admin explanation | Self-reported answers from the optional About you card. Unanswered questions are not counted. |
 | Admin free text | Anything else |
+
+## About you handoff
+
+The last setup step turns the About you answers into next steps for the Site in the First Site report, as gscdump.com does (harlan-zw/gscdump.com#1766).
+It shows only when the reader answered About you. `layers/pro-saas/app/utils/about-you-handoff.ts` holds the strings and the rules.
+Each goal opens one screen for that Site. A next step finishes setup, then opens its screen.
+Get new pages indexed reuses the IndexNow Setup offer, and Watch indexing across many sites reuses Connect another Site, verbatim.
+A reader with 6 to 20 or 21+ sites also gets Connect another Site. A host that cannot serve a key file gets no IndexNow step.
+A reader who chose an agent also gets up to three questions for it. A reader new to SEO gets plain words instead of Google's terms.
+Every question ends with the saved-verdicts sentence, so a question pasted alone spends no URL Inspection.
+Request Indexing has no MCP server of its own: the agent reads gscdump's, set up by Agent setup.
+
+| Asset | String |
+| --- | --- |
+| Heading | Next steps for {host} |
+| Detail | We chose these from your About you answers. |
+| Why not indexed step | See why pages are not indexed · Read the reason Google gives for each page that is not indexed. · Open Indexing |
+| Launch step | Find the pages Google does not index · Recovery groups the pages Google does not index, so you can decide which to keep. · Open Recovery |
+| New pages step | the IndexNow Setup offer, verbatim: Send pages with IndexNow · its body · Set up IndexNow |
+| Many sites step | the Connect another Site Setup offer, verbatim |
+| Questions heading | Ask {agent} about {host}. `{agent}` is Claude, ChatGPT, Gemini, or "your coding agent" |
+| Questions detail | After you set up {agent}, paste a question into the same chat. |
+| Question, not indexed | Which pages on {host} are not indexed, and what reason does Google give for each? · plain: Which pages on {host} are missing from Google, and what reason does Google give? |
+| Question, new pages | Which pages on {host} are discovered or crawled but not indexed yet? · plain: Which pages on {host} has Google found but not added yet? |
+| Question, launch | Which pages on {host} redirect, return an error, or have another canonical in Google's verdicts? · plain: Which pages on {host} does Google say are moved or broken? |
+| Question, many sites | Which of my Sites has the most pages that are not indexed? · plain: Which of my Sites has the most pages missing from Google? |
+| Saved-verdicts sentence | Use saved URL Inspection verdicts only. |
+| Copy action | Copy question / Question copied |
 
 ## Dashboard shell assets
 
@@ -1016,6 +1070,17 @@ The header chip shows the selected Site’s first Search Console sync, sitemap a
 | --- | --- |
 | Navigation | Open Indexing and choose your Site. Select Submissions, then Submit with IndexNow: |
 | After setup | After that, Request Indexing sends your new and changed pages for you. Each engine still decides what it indexes. |
+
+## First verdicts email assets
+
+Template: `layers/pro-saas/server/emails/first-verdicts/00-first-verdicts.md`. The reason and its fix are Reason 1 to 5 above, word for word. A paragraph whose value is missing is left out.
+
+| Asset | String |
+| --- | --- |
+| Subject | Google's first verdicts for {domain} |
+| Count line | Indexed: {indexed} of {inspected} inspected URLs. |
+| Reason line | The most common reason, for {count} URLs: {reason} · The fix I try first: {fix} · Both left out when every inspected URL is indexed |
+| Agent line | If {chat app} is connected, ask it about the verdict for any URL on {domain}. · Claude, ChatGPT, or Gemini only, from the latest Agent setup choice. Left out for a coding agent, Skip agent setup, or no choice |
 
 ## Team invitation email assets
 

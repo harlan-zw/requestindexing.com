@@ -48,6 +48,47 @@ describe('selectDefaultSitemapPath', () => {
     ], { siteHost: 'www.example.com' })).toBe('https://example.com/sitemap.xml')
   })
 
+  it('ranks a stale empty sitemap with warnings after live populated sitemaps', () => {
+    expect(selectDefaultSitemapPath([
+      { path: 'https://www.studio-example.de/sitemap.xml', isIndex: true, urlCount: 0, errors: 0, warnings: 1, lastDownloaded: '2021-01-13T00:00:00.000Z' },
+      { path: 'https://www.studio-example.de/sitemap-pages.xml', isIndex: false, urlCount: 40, errors: 0, warnings: 0, lastDownloaded: '2026-12-09T00:00:00.000Z' },
+      { path: 'https://www.studio-example.de/sitemap-posts.xml', isIndex: false, urlCount: 120, errors: 0, warnings: 0, lastDownloaded: '2026-12-09T00:00:00.000Z' },
+    ], { siteHost: 'www.studio-example.de' })).toBe('https://www.studio-example.de/sitemap-posts.xml')
+  })
+
+  it('keeps warning priority for an empty sitemap downloaded within 180 days of the newest', () => {
+    expect(selectDefaultSitemapPath([
+      { path: 'https://www.studio-example.de/sitemap.xml', isIndex: true, urlCount: 0, errors: 0, warnings: 1, lastDownloaded: '2026-07-01T00:00:00.000Z' },
+      { path: 'https://www.studio-example.de/sitemap-posts.xml', isIndex: false, urlCount: 120, errors: 0, warnings: 0, lastDownloaded: '2026-12-09T00:00:00.000Z' },
+    ], { siteHost: 'www.studio-example.de' })).toBe('https://www.studio-example.de/sitemap.xml')
+  })
+
+  it('keeps warning priority for an old sitemap that still lists URLs', () => {
+    expect(selectDefaultSitemapPath([
+      { path: 'https://www.studio-example.de/sitemap.xml', isIndex: false, urlCount: 3, errors: 0, warnings: 1, lastDownloaded: '2021-01-13T00:00:00.000Z' },
+      { path: 'https://www.studio-example.de/sitemap-posts.xml', isIndex: false, urlCount: 120, errors: 0, warnings: 0, lastDownloaded: '2026-12-09T00:00:00.000Z' },
+    ], { siteHost: 'www.studio-example.de' })).toBe('https://www.studio-example.de/sitemap.xml')
+  })
+
+  it('ranks in-host stale sitemaps ahead of off-host sitemaps and live ones ahead of dropped feeds', () => {
+    expect(selectDefaultSitemapPath([
+      { path: 'https://studio-example.de/sitemap.xml', isIndex: false, urlCount: 50, errors: 0, warnings: 0, lastDownloaded: '2026-12-09T00:00:00.000Z' },
+      { path: 'https://www.studio-example.de/sitemap.xml', isIndex: false, urlCount: 0, errors: 0, warnings: 1, lastDownloaded: '2021-01-13T00:00:00.000Z' },
+    ], { siteHost: 'www.studio-example.de' })).toBe('https://www.studio-example.de/sitemap.xml')
+
+    expect(selectDefaultSitemapPath([
+      { path: 'https://www.studio-example.de/old.xml', isIndex: false, urlCount: 10, lastDownloaded: '2026-12-09T00:00:00.000Z', feed: { _tag: 'dropped' } },
+      { path: 'https://www.studio-example.de/sitemap.xml', isIndex: false, urlCount: 0, errors: 0, warnings: 1, lastDownloaded: '2021-01-13T00:00:00.000Z' },
+    ], { siteHost: 'www.studio-example.de' })).toBe('https://www.studio-example.de/sitemap.xml')
+  })
+
+  it('treats a missing or unreadable download date as not stale', () => {
+    expect(selectDefaultSitemapPath([
+      { path: 'https://www.studio-example.de/sitemap.xml', isIndex: false, urlCount: 0, errors: 0, warnings: 1, lastDownloaded: 'not a date' },
+      { path: 'https://www.studio-example.de/sitemap-posts.xml', isIndex: false, urlCount: 120, errors: 0, warnings: 0, lastDownloaded: '2026-12-09T00:00:00.000Z' },
+    ], { siteHost: 'www.studio-example.de' })).toBe('https://www.studio-example.de/sitemap.xml')
+  })
+
   it('returns null for an empty list', () => {
     expect(selectDefaultSitemapPath([], { siteHost: 'www.example.com' })).toBeNull()
   })

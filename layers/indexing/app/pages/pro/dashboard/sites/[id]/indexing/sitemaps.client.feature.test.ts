@@ -250,6 +250,17 @@ it('prefers live in-host sitemaps over off-host errored sitemaps as default sele
   expect(html).toMatch(/<h2[^>]*>https:\/\/www\.example\.com\/sitemap-index\.xml<\/h2>/)
 })
 
+it('selects a live populated sitemap over a stale empty sitemap with warnings', async () => {
+  fixture.sitemapStatus = 'ready'
+  fixture.siteDomain = 'www.studio-example.de'
+  fixture.rows = [
+    { path: 'https://www.studio-example.de/sitemap.xml', urlCount: 0, isIndex: true, errors: 0, warnings: 1, lastError: null, lastDownloaded: '2021-01-13T00:00:00.000Z' },
+    { path: 'https://www.studio-example.de/sitemap-posts.xml', urlCount: 120, isIndex: false, errors: 0, warnings: 0, lastError: null, lastDownloaded: '2026-12-09T00:00:00.000Z' },
+  ]
+  const html = await render()
+  expect(html).toMatch(/<h2[^>]*>https:\/\/www\.studio-example\.de\/sitemap-posts\.xml<\/h2>/)
+})
+
 it('marks off-host sitemap reachability as not checked instead of showing the in-host HTTP 200 probe', async () => {
   fixture.sitemapStatus = 'ready'
   fixture.siteDomain = 'www.example.com'

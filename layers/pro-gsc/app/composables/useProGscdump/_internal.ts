@@ -3,7 +3,6 @@ import type { WatchSource } from 'vue'
 import { useProGscdump } from './useProGscdump'
 
 export interface GscdumpQueryOptions {
-  immediate?: boolean
   watch?: boolean
   /**
    * Reuse a value the server wrote into the SSR payload under this query's key.
@@ -57,13 +56,15 @@ export function useGscdumpQuery<T>(
   const _siteId = computed(() => toValue(siteId))
   const gscdump = useProGscdump()
   const shouldWatch = options?.watch ?? true
+  // Always keep `immediate: true` (default) on reactive-key `useAsyncData`:
+  // Nuxt 4's sync key watcher skips execution on key changes when `immediate`
+  // is false. An empty `_siteId` returns null without making a network request.
   return useAsyncData<T>(key, async (_nuxtApp, { signal }) => {
     if (!_siteId.value)
       return null as unknown as T
     return fn(_siteId.value, gscdump, signal)
   }, {
     server: false,
-    immediate: options?.immediate ?? true,
     ...(options?.dedupe ? { dedupe: options.dedupe } : {}),
     ...(options?.seedFromSsrPayload ? { getCachedData: ssrPayloadSeed<T> } : {}),
     ...(shouldWatch ? { watch: [_siteId, ...watchSources] } : {}),

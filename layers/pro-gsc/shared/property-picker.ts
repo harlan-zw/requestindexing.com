@@ -6,7 +6,9 @@
 // branches inline in the template; here they are a pure function, so the
 // wizard's skip and the template read one answer.
 
+import { detectPreviewSiteSignals, isKnownPreviewHost } from '@nuxtseo/pro-shell/shared/preview-site'
 import { isVerifiedGscPermission } from 'gscdump'
+import { pagePropertyCoversUrl } from '#layers/pro-saas/shared/page-task'
 import { parseSiteUrlInput } from '#layers/pro-saas/shared/site-url'
 
 type QueryStatus = 'idle' | 'pending' | 'success' | 'error'
@@ -23,6 +25,8 @@ export interface PickerProperty {
   domain: string
   /** Google lists the property for this account but has not verified it. */
   verified: boolean
+  /** Ephemeral preview or staging mirror demoted below real production hosts. */
+  preview: boolean
 }
 
 export type PropertyPickerState
@@ -62,20 +66,97 @@ const RECONNECT_REASONS: ReadonlySet<string> = new Set([
 
 // Google can list one site as a Domain property and as URL-prefix properties.
 // Two rows with one label make the choice impossible to read, so one row per
-// host, the Domain property first, as on nuxtseo.com.
+// host, the Domain property first, as on nuxtseo.com. A path-scoped URL-prefix
+// property sorts last, as on gscdump.com, so a wider property for the host wins
+// whatever order Google lists them in.
 function rank(siteUrl: string): number {
   if (siteUrl.startsWith('sc-domain:'))
     return 0
-  return siteUrl.startsWith('https://') ? 1 : 2
+  return (siteUrl.startsWith('https://') ? 1 : 2) + (isPathScopedProperty(siteUrl) ? 2 : 0)
+}
+
+/**
+ * A URL-prefix property with a path, such as `https://example.com/blog/`.
+ * Ported from gscdump.com `isPathScopedProperty` (#1681).
+ */
+export function isPathScopedProperty(siteUrl: string): boolean {
+  if (siteUrl.startsWith('sc-domain:'))
+    return false
+  const url = URL.parse(siteUrl)
+  return url !== null && url.pathname !== '/'
+}
+
+/** COPY.md, Connect a Site assets: under a path-scoped property. */
+export function pathScopedPropertyNote(siteUrl: string): string {
+  return `This property covers only the URLs that start with ${siteUrl}.`
+}
+
+// AI builder previews. A site there is a draft even with no custom domain.
+const EXTRA_PREVIEW_SUFFIXES = [
+  '.lovable.app',
+  '.bolt.host',
+] as const
+
+// Free hosts where a real site often lives. gscdump.com reads one as a
+// mirror only when the same account also lists a custom domain.
+const FREE_HOST_SUFFIXES = [
+  '.github.io',
+  '.pages.dev',
+  '.netlify.app',
+  '.web.app',
+  '.webflow.io',
+  '.framer.website',
+  '.gitlab.io',
+] as const
+
+function normalizeHost(host: string): string {
+  return host.trim().toLowerCase().replace(/\.+$/, '')
+}
+
+function hasHostSuffix(host: string, suffixes: readonly string[]): boolean {
+  return suffixes.some(suffix => host.endsWith(suffix) && host.length > suffix.length)
+}
+
+function isCustomDomain(host: string): boolean {
+  const lower = normalizeHost(host)
+  return !!lower && !hasHostSuffix(lower, EXTRA_PREVIEW_SUFFIXES) && !isKnownPreviewHost(lower)
+}
+
+/**
+ * True when a host looks like an ephemeral preview or staging mirror.
+ * `listedHosts` are the hosts of every property in the account, connected or
+ * not: a free host is a mirror only next to a custom domain.
+ */
+export function isPreviewMirrorHost(host: string, listedHosts: readonly string[]): boolean {
+  const lower = normalizeHost(host)
+  if (!lower)
+    return false
+  if (hasHostSuffix(lower, EXTRA_PREVIEW_SUFFIXES))
+    return true
+  if (hasHostSuffix(lower, FREE_HOST_SUFFIXES))
+    return listedHosts.some(isCustomDomain)
+  if (isKnownPreviewHost(lower))
+    return true
+  return detectPreviewSiteSignals({ url: lower }).classification === 'likely_preview'
+}
+
+function bareHost(domain: string): string {
+  return domain.startsWith('www.') ? domain.slice(4) : domain
 }
 
 function pickerProperties(response: PropertyPickerResponse, connectedDomains: ReadonlySet<string>): PickerProperty[] {
+  const parsedProperties = response.properties.map(property => ({ property, parsed: parseSiteUrlInput(property.siteUrl) }))
+  const listedHosts = parsedProperties.flatMap(({ parsed }) => parsed._tag === 'Ok' ? [parsed.domain] : [])
   const byDomain = new Map<string, PickerProperty>()
-  for (const property of response.properties) {
-    const parsed = parseSiteUrlInput(property.siteUrl)
+  for (const { property, parsed } of parsedProperties) {
     if (parsed._tag === 'Err' || connectedDomains.has(parsed.domain))
       continue
-    const candidate = { siteUrl: property.siteUrl, domain: parsed.domain, verified: isVerifiedGscPermission(property.permissionLevel) }
+    const candidate: PickerProperty = {
+      siteUrl: property.siteUrl,
+      domain: parsed.domain,
+      verified: isVerifiedGscPermission(property.permissionLevel),
+      preview: isPreviewMirrorHost(parsed.domain, listedHosts),
+    }
     const current = byDomain.get(parsed.domain)
     // A verified row beats an unverified one, then the wider property wins.
     if (!current
@@ -84,7 +165,81 @@ function pickerProperties(response: PropertyPickerResponse, connectedDomains: Re
       byDomain.set(parsed.domain, candidate)
     }
   }
-  return [...byDomain.values()].sort((a, b) => Number(b.verified) - Number(a.verified) || a.domain.localeCompare(b.domain))
+  // An apex and its www sibling sort together, the apex first.
+  return [...byDomain.values()].sort((a, b) =>
+    Number(b.verified) - Number(a.verified)
+    || Number(a.preview) - Number(b.preview)
+    || bareHost(a.domain).localeCompare(bareHost(b.domain))
+    || a.domain.localeCompare(b.domain),
+  )
+}
+
+/** An apex row and its `www` row, both in the list. */
+export interface ApexWwwPair {
+  apex: PickerProperty
+  www: PickerProperty
+}
+
+/**
+ * The apex and `www` hosts listed as two rows. Request Indexing inspects one
+ * exact host, so the reader must pick the one the site redirects to. Ported
+ * from gscdump.com `detectApexWwwSiblingWarning`, shown before the choice.
+ */
+export function apexWwwPairs(properties: readonly PickerProperty[]): ApexWwwPair[] {
+  const byDomain = new Map(properties.map(property => [property.domain, property]))
+  return properties.flatMap((apex) => {
+    const www = apex.domain.startsWith('www.') ? undefined : byDomain.get(`www.${apex.domain}`)
+    return www ? [{ apex, www }] : []
+  })
+}
+
+/** The answer of `/api/pro/gsc-host-check` for both hosts of a pair. */
+export type CanonicalHostProbe
+  = | { _tag: 'Pending' }
+    /** Each permanent redirect found, from host to host. */
+    | { _tag: 'Settled', redirects: ReadonlyMap<string, string> }
+
+/**
+ * The row of a pair to mark Recommended. A permanent redirect decides. With
+ * no redirect found, a Domain property wins, because connecting it checks the
+ * redirect again, and then the `www` row. Nothing is recommended while the
+ * check runs, or when the pick is not verified for this Google account.
+ */
+export function recommendedPairRow(pair: ApexWwwPair, probe: CanonicalHostProbe): PickerProperty | null {
+  if (probe._tag === 'Pending')
+    return null
+  const pick = probe.redirects.get(pair.apex.domain) === pair.www.domain
+    ? pair.www
+    : probe.redirects.get(pair.www.domain) === pair.apex.domain
+      ? pair.apex
+      : [pair.apex, pair.www].find(row => row.siteUrl.startsWith('sc-domain:')) ?? pair.www
+  return pick.verified ? pick : null
+}
+
+export const RECOMMENDED_PROPERTY_LABEL = 'Recommended'
+
+/**
+ * The property to lead with, as gscdump.com's single-property fast lane does
+ * (#1681): the only verified row in the list. An apex and www pair is two rows,
+ * so the Recommended badge decides there. A preview mirror is never the lead,
+ * and a verified one next to a production host makes two rows to choose from.
+ */
+export function singleConnectableProperty(properties: readonly PickerProperty[]): PickerProperty | null {
+  const verified = properties.filter(property => property.verified)
+  const only = verified.length === 1 ? verified[0]! : null
+  return only && !only.preview ? only : null
+}
+
+/** COPY.md, Connect a Site assets: the line above the single property action. */
+export const SINGLE_PROPERTY_DETAIL = 'This Google account has one verified Search Console property.'
+
+/** COPY.md, Connect a Site assets: the single property action. */
+export function singlePropertyAction(domain: string): string {
+  return `Connect ${domain}`
+}
+
+export function apexWwwNotice(host: string, sibling: string): string {
+  return `Search Console lists ${host} and ${sibling}. Request Indexing inspects only the host you connect. Connect the host your site redirects to.`
 }
 
 export function projectPropertyPicker(input: PropertyPickerInput): PropertyPickerState {
@@ -131,8 +286,42 @@ export function filterPickerProperties(properties: readonly PickerProperty[], qu
   return properties.filter(property =>
     property.domain.toLowerCase().includes(normalized)
     || property.siteUrl.toLowerCase().includes(normalized)
-    || propertyKindLabel(property.siteUrl).toLowerCase().includes(normalized),
+    || propertyKindLabel(property.siteUrl).toLowerCase().includes(normalized)
+    || (property.preview && ('preview'.includes(normalized) || 'staging'.includes(normalized))),
   )
+}
+
+export type ConnectRedirectGuard
+  = | { readonly _tag: 'already-connected', readonly from: string, readonly to: string }
+    | { readonly _tag: 'connect-target', readonly from: string, readonly to: string, readonly targetSiteUrl: string }
+    | { readonly _tag: 'verify-target', readonly from: string, readonly to: string }
+
+function verifiedPropertyCoversTargetOrigin(siteUrl: string, targetHost: string): boolean {
+  const normalizedTarget = targetHost.trim().toLowerCase().replace(/\.+$/, '')
+  if (!normalizedTarget)
+    return false
+  return pagePropertyCoversUrl(`https://${normalizedTarget}/`, siteUrl)
+}
+
+/**
+ * Classifies what Connect a Site should recommend when a chosen host
+ * permanently redirects to its apex/www sibling or a migrated custom domain.
+ */
+export function resolveConnectRedirectGuard(input: {
+  readonly from: string
+  readonly to: string
+  readonly properties: ReadonlyArray<{ siteUrl: string, permissionLevel: string }>
+  readonly connectedDomains: ReadonlySet<string>
+}): ConnectRedirectGuard {
+  if (input.connectedDomains.has(input.to))
+    return { _tag: 'already-connected', from: input.from, to: input.to }
+  const covering = input.properties
+    .filter(property => isVerifiedGscPermission(property.permissionLevel) && verifiedPropertyCoversTargetOrigin(property.siteUrl, input.to))
+    .sort((a, b) => rank(a.siteUrl) - rank(b.siteUrl))
+  const best = covering[0]
+  if (best)
+    return { _tag: 'connect-target', from: input.from, to: input.to, targetSiteUrl: best.siteUrl }
+  return { _tag: 'verify-target', from: input.from, to: input.to }
 }
 
 /**

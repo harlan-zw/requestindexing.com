@@ -130,6 +130,27 @@ function catalogPending(): Response {
 }
 
 describe('registered host identity Sentry dedupe', () => {
+  it('returns not found without reporting an absent registration', async () => {
+    captureException.mockClear()
+    captureMessage.mockClear()
+    nitroErrorHookCapture.mockClear()
+    vi.stubGlobal('useRuntimeConfig', () => ({ gscdump: { apiKey: 'gsd_test', apiUrl: 'https://gscdump.test/api' } }))
+    vi.stubGlobal('fetch', async () => Response.json({
+      error: { code: 'site_not_found', message: 'Site not found', requestId: 'req_missing_site', retryable: false, details: {} },
+    }, { status: 404 }))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const linkedSites = [{ localSiteId: 'local', domain: 'example.com', property: 'sc-domain:example.com', principalIds: ['u_owner'], upstreamTeamId: null }]
+    const gscdump = useGscdumpClient({ attempts: 1 })
+
+    const thrown = await assertRegisteredGscSiteScope('s_engine', linkedSites, id => gscdump.getRegisteredHostIdentity(id)).catch((e: unknown) => e)
+
+    expect(thrown).toMatchObject({ statusCode: 404, statusMessage: 'not_found' })
+    await sentryCaptureErrorHook(thrown)
+    expect(nitroErrorHookCapture).not.toHaveBeenCalled()
+    expect(captureException).not.toHaveBeenCalled()
+    expect(captureMessage).not.toHaveBeenCalled()
+  })
+
   it('reports a refused identity read once, with the engine reason', async () => {
     captureException.mockClear()
     scopeSpies.setContext.mockClear()

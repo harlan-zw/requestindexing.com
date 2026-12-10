@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 
 const refresh = vi.hoisted(() => ({
+  site: vi.fn(),
   status: vi.fn(),
   diagnostics: vi.fn(),
   sitemaps: vi.fn(),
@@ -11,6 +12,8 @@ const refresh = vi.hoisted(() => ({
 }))
 
 const fixture = vi.hoisted(() => ({
+  site: { teamId: 1, syncStatus: 'synced' as string | null } as Record<string, unknown> | null,
+  siteStatus: 'success',
   diagnostics: null as Record<string, unknown> | null,
   sitemaps: null as Record<string, unknown> | null,
   urlsResponse: { urls: [] as Record<string, unknown>[], pagination: { total: 0, hasMore: false } },
@@ -29,6 +32,8 @@ const fixture = vi.hoisted(() => ({
   isAwaitingLink: false,
   isPermissionLost: false,
   siteSyncStatus: 'synced' as string | null,
+  gscSyncStatus: 'syncing' as string | null,
+  daysSynced: 0,
 }))
 
 vi.mock('#layers/pro-gsc/app/composables/useProGscdump', () => ({
@@ -63,6 +68,11 @@ vi.mock('#components', () => ({
   ConnectSearchConsoleButton: defineComponent({ setup: () => () => h('button', 'Connect Search Console') }),
 }))
 
+// The alert reads its own status. The page only decides when it shows.
+vi.mock('#layers/pro-gsc/app/components/pro/ProGscSyncAlert.vue', () => ({
+  default: defineComponent({ props: ['siteId'], setup: props => () => h('div', { 'data-testid': 'sync-alert' }, `Sync alert for ${props.siteId}`) }),
+}))
+
 vi.mock('../../../../../../components/ProFirstSiteReport.vue', () => ({
   default: defineComponent({ render: () => h('div', { 'data-testid': 'first-site-report' }) }),
 }))
@@ -75,9 +85,12 @@ vi.mock('#layers/pro-gsc/app/components/overview/ProSiteSetupOffers.vue', () => 
 
 Object.assign(globalThis, {
   definePageMeta: () => {},
+  useRoute: () => ({ fullPath: '/pro/dashboard/sites/app-site/indexing' }),
   useSite: () => ({
     siteId: ref('app-site'),
-    site: ref({ teamId: 1, syncStatus: fixture.siteSyncStatus }),
+    site: ref(fixture.site ? { ...fixture.site, syncStatus: fixture.siteSyncStatus } : null),
+    siteStatus: ref(fixture.siteStatus),
+    refreshSite: refresh.site,
     siteName: ref('alpha.example'),
     gscdumpSiteId: ref(fixture.gscdumpSiteId),
     isNotConnected: ref(fixture.isNotConnected),
@@ -88,7 +101,7 @@ Object.assign(globalThis, {
     hold: ref(null),
     gscStatusError: ref(fixture.lifecycleError),
     refreshGscStatus: refresh.status,
-    gscData: ref({ sitemapStatus: fixture.sitemapPhase, indexingStatus: fixture.lifecyclePhase, permissionLost: fixture.isPermissionLost, indexing: { processing: fixture.processing, completed: fixture.completed } }),
+    gscData: ref({ syncStatus: fixture.gscSyncStatus, daysSynced: fixture.daysSynced, sitemapStatus: fixture.sitemapPhase, indexingStatus: fixture.lifecyclePhase, permissionLost: fixture.isPermissionLost, indexing: { processing: fixture.processing, completed: fixture.completed } }),
   }),
   useTeamPolicy: () => ({ can: () => true }),
   useProFetch: () => refresh.proFetch,
@@ -106,7 +119,7 @@ async function render(interact?: (container: HTMLElement) => Promise<void>) {
     props: ['title', 'description'],
     setup: (props, { slots }) => () => h('div', [props.title, props.description, slots.action?.()]),
   }))
-  app.component('UiButton', defineComponent({ props: ['to'], setup: (props, { slots }) => () => h('button', { 'data-to': props.to }, slots.default?.()) }))
+  app.component('UiButton', defineComponent({ props: ['to', 'loading', 'disabled'], setup: (props, { slots }) => () => h('button', { 'data-to': props.to, 'data-loading': props.loading ? 'true' : undefined, 'disabled': props.disabled }, slots.default?.()) }))
   app.component('ProFunnel', defineComponent({
     props: ['steps'],
     setup: props => () => h('div', { 'data-testid': 'indexing-funnel' }, (props.steps as Array<{ label: string, displayValue?: string }> | undefined)?.map(step => h('span', `${step.label}:${step.displayValue}`))),
@@ -126,6 +139,8 @@ async function render(interact?: (container: HTMLElement) => Promise<void>) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  fixture.site = { teamId: 1, syncStatus: 'synced' }
+  fixture.siteStatus = 'success'
   fixture.diagnostics = { summary: { totalUrls: 0, indexed: 0, indexedPercent: 0 }, issues: [], meta: { indexingStatus: 'pending' } }
   fixture.sitemaps = { sitemaps: [], history: [] }
   fixture.urlsResponse = { urls: [], pagination: { total: 0, hasMore: false } }
@@ -144,6 +159,8 @@ beforeEach(() => {
   fixture.isAwaitingLink = false
   fixture.isPermissionLost = false
   fixture.siteSyncStatus = 'synced'
+  fixture.gscSyncStatus = 'syncing'
+  fixture.daysSynced = 0
 })
 
 it('waits for authoritative first collection instead of diagnosing an undiscovered sitemap as missing', async () => {
@@ -155,6 +172,76 @@ it('waits for authoritative first collection instead of diagnosing an undiscover
   expect(html).toContain('data-to="/pro/dashboard/sites/app-site/indexing/sitemaps"')
   expect(html).toContain('Review sitemap')
   expect(html).not.toContain('Fix the sitemap signal')
+})
+
+it('explains on the overview when every active sitemap belongs to another host', async () => {
+  fixture.site = { teamId: 1, syncStatus: 'synced', domain: 'studio-example.de' }
+  fixture.lifecyclePhase = 'checking'
+  fixture.sitemapPhase = 'ready'
+  fixture.sitemaps = {
+    sitemaps: [
+      { path: 'https://www.studio-example.de/sitemap_index.xml', urlCount: 0, isIndex: true, errors: 0, warnings: 0, lastError: null, lastDownloaded: '2026-12-09T00:00:00.000Z' },
+      { path: 'https://www.studio-example.de/page-sitemap.xml', urlCount: 0, isIndex: false, errors: 0, warnings: 0, lastError: null, lastDownloaded: '2026-12-09T00:00:00.000Z' },
+    ],
+    history: [],
+  }
+  const html = await render()
+  expect(html).toContain('Sitemaps point to www.studio-example.de')
+  expect(html).toContain('These sitemaps belong to www.studio-example.de instead of studio-example.de.')
+  // One cause on the page: no waiting card and no URL preview of sitemaps
+  // that hold no URL of this host.
+  expect(html).not.toContain('Waiting for indexing data')
+  expect(html).not.toContain('first-site-report')
+  expect(html).toContain('View sitemaps')
+})
+
+it('keeps the diagnosis when a cross-host Site already has inspected URLs', async () => {
+  fixture.site = { teamId: 1, syncStatus: 'synced', domain: 'studio-example.de' }
+  fixture.lifecyclePhase = 'checking'
+  fixture.sitemapPhase = 'ready'
+  fixture.sitemaps = {
+    sitemaps: [{ path: 'https://www.studio-example.de/page-sitemap.xml', urlCount: 0, isIndex: false, errors: 0, warnings: 0, lastError: null, lastDownloaded: '2026-12-09T00:00:00.000Z' }],
+    history: [],
+  }
+  fixture.urlsResponse = { urls: [{ url: 'https://studio-example.de/', verdict: 'PASS' }], pagination: { total: 1, hasMore: false } }
+  const html = await render()
+  expect(html).toContain('Sitemaps point to www.studio-example.de')
+  expect(html).toContain('data-pro-indexing-section="diagnosis"')
+})
+
+// gscdump parity: a Site whose first sync failed said only "Waiting for
+// indexing data", with no word of the failure.
+it('shows the sync failure in place of the waiting card when the first sync failed', async () => {
+  fixture.gscSyncStatus = 'error'
+  const html = await render()
+  expect(html).toContain('Sync alert for app-site')
+  expect(html).not.toContain('Waiting for indexing data')
+  expect(html).not.toContain('first-site-report')
+})
+
+it('shows the sync failure above retained data when a later sync failed', async () => {
+  fixture.gscSyncStatus = 'error'
+  fixture.daysSynced = 30
+  const html = await render()
+  expect(html).toContain('Sync alert for app-site')
+  expect(html).toContain('Waiting for indexing data')
+})
+
+it('shows no sync failure while the sync runs', async () => {
+  expect(await render()).not.toContain('sync-alert')
+})
+
+it('shows no cross-host warning when the sitemaps are on the Site host', async () => {
+  fixture.site = { teamId: 1, syncStatus: 'synced', domain: 'www.studio-example.de' }
+  fixture.lifecyclePhase = 'checking'
+  fixture.sitemapPhase = 'ready'
+  fixture.sitemaps = {
+    sitemaps: [{ path: 'https://www.studio-example.de/page-sitemap.xml', urlCount: 0, isIndex: false, errors: 0, warnings: 0, lastError: null, lastDownloaded: '2026-12-09T00:00:00.000Z' }],
+    history: [],
+  }
+  const html = await render()
+  expect(html).not.toContain('Sitemaps point to')
+  expect(html).toContain('Waiting for indexing data')
 })
 
 it('shows the Site setup offers on the landing page of a one-Site Team', async () => {
@@ -287,7 +374,7 @@ it('keeps a sitemap transport failure visible without retained sitemap evidence'
   fixture.sitemapsError = new Error('Sitemap request failed')
   const html = await render()
   expect(html).toContain('Sitemap evidence failed to load')
-  expect(html).toContain('Required indexing evidence could not be loaded')
+  expect(html).toContain('Could not reach Request Indexing.')
   expect(html).toContain('Retry loading')
   expect(html).not.toContain('Latest sitemap collection failed')
 })
@@ -383,4 +470,48 @@ it('replaces raw row-cap jargon with plain-English copy when site-wide stages ar
   expect(html).not.toContain('needs all inspected rows')
   expect(html).not.toContain('500 of 1,997 are loaded')
   expect(html).toContain('Stage breakdown is waiting for a site-wide summary.')
+})
+
+it('shows ad-blocker guidance and escalates copy after a failed manual retry', async () => {
+  fixture.diagnostics = null
+  fixture.error = new TypeError('Failed to fetch')
+
+  const html = await render(async (container) => {
+    expect(container.innerHTML).toContain('ad blockers and privacy extensions')
+    const retryButton = container.querySelector('button')
+    expect(retryButton?.textContent?.trim()).toBe('Retry loading')
+    retryButton?.click()
+    await nextTick()
+    await Promise.resolve()
+    await nextTick()
+  })
+
+  expect(refresh.diagnostics).toHaveBeenCalledTimes(1)
+  expect(html).toContain('AdGuard')
+  expect(html).toContain('The retry could not reach Request Indexing.')
+})
+
+it('shows loading state while Site lookup is pending and retries Site lookup when missing', async () => {
+  fixture.site = null
+  fixture.siteStatus = 'pending'
+  fixture.gscdumpSiteId = null
+  fixture.settled = false
+  fixture.diagnostics = null
+  fixture.sitemaps = null
+
+  const loadingHtml = await render()
+  expect(loadingHtml).toContain('aria-busy="true"')
+  expect(loadingHtml).not.toContain('Indexing evidence is unavailable')
+
+  fixture.siteStatus = 'error'
+  await render(async (container) => {
+    const retryButton = container.querySelector('button')
+    expect(retryButton?.textContent?.trim()).toBe('Retry')
+    retryButton?.click()
+    await nextTick()
+    await Promise.resolve()
+    await nextTick()
+  })
+
+  expect(refresh.site).toHaveBeenCalledTimes(1)
 })

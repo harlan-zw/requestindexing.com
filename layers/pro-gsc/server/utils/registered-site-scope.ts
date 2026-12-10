@@ -76,8 +76,11 @@ export async function assertRegisteredGscSiteScope(
   if (!localHosts.length || localHosts.some(host => !host))
     throw createError({ statusCode: 503, statusMessage: 'gsc_site_scope_unavailable' })
   const registration = await readIdentity(siteId).catch((error: unknown) => {
-    if ((operation === 'delete' || operation === 'relink') && isGscdumpV1Error(error) && error.code === 'site_not_found' && error.status === 404)
+    if (isGscdumpV1Error(error) && error.code === 'site_not_found' && error.status === 404) {
+      if (operation === 'read')
+        throw createError({ statusCode: 404, statusMessage: 'not_found' })
       return null
+    }
     logWarn('gscdump.site_access.read_failed', error, { gscdumpSiteId: siteId, ...engineRefusal(error) })
     const responseError = createError({ statusCode: 503, statusMessage: 'gsc_site_scope_unavailable' })
     throw Object.assign(responseError, { cause: markCapturedBySentry(error) })

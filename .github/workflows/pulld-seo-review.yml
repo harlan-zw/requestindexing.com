@@ -1,0 +1,32 @@
+name: Pulld SEO Review
+
+on:
+  schedule:
+    - cron: '20 0 * * 2'
+  workflow_dispatch:
+
+concurrency:
+  group: pulld-seo-review
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: read
+
+jobs:
+  seo-review:
+    uses: harlan-zw/pulld/.github/workflows/automations.yml@v0
+    with:
+      script: .pulld/automations/seo-review.ts
+      state-key: seo-review
+      verify: pnpm test
+      script-env: |
+        NUXTSEO_ORIGIN=https://requestindexing.com
+        EXCLUDE_VITALS=true
+    secrets:
+      PULLD_APP_PRIVATE_KEY: ${{ secrets.PULLD_APP_PRIVATE_KEY }}
+      tool-secrets: |
+        NUXTSEO_TOKEN=${{ secrets.PULLD_NUXTSEO_TOKEN }}

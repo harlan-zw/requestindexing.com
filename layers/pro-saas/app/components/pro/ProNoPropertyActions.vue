@@ -15,8 +15,9 @@ const { gscReturnTo, align = 'start' } = defineProps<{
 }>()
 
 // Another Google account only needs to list its properties, so it is asked for
-// read-only access, like every first connect.
-const gscConnectUrl = computed(() => `/auth/integrations/gsc/connect?scope=read&returnTo=${encodeURIComponent(gscReturnTo)}`)
+// read-only access, like every first connect. `account=choose` shows Google's
+// account chooser, so Google cannot reuse the account already signed in.
+const gscConnectUrl = computed(() => `/auth/integrations/gsc/connect?scope=read&account=choose&returnTo=${encodeURIComponent(gscReturnTo)}`)
 </script>
 
 <template>

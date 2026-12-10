@@ -5,7 +5,7 @@ import type { EmailTemplate } from './email-template'
 // the step advance its sender used. No database, no clock: the sender passes
 // both in.
 
-export type DripSequenceId = 'onboarded'
+export type DripSequenceId = 'onboarded' | 'connect-site' | 'first-verdicts'
 
 export interface DripSequence {
   id: DripSequenceId
@@ -70,6 +70,12 @@ export function decideDueDrip(input: {
 /** How long a step that waits for setup waits again before its next check. */
 export const DRIP_WAIT_RETRY_MS = 24 * HOUR_MS
 
+/** A step whose read failed checks again on the next run. The task runs every 10 minutes. */
+export const DRIP_READ_RETRY_MS = 10 * 60 * 1000
+
+/** At most one drip email reaches an address in this window, whatever its sequence. */
+export const DRIP_MIN_GAP_MS = 24 * HOUR_MS
+
 export type WaitingDripDecision
   = | { _tag: 'Wait', nextSendAt: Date }
     | { _tag: 'Skip', after: DripAdvance }
@@ -93,12 +99,14 @@ export function decideWaitingDrip(input: {
   lastSentAt: Date | null
   enrolledAt: Date
   now: Date
+  /** The wait before the next check. One day unless a read failed. */
+  retryMs?: number
 }): WaitingDripDecision {
   const step = input.sequence.steps[input.stepIndex]
   const scheduledAt = step ? stepSendAt(step, input.lastSentAt ?? input.enrolledAt) : input.now
   const deadline = scheduledAt.getTime() + DRIP_MAX_OVERDUE_MS
   if (input.now.getTime() < deadline)
-    return { _tag: 'Wait', nextSendAt: new Date(Math.min(input.now.getTime() + DRIP_WAIT_RETRY_MS, deadline)) }
+    return { _tag: 'Wait', nextSendAt: new Date(Math.min(input.now.getTime() + (input.retryMs ?? DRIP_WAIT_RETRY_MS), deadline)) }
   const nextIndex = input.stepIndex + 1
   const next = input.sequence.steps[nextIndex]
   return {

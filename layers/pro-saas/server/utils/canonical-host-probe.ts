@@ -1,9 +1,11 @@
-import { validatePublicSitemapUrl } from '~~/layers/core/server/app/services/sitemap-fetch'
+import { assertPublicUrl, publicFetch } from '~~/server/utils/public-fetch'
 
 const MAX_HOPS = 3
 const PROBE_TIMEOUT_MS = 3_000
 const PERMANENT_REDIRECTS = new Set([301, 308])
 const HEAD_UNSUPPORTED_STATUSES = new Set([405, 501])
+const BLOGGER_HOST_RE = /\.blogspot\.[a-z.]{2,}$/i
+const BLOGGER_INTERNAL_HOST_RE = /(?:^|\.)(?:blogspot\.[a-z.]{2,}|blogger\.com|google\.com)$/i
 
 export type CanonicalHostFetch = (url: string, init: { method: 'HEAD' | 'GET', redirect: 'manual', signal: AbortSignal }) => Promise<Response>
 
@@ -11,6 +13,31 @@ export interface CanonicalHostSuggestion {
   readonly _tag: 'host-redirects'
   readonly from: string
   readonly to: string
+}
+
+function isPublicTarget(url: string): boolean {
+  try {
+    assertPublicUrl(url)
+    return true
+  }
+  catch {
+    return false
+  }
+}
+
+function isIgnorableProbeError(error: unknown): boolean {
+  if (error instanceof TypeError || error instanceof DOMException)
+    return true
+  if (error instanceof Error) {
+    const tagged = error as { statusCode?: unknown, code?: unknown }
+    if (tagged.statusCode === 422 || tagged.code === 'PUBLIC_EGRESS_UNAVAILABLE')
+      return true
+    if (error.message.includes('Public egress requires a tagged Cloudflare production deployment'))
+      return true
+    if (typeof tagged.code === 'string' && /^(?:E(?:CONN|TIMEDOUT|HOST|NET|NOTFOUND|AI_AGAIN|PIPE)|ERR_TLS_|DEPTH_ZERO_|UNABLE_TO_VERIFY_|CERT_)/.test(tagged.code))
+      return true
+  }
+  return false
 }
 
 function normalizeHost(raw: string): string | null {
@@ -54,8 +81,10 @@ async function fetchHop(url: string, fetchFn: CanonicalHostFetch, signal: AbortS
 
 /**
  * Probes `https://<host>/` for a permanent (301/308) redirect to its exact
- * apex <-> `www.` sibling host. Validates every hop through
- * `validatePublicSitemapUrl` so internal/private hosts are never probed.
+ * apex <-> `www.` sibling host, or for a migrated `*.blogspot.*` host that
+ * permanently redirects to a custom domain. Routes through `publicFetch` and
+ * validates every hop through `assertPublicUrl` so internal/private hosts and
+ * DNS answers are never probed.
  */
 export async function probeCanonicalHostRedirect(
   rawHost: string | null | undefined,
@@ -66,14 +95,16 @@ export async function probeCanonicalHostRedirect(
     return null
 
   const sibling = siblingHostOf(from)
-  const fetchFn: CanonicalHostFetch = options?.fetch ?? ((url, init) => globalThis.fetch(url, init))
+  const isBloggerSource = BLOGGER_HOST_RE.test(from)
+  const fetchFn: CanonicalHostFetch = options?.fetch ?? ((url, init) => publicFetch(url, init))
   const signal = AbortSignal.timeout(options?.timeoutMs ?? PROBE_TIMEOUT_MS)
 
   let resolved: string | null = null
+  let migratedTarget: string | null = null
   try {
     let current = new URL(`https://${from}/`)
     for (let hop = 0; hop < MAX_HOPS; hop++) {
-      if (validatePublicSitemapUrl(current.href)._tag === 'Err')
+      if (!isPublicTarget(current.href))
         break
       const res = await fetchHop(current.href, fetchFn, signal)
       await cancelBody(res)
@@ -87,18 +118,30 @@ export async function probeCanonicalHostRedirect(
       if (!next || (next.protocol !== 'https:' && next.protocol !== 'http:') || next.port || next.username || next.password)
         break
       const nextHost = next.hostname.toLowerCase()
-      if (nextHost !== from && nextHost !== sibling)
-        break
-      current = next
+      if (nextHost === from || nextHost === sibling) {
+        current = next
+        continue
+      }
+      if (isBloggerSource && !BLOGGER_INTERNAL_HOST_RE.test(nextHost)) {
+        if (!migratedTarget)
+          migratedTarget = nextHost
+        if (nextHost === migratedTarget || nextHost === siblingHostOf(migratedTarget)) {
+          current = next
+          continue
+        }
+      }
+      break
     }
   }
   catch (error: unknown) {
-    // Slow, offline, or blocking hosts degrade to no suggestion.
-    if (!(error instanceof TypeError || error instanceof DOMException))
+    // Slow, offline, private-DNS, or blocking hosts degrade to no suggestion.
+    if (!isIgnorableProbeError(error))
       throw error
   }
 
-  return resolved === sibling
-    ? { _tag: 'host-redirects', from, to: sibling }
-    : null
+  if (resolved === sibling)
+    return { _tag: 'host-redirects', from, to: sibling }
+  if (isBloggerSource && resolved && resolved !== from && !BLOGGER_INTERNAL_HOST_RE.test(resolved))
+    return { _tag: 'host-redirects', from, to: resolved }
+  return null
 }

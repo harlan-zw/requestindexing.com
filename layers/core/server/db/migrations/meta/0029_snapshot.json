@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "969a7125-3802-4a3d-b6d5-1cbbfac064a5",
+  "id": "6e37a300-6f41-4381-a20f-ba25b2f9a98c",
   "prevId": "452237ee-8f75-4d98-aef7-e3a6c5d3b7e5",
   "tables": {
     "admin_events": {
@@ -370,7 +370,31 @@
           "autoincrement": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "failed_jobs_failed_at_idx": {
+          "name": "failed_jobs_failed_at_idx",
+          "columns": [
+            "failed_at"
+          ],
+          "isUnique": false
+        },
+        "failed_jobs_user_failed_at_idx": {
+          "name": "failed_jobs_user_failed_at_idx",
+          "columns": [
+            "user_id",
+            "failed_at"
+          ],
+          "isUnique": false
+        },
+        "failed_jobs_site_failed_at_idx": {
+          "name": "failed_jobs_site_failed_at_idx",
+          "columns": [
+            "site_id",
+            "failed_at"
+          ],
+          "isUnique": false
+        }
+      },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},

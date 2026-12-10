@@ -17,6 +17,7 @@ import { readSiteLookup, siteLookupKey } from '../../shared/site-lookup'
 export function useProSiteInjection(siteId: MaybeRefOrGetter<string>) {
   const providedSite = inject<Ref<SiteResource | null> | undefined>('site', undefined)
   const providedStatus = inject<Ref<string> | undefined>('siteStatus', undefined)
+  const providedRefresh = inject<(() => Promise<void>) | undefined>('refreshSite', undefined)
   const injectedSite = providedSite ?? ref<SiteResource | null>(null)
   const injectedStatus = providedStatus ?? ref('idle')
 
@@ -33,12 +34,15 @@ export function useProSiteInjection(siteId: MaybeRefOrGetter<string>) {
 
   const proFetch = useProFetch()
   const shouldFetch = computed(() => !!wantedId.value && !injectionAnswers.value)
-  const { data: fetched, status: fetchedStatus } = useAsyncData<SiteLookup | null>(
-    () => siteLookupKey(wantedId.value || 'none'),
-    () => shouldFetch.value ? readSiteLookup(url => proFetch(url), wantedId.value) : Promise.resolve(null),
+  // Bind to `siteLookupKey(id)` only when this fallback owns the fetch. Sharing
+  // the layout's key with a no-op `Promise.resolve(null)` handler clobbers the
+  // layout's resolved `SiteLookup` during SPA navigation.
+  const fallbackSiteId = computed(() => shouldFetch.value ? wantedId.value : '')
+  const { data: fetched, status: fetchedStatus, refresh: refreshFetched } = useAsyncData<SiteLookup | null>(
+    () => siteLookupKey(fallbackSiteId.value || 'none'),
+    () => fallbackSiteId.value ? readSiteLookup(url => proFetch(url), fallbackSiteId.value) : Promise.resolve(null),
     {
-      watch: [wantedId, shouldFetch],
-      immediate: shouldFetch.value,
+      watch: [fallbackSiteId],
       dedupe: 'defer',
     },
   )
@@ -57,5 +61,11 @@ export function useProSiteInjection(siteId: MaybeRefOrGetter<string>) {
     return fetchedStatus.value
   })
 
-  return { site, siteStatus }
+  function refreshSite(): Promise<void> {
+    if (injectionAnswers.value && providedRefresh)
+      return providedRefresh()
+    return refreshFetched()
+  }
+
+  return { site, siteStatus, refreshSite }
 }

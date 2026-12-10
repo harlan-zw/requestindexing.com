@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import type { AdminCtx } from '~~/layers/pro-saas/server/admin/admin-shell'
 import { IncomingMessage } from 'node:http'
 import { Socket } from 'node:net'
 import { createError } from 'h3'
@@ -93,5 +94,75 @@ describe('admin resource route', () => {
     query = { page: '0' }
     await expect(list()).rejects.toMatchObject({ statusCode: 400 })
     expect(useDrizzle).not.toHaveBeenCalled()
+  })
+})
+
+describe('admin Site resource', () => {
+  beforeEach(() => {
+    routeKey = 'sites'
+    sqlite.exec(`INSERT INTO sites (id, public_id, team_id, property, domain, owner_id, created_at) VALUES
+      ('site-a', 's_a', 1, 'sc-domain:alpha.test', 'https://zulu.test', 7, 100),
+      ('site-b', 's_b', 1, 'https://bravo.test/', 'https://alpha.test', NULL, 200),
+      ('site-c', 's_c', 1, 'sc-domain:charlie.test', NULL, NULL, 300);`)
+  })
+
+  it('lists Sites with numeric creator attribution and nullable domains', async () => {
+    const result = await list()
+    expect(result.total).toBe(3)
+    expect(result.rows).toEqual([
+      { id: 'site-c', property: 'sc-domain:charlie.test', domain: null, ownerId: null, createdAt: 300 },
+      { id: 'site-b', property: 'https://bravo.test/', domain: 'https://alpha.test', ownerId: null, createdAt: 200 },
+      { id: 'site-a', property: 'sc-domain:alpha.test', domain: 'https://zulu.test', ownerId: 7, createdAt: 100 },
+    ])
+    expect(result.relations.users).toEqual({ 7: { id: 7, email: 'ada@example.test' } })
+  })
+
+  it.each([
+    ['sc-domain:charlie', 'site-c'],
+    ['zulu.test', 'site-a'],
+    ['missing.test', undefined],
+  ])('searches property and domain for %s', async (search, id) => {
+    query = { search }
+    const result = await list()
+    expect(result.rows.map(row => row.id)).toEqual(id ? [id] : [])
+    expect(result.total).toBe(id ? 1 : 0)
+  })
+
+  it.each([
+    ['property:asc', ['site-b', 'site-a', 'site-c']],
+    ['property:desc', ['site-c', 'site-a', 'site-b']],
+    ['domain:asc', ['site-c', 'site-b', 'site-a']],
+    ['domain:desc', ['site-a', 'site-b', 'site-c']],
+    ['createdAt:asc', ['site-a', 'site-b', 'site-c']],
+    ['createdAt:desc', ['site-c', 'site-b', 'site-a']],
+  ])('sorts Sites by %s', async (sort, ids) => {
+    query = { sort }
+    expect((await list()).rows.map(row => row.id)).toEqual(ids)
+  })
+
+  it('paginates without losing the total or inventing creator relations', async () => {
+    query = { page: '2', perPage: '1' }
+    const result = await list()
+    expect(result.rows.map(row => row.id)).toEqual(['site-b'])
+    expect(result.total).toBe(3)
+    expect(result.relations.users).toEqual({})
+  })
+
+  it('reads Site details with the same schema and preserves missing rows', async () => {
+    const resource = (await import('~~/layers/pro-saas/server/admin/resources/sites')).default
+    const ctx: AdminCtx = {
+      db: proDatabase(sqlite) as unknown as AdminCtx['db'],
+      event: mockRequestEvent(new IncomingMessage(new Socket())),
+      user: { id: '1', email: 'harlan@harlanzw.com' },
+    }
+    expect(await resource.show!(ctx, 'site-a')).toEqual({
+      id: 'site-a',
+      property: 'sc-domain:alpha.test',
+      domain: 'https://zulu.test',
+      ownerId: 7,
+      createdAt: 100,
+    })
+    expect(await resource.show!(ctx, 'site-c')).toMatchObject({ id: 'site-c', domain: null, ownerId: null })
+    expect(await resource.show!(ctx, 'missing')).toBeNull()
   })
 })

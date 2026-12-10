@@ -1,7 +1,9 @@
 // Default Sitemap selection for `/pro/dashboard/sites/[id]/indexing/sitemaps`.
 // Live sitemaps always outrank dropped feeds. When `siteHost` is known, any
 // live in-host sitemap strictly outranks off-host sitemaps regardless of
-// off-host URL counts, errors, or warnings. Within the same host tier, prefers
+// off-host URL counts, errors, or warnings. Within the same host tier, stale
+// sitemaps (empty, and last downloaded more than 180 days before the newest
+// download in the list) rank after every other sitemap. Then it prefers
 // sitemaps with active errors, fetch errors, or warnings so problems are
 // immediately visible. When healthy, prefers populated primary non-media
 // sitemaps (`urlCount > 0`) over secondary media/news sitemaps and empty
@@ -17,12 +19,21 @@ export interface DefaultSitemapCandidate {
   lastError?: string | null
   isPending?: boolean | null
   feed?: { _tag: string } | null
+  lastDownloaded?: string | null
 }
 
 export interface SelectDefaultSitemapOptions {
   /** Registered host (or Site URL) for the active Site, used to prefer in-host sitemaps over off-host sitemaps. */
   siteHost?: string | null
 }
+
+interface DefaultSitemapRanking {
+  siteHost: string | null
+  /** Newest `lastDownloaded` in the candidate list, in epoch milliseconds. */
+  newestDownloadedAt: number | null
+}
+
+const STALE_SITEMAP_AGE_MS = 180 * 24 * 60 * 60 * 1000
 
 const SECONDARY_MEDIA_SITEMAP_RE = /(?:^|[-_.])(?:images?|videos?|media|news)(?:[-_.\d]|$)/i
 
@@ -56,6 +67,22 @@ function hostMatchRank(candidate: DefaultSitemapCandidate, siteHost: string | nu
     return 0
   const host = candidateHost(candidate.path)
   return host === null || host === siteHost ? 0 : 1
+}
+
+function downloadedAt(candidate: DefaultSitemapCandidate): number | null {
+  const time = candidate.lastDownloaded ? Date.parse(candidate.lastDownloaded) : Number.NaN
+  return Number.isNaN(time) ? null : time
+}
+
+/**
+ * An empty sitemap that Search Console last downloaded more than 180 days
+ * before the newest download in the list. A missing or unreadable date is not stale.
+ */
+function staleRank(candidate: DefaultSitemapCandidate, newestDownloadedAt: number | null): number {
+  if ((candidate.urlCount || 0) > 0 || newestDownloadedAt === null)
+    return 0
+  const time = downloadedAt(candidate)
+  return time !== null && newestDownloadedAt - time > STALE_SITEMAP_AGE_MS ? 1 : 0
 }
 
 function sitemapBasename(path: string): string {
@@ -104,12 +131,12 @@ function healthyTier(candidate: DefaultSitemapCandidate): number {
   return (hasUrls ? 0 : 4) + (isMedia ? 2 : 0) + (isIndex ? 0 : 1)
 }
 
-export function compareDefaultSitemapCandidates(
+function compareDefaultSitemapCandidates(
   left: DefaultSitemapCandidate,
   right: DefaultSitemapCandidate,
-  options?: SelectDefaultSitemapOptions,
+  ranking: DefaultSitemapRanking,
 ): number {
-  const effectiveSiteHost = normalizeSitemapHost(options?.siteHost)
+  const effectiveSiteHost = ranking.siteHost
 
   const droppedDiff = Number(left.feed?._tag === 'dropped') - Number(right.feed?._tag === 'dropped')
   if (droppedDiff !== 0)
@@ -118,6 +145,10 @@ export function compareDefaultSitemapCandidates(
   const hostDiff = hostMatchRank(left, effectiveSiteHost) - hostMatchRank(right, effectiveSiteHost)
   if (hostDiff !== 0)
     return hostDiff
+
+  const staleDiff = staleRank(left, ranking.newestDownloadedAt) - staleRank(right, ranking.newestDownloadedAt)
+  if (staleDiff !== 0)
+    return staleDiff
 
   const leftSeverity = severityRank(left)
   const rightSeverity = severityRank(right)
@@ -165,6 +196,11 @@ export function selectDefaultSitemapPath(
   if (!sitemaps.length)
     return null
 
-  const ranked = [...sitemaps].sort((left, right) => compareDefaultSitemapCandidates(left, right, options))
+  const downloads = sitemaps.map(downloadedAt).filter((time): time is number => time !== null)
+  const ranking: DefaultSitemapRanking = {
+    siteHost: normalizeSitemapHost(options?.siteHost),
+    newestDownloadedAt: downloads.length ? Math.max(...downloads) : null,
+  }
+  const ranked = [...sitemaps].sort((left, right) => compareDefaultSitemapCandidates(left, right, ranking))
   return ranked[0]?.path ?? null
 }

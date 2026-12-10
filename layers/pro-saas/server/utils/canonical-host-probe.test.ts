@@ -71,4 +71,35 @@ describe('probeCanonicalHostRedirect', () => {
       to: 'www.freebench.org',
     })
   })
+
+  it('detects a migrated Blogger blogspot host permanently redirecting to a custom domain', async () => {
+    const migratedFetch = vi.fn(async (url: string) => {
+      if (url === 'https://demo.blogspot.com/')
+        return response(301, { location: 'https://www.customblog.example/' })
+      return response(200)
+    })
+
+    expect(await probeCanonicalHostRedirect('demo.blogspot.com', { fetch: migratedFetch })).toEqual({
+      _tag: 'host-redirects',
+      from: 'demo.blogspot.com',
+      to: 'www.customblog.example',
+    })
+
+    // Regional blogspot redirects (blogspot.com -> blogspot.co.uk) are not custom domain migrations.
+    const regionalFetch = vi.fn(async (url: string) => {
+      if (url === 'https://demo.blogspot.com/')
+        return response(301, { location: 'https://demo.blogspot.co.uk/' })
+      return response(200)
+    })
+    expect(await probeCanonicalHostRedirect('demo.blogspot.com', { fetch: regionalFetch })).toBeNull()
+  })
+
+  it('degrades cleanly when publicFetch rejects private DNS/egress errors', async () => {
+    const ssrfError = Object.assign(new Error('Blocked private IPv4: 127.0.0.1'), { statusCode: 422 })
+    const egressError = Object.assign(new Error('Public egress unavailable'), { code: 'PUBLIC_EGRESS_UNAVAILABLE' })
+
+    expect(await probeCanonicalHostRedirect('example.com', { fetch: vi.fn().mockRejectedValue(ssrfError) })).toBeNull()
+    expect(await probeCanonicalHostRedirect('example.com', { fetch: vi.fn().mockRejectedValue(egressError) })).toBeNull()
+    expect(await probeCanonicalHostRedirect('metadata.google.internal', { fetch: vi.fn() })).toBeNull()
+  })
 })

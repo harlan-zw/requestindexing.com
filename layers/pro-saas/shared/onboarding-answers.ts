@@ -76,7 +76,7 @@ export function parseStoredOnboardingAnswers(value: unknown): OnboardingAnswers 
 /** COPY.md: About you. */
 export const ONBOARDING_ANSWERS_COPY = {
   heading: 'About you',
-  description: 'Optional. Your answers help us improve Request Indexing.',
+  description: 'Optional. Your answers set your next steps after setup and help us improve Request Indexing.',
   otherLabel: 'Anything else? Optional',
   otherPlaceholder: 'Tell us what you want to get indexed',
   skip: 'Skip for now',

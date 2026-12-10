@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { SiteAllowance } from '#layers/pro-gsc/shared/free-allowance'
 
-import type { PropertyPickerResponse } from '#layers/pro-gsc/shared/property-picker'
+import type { CanonicalHostProbe, ConnectRedirectGuard, PickerProperty, PropertyPickerResponse } from '#layers/pro-gsc/shared/property-picker'
 import { useIntervalFn } from '@vueuse/core'
 import { isVerifiedGscPermission, pickBestGscProperty } from 'gscdump'
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
@@ -9,12 +9,22 @@ import ProGscAddVerify from '#layers/pro-gsc/app/components/pro/ProGscAddVerify.
 import { ADD_VERIFY_ACTION } from '#layers/pro-gsc/shared/add-verify-copy'
 import { siteAllowanceReached, siteAllowanceSummary } from '#layers/pro-gsc/shared/entitlement-copy'
 import {
+  apexWwwNotice,
+  apexWwwPairs,
   CONNECTED_SITES_COLLAPSE_THRESHOLD,
   filterPickerProperties,
+  isPathScopedProperty,
+  pathScopedPropertyNote,
   projectPropertyPicker,
   PROPERTY_PICKER_FILTER_THRESHOLD,
   propertyKindLabel,
   propertyPickerBlocksConnect,
+  RECOMMENDED_PROPERTY_LABEL,
+  recommendedPairRow,
+  resolveConnectRedirectGuard,
+  SINGLE_PROPERTY_DETAIL,
+  singleConnectableProperty,
+  singlePropertyAction,
 } from '#layers/pro-gsc/shared/property-picker'
 import { sitePropertyRefusalMessage } from '#layers/pro-gsc/shared/site-property'
 import { PAGE_SETUP_COPY, pagePropertyCoversUrl } from '#layers/pro-saas/shared/page-task'
@@ -158,6 +168,13 @@ const filteredProperties = computed(() => {
     ? filterPickerProperties(picker.value.properties, propertyFilter.value)
     : picker.value.properties
 })
+// One verified property leads with its own Connect action, as gscdump.com's
+// fast lane does (#1681). The list below keeps every other row, so the lead
+// is never listed twice. A saved-page connect shows no list, so no lead.
+const singleProperty = computed(() => picker.value._tag === 'Properties' && !targetUrl ? singleConnectableProperty(picker.value.properties) : null)
+const listedProperties = computed(() => singleProperty.value
+  ? filteredProperties.value.filter(property => property.siteUrl !== singleProperty.value!.siteUrl)
+  : filteredProperties.value)
 
 const PROVISIONING_POLL_INTERVAL_MS = 3_000
 const PROVISIONING_MAX_POLLS = 20
@@ -206,6 +223,8 @@ const showAddressField = computed(() => picker.value._tag === 'Properties' || pi
 // Read-only, as nuxtseo.com's Site add form asks: listing and connecting a
 // property needs no write access.
 const gscConnectUrl = computed(() => `/auth/integrations/gsc/connect?scope=read&returnTo=${encodeURIComponent(gscReturnTo)}`)
+// Another account must show Google's account chooser (see ProNoPropertyActions).
+const anotherAccountConnectUrl = computed(() => `/auth/integrations/gsc/connect?scope=read&account=choose&returnTo=${encodeURIComponent(gscReturnTo)}`)
 const target = computed(() => targetUrl ? parseSiteUrlInput(targetUrl) : null)
 const matchingProperties = computed(() => target.value?._tag === 'Ok'
   ? (gsc.value?.properties ?? []).filter(property => pagePropertyCoversUrl(targetUrl!, property.siteUrl) && isVerifiedGscPermission(property.permissionLevel))
@@ -224,6 +243,7 @@ const targetRefusal = computed(() => {
 
 const url = ref('')
 const submitting = ref<string | null>(null)
+const pendingRedirect = ref<{ guard: ConnectRedirectGuard, source: 'field' | 'list', origin: string } | null>(null)
 // A refusal shows where the attempt started: under the field for a typed
 // address, above the list for a row. `domain` is set when Add and verify can
 // fix the refusal: no property covers the address, or its property is not
@@ -250,10 +270,67 @@ function visibleError(source: 'field' | 'list'): string | undefined {
 const fieldError = computed(() => visibleError('field') || typedError.value || undefined)
 const listError = computed(() => visibleError('list'))
 
-async function connect(value: string, source: 'field' | 'list') {
+async function checkHostRedirect(domain: string): Promise<{ _tag: 'host-redirects', from: string, to: string } | null> {
+  const res = await getAppFetch()<{ redirect?: { _tag: 'host-redirects', from: string, to: string } | null }>('/api/pro/gsc-host-check', {
+    query: { host: domain },
+  }).catch(() => {
+    // Advisory connect-time redirect hint; connecting proceeds if the probe fails.
+    return null
+  })
+  return res?.redirect?._tag === 'host-redirects' && res.redirect.to !== domain ? res.redirect : null
+}
+
+// An apex and its www sibling, both listed: mark the one to connect before
+// the reader picks, as gscdump.com does. The redirect check decides, so the
+// badge never contradicts the redirect warning on Connect. Each host is
+// checked once per page, for the first few pairs only.
+const PAIR_PROBE_LIMIT = 5
+// A saved-page connect shows no list, so it checks nothing.
+const pairs = computed(() => picker.value._tag === 'Properties' && !targetUrl ? apexWwwPairs(picker.value.properties) : [])
+const pairProbes = ref<Record<string, CanonicalHostProbe>>({})
+watch(pairs, (next) => {
+  for (const pair of next.slice(0, PAIR_PROBE_LIMIT)) {
+    const key = pair.apex.domain
+    if (pairProbes.value[key])
+      continue
+    pairProbes.value[key] = { _tag: 'Pending' }
+    void Promise.all([checkHostRedirect(pair.apex.domain), checkHostRedirect(pair.www.domain)]).then((found) => {
+      const redirects = new Map(found.flatMap(redirect => redirect ? [[redirect.from, redirect.to] as const] : []))
+      pairProbes.value[key] = { _tag: 'Settled', redirects }
+    })
+  }
+}, { immediate: true })
+const recommendedDomains = computed(() => new Set(pairs.value.flatMap((pair) => {
+  const probe = pairProbes.value[pair.apex.domain]
+  const row = probe ? recommendedPairRow(pair, probe) : null
+  return row ? [row.domain] : []
+})))
+// One notice per pair, on the first of its rows the list shows.
+const pairNotices = computed(() => {
+  const notices = new Map<string, string>()
+  const shown = new Set<string>()
+  for (const property of listedProperties.value) {
+    const pair = pairs.value.find(candidate => candidate.apex.domain === property.domain || candidate.www.domain === property.domain)
+    if (!pair || shown.has(pair.apex.domain))
+      continue
+    shown.add(pair.apex.domain)
+    notices.set(property.domain, apexWwwNotice(pair.apex.domain, pair.www.domain))
+  }
+  return notices
+})
+function pairNotice(property: PickerProperty): string | undefined {
+  return pairNotices.value.get(property.domain)
+}
+
+async function connect(
+  value: string,
+  source: 'field' | 'list',
+  options: { skipRedirectCheck?: boolean, keepHost?: boolean } = {},
+) {
   if (submitting.value || atLimit.value)
     return
   connectError.value = null
+  pendingRedirect.value = null
 
   const parsed = parseSiteUrlInput(value)
   if (parsed._tag === 'Err') {
@@ -263,7 +340,29 @@ async function connect(value: string, source: 'field' | 'list') {
 
   submitting.value = parsed.domain
   try {
-    const { site } = await getAppFetch()<{ site: { id: string, domain: string | null } }>('/api/pro/sites', { method: 'POST', body: { url: parsed.origin, ...(targetUrl && selectedProperty.value ? { propertyUrl: selectedProperty.value } : {}) } })
+    if (!options.skipRedirectCheck && !targetUrl) {
+      const redirect = await checkHostRedirect(parsed.domain)
+      if (redirect) {
+        pendingRedirect.value = {
+          guard: resolveConnectRedirectGuard({
+            from: redirect.from,
+            to: redirect.to,
+            properties: gsc.value?.properties ?? [],
+            connectedDomains: connectedDomains.value,
+          }),
+          source,
+          origin: parsed.origin,
+        }
+        return
+      }
+    }
+
+    const body: { url: string, propertyUrl?: string, keepHost?: boolean } = {
+      url: parsed.origin,
+      ...(targetUrl && selectedProperty.value ? { propertyUrl: selectedProperty.value } : {}),
+      ...(options.keepHost ? { keepHost: true } : {}),
+    }
+    const { site } = await getAppFetch()<{ site: { id: string, domain: string | null } }>('/api/pro/sites', { method: 'POST', body })
     url.value = ''
     await rereadAfterConnect()
     toast.add({ title: `Connected ${parsed.domain}`, color: 'success' })
@@ -362,6 +461,68 @@ async function connect(value: string, source: 'field' | 'list') {
 
       <ProAlert v-if="listError" color="error" :title="listError" />
 
+      <div
+        v-if="pendingRedirect"
+        class="space-y-3 rounded-lg border border-warning/40 bg-elevated p-4"
+        data-testid="gsc-connect-redirect-warning"
+        role="alert"
+      >
+        <div class="space-y-1">
+          <p class="text-sm font-medium text-highlighted">
+            {{ pendingRedirect.guard.from }} redirects to {{ pendingRedirect.guard.to }}
+          </p>
+          <p class="text-sm text-muted">
+            <template v-if="pendingRedirect.guard._tag === 'already-connected'">
+              {{ pendingRedirect.guard.to }} is already connected to this Team. Search Console data, sitemaps, and automatic sending follow the exact host.
+            </template>
+            <template v-else-if="pendingRedirect.guard._tag === 'connect-target'">
+              Search Console data, sitemaps, and automatic sending follow the exact host. Connect {{ pendingRedirect.guard.to }} to track the canonical host.
+            </template>
+            <template v-else>
+              Search Console data, sitemaps, and automatic sending follow the exact host. Verify {{ pendingRedirect.guard.to }} in Search Console first, or connect {{ pendingRedirect.guard.from }} anyway.
+            </template>
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <UButton
+            v-if="pendingRedirect.guard._tag === 'connect-target'"
+            color="primary"
+            size="sm"
+            class="min-h-11"
+            :label="`Connect ${pendingRedirect.guard.to}`"
+            :loading="submitting === pendingRedirect.guard.to"
+            :disabled="atLimit || !!submitting"
+            @click="connect(`https://${pendingRedirect.guard.to}`, pendingRedirect.source, { skipRedirectCheck: true })"
+          />
+          <ProGscAddVerify
+            v-else-if="pendingRedirect.guard._tag === 'verify-target'"
+            :domain="pendingRedirect.guard.to"
+            :gsc-return-to="gscReturnTo"
+            :label="`Verify ${pendingRedirect.guard.to}`"
+            @verified="pendingRedirect = null"
+          />
+          <UButton
+            color="neutral"
+            variant="subtle"
+            size="sm"
+            class="min-h-11"
+            :label="`Connect ${pendingRedirect.guard.from} anyway`"
+            :loading="submitting === pendingRedirect.guard.from"
+            :disabled="atLimit || !!submitting"
+            @click="connect(pendingRedirect.origin, pendingRedirect.source, { skipRedirectCheck: true, keepHost: true })"
+          />
+          <UButton
+            color="neutral"
+            variant="ghost"
+            size="sm"
+            class="min-h-11"
+            label="Cancel"
+            :disabled="!!submitting"
+            @click="pendingRedirect = null"
+          />
+        </div>
+      </div>
+
       <p v-if="picker._tag === 'Loading'" class="text-sm text-muted" role="status" aria-live="polite">
         Reading your Search Console properties.
       </p>
@@ -430,10 +591,34 @@ async function connect(value: string, source: 'field' | 'list') {
         <template v-else>
           <ProAlert color="warning" :title="targetRefusal ?? PAGE_SETUP_COPY.unavailable" />
           <ProGscAddVerify :domain="target.domain" :gsc-return-to="gscReturnTo" :label="ADD_VERIFY_ACTION" />
-          <UButton :to="gscConnectUrl" external color="neutral" variant="outline" label="Connect another Google account" class="min-h-11" />
+          <UButton :to="anotherAccountConnectUrl" external color="neutral" variant="outline" label="Connect another Google account" class="min-h-11" />
         </template>
       </div>
       <div v-else-if="picker._tag === 'Properties'" class="space-y-2.5">
+        <div
+          v-if="singleProperty"
+          class="flex flex-col gap-3 rounded-lg border border-primary/40 bg-elevated p-4 sm:flex-row sm:items-center sm:justify-between"
+          data-testid="gsc-single-property"
+        >
+          <div class="min-w-0 space-y-1">
+            <p class="text-sm text-muted">
+              {{ SINGLE_PROPERTY_DETAIL }}
+            </p>
+            <p v-if="isPathScopedProperty(singleProperty.siteUrl)" class="break-all text-xs text-muted" data-testid="gsc-path-scoped-note">
+              {{ pathScopedPropertyNote(singleProperty.siteUrl) }}
+            </p>
+          </div>
+          <UButton
+            color="primary"
+            size="lg"
+            class="min-h-11 shrink-0 justify-center"
+            :label="singlePropertyAction(singleProperty.domain)"
+            :loading="submitting === singleProperty.domain"
+            :disabled="atLimit || !!submitting"
+            @click="connect(singleProperty.siteUrl, 'list')"
+          />
+        </div>
+
         <div v-if="showPropertyFilter" class="flex flex-wrap items-center gap-2.5">
           <UInput
             v-model="propertyFilter"
@@ -456,9 +641,9 @@ async function connect(value: string, source: 'field' | 'list') {
           <UButton color="neutral" variant="ghost" size="xs" label="Clear filter" @click="propertyFilter = ''" />
         </div>
 
-        <ul v-else class="space-y-2" :class="showPropertyFilter ? 'max-h-80 overflow-y-auto pr-1' : ''">
+        <ul v-else-if="listedProperties.length" class="space-y-2" :class="showPropertyFilter ? 'max-h-80 overflow-y-auto pr-1' : ''">
           <li
-            v-for="property in filteredProperties"
+            v-for="property in listedProperties"
             :key="property.siteUrl"
             class="flex items-center gap-3 rounded-lg border border-default bg-elevated px-3 py-2"
             data-testid="gsc-property"
@@ -475,9 +660,35 @@ async function connect(value: string, source: 'field' | 'list') {
                   :label="propertyKindLabel(property.siteUrl)"
                   class="shrink-0"
                 />
+                <UBadge
+                  v-if="property.preview"
+                  color="warning"
+                  variant="subtle"
+                  size="sm"
+                  label="Preview"
+                  class="shrink-0"
+                  data-testid="gsc-property-preview-badge"
+                />
+                <UBadge
+                  v-if="recommendedDomains.has(property.domain)"
+                  color="primary"
+                  variant="subtle"
+                  size="sm"
+                  :label="RECOMMENDED_PROPERTY_LABEL"
+                  class="shrink-0"
+                />
+              </div>
+              <div v-if="pairNotice(property)" class="text-xs text-muted" data-testid="gsc-apex-www-notice">
+                {{ pairNotice(property) }}
+              </div>
+              <div v-if="isPathScopedProperty(property.siteUrl)" class="break-all text-xs text-muted" data-testid="gsc-path-scoped-note">
+                {{ pathScopedPropertyNote(property.siteUrl) }}
               </div>
               <div v-if="!property.verified" class="text-xs text-warning">
                 Unverified for this Google account. Select Verify here, or verify it in Search Console and refresh the list.
+              </div>
+              <div v-else-if="property.preview" class="text-xs text-muted">
+                Preview or staging host. Connect your production domain first if you have one.
               </div>
             </div>
             <ProGscAddVerify

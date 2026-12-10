@@ -4,6 +4,12 @@
 //
 // A template names its values as `{TOKEN}`. An unknown token throws when the
 // template loads, so a typo fails the test suite instead of reaching an inbox.
+//
+// Value tokens hold what one sender reads at send time, such as a Site's
+// counts. A paragraph that uses a value set to null is left out, so an
+// optional line stays in the template text where a reader can see it.
+
+import { CONNECT_SITE_ROUTE } from '../../shared/onboarding'
 
 export interface EmailTemplate {
   subject: string
@@ -12,12 +18,30 @@ export interface EmailTemplate {
   body: string
 }
 
+/** Tokens a sender fills at send time. Only the first-verdicts email uses them. */
+export const EMAIL_VALUE_TOKENS = [
+  'DOMAIN',
+  'SITE_INDEXING_URL',
+  'INDEXED_COUNT',
+  'INSPECTED_COUNT',
+  'TOP_REASON_URLS',
+  'TOP_REASON',
+  'FIRST_FIX',
+  'AGENT_NAME',
+] as const
+
+export type EmailValueToken = typeof EMAIL_VALUE_TOKENS[number]
+
+/** A null value leaves out every paragraph that uses it. */
+export type EmailValues = Partial<Record<EmailValueToken, string | null>>
+
 export interface EmailTemplateContext {
   firstName: string | null
   baseUrl: string
   unsubscribeUrl: string
   /** A private task exists for this user; its URL stays out of the message. */
   resumePage?: boolean
+  values?: EmailValues
 }
 
 export interface RenderedEmail {
@@ -33,10 +57,16 @@ function buildTokens(ctx: EmailTemplateContext): Record<string, string> {
     firstName: ctx.firstName?.trim() || 'there',
     DASHBOARD_URL: `${baseUrl}/pro/dashboard`,
     INDEXING_URL: `${baseUrl}${ctx.resumePage ? '/pro/dashboard/url-inspection' : '/pro/dashboard/indexing'}`,
+    // Signed out, the page signs the reader in first. With setup open, the
+    // onboarding gate opens the setup step that lists the same properties.
+    CONNECT_SITE_URL: `${baseUrl}${CONNECT_SITE_ROUTE}`,
   }
 }
 
-const KNOWN_TOKENS = new Set(Object.keys(buildTokens({ firstName: null, baseUrl: '', unsubscribeUrl: '' })))
+const KNOWN_TOKENS = new Set([
+  ...Object.keys(buildTokens({ firstName: null, baseUrl: '', unsubscribeUrl: '' })),
+  ...EMAIL_VALUE_TOKENS,
+])
 
 function assertKnownTokens(text: string): void {
   for (const [, name] of text.matchAll(TOKEN_PATTERN)) {
@@ -68,16 +98,30 @@ export function parseEmailTemplate(raw: string): EmailTemplate {
   return { subject, delayHours, body }
 }
 
-function applyTokens(text: string, tokens: Record<string, string>): string {
-  return text.replace(TOKEN_PATTERN, (_, name: string) => tokens[name]!)
+function applyTokens(text: string, tokens: Record<string, string | null | undefined>): string {
+  return text.replace(TOKEN_PATTERN, (_, name: string) => {
+    const value = tokens[name]
+    if (value == null)
+      throw new Error(`Email token {${name}} has no value.`)
+    return value
+  })
+}
+
+function usesNullValue(paragraph: string, values: EmailValues): boolean {
+  return [...paragraph.matchAll(TOKEN_PATTERN)].some(([, name]) => Object.hasOwn(values, name!) && values[name as EmailValueToken] === null)
 }
 
 export function renderEmailTemplate(template: EmailTemplate, ctx: EmailTemplateContext): RenderedEmail {
-  const tokens = buildTokens(ctx)
+  const values = ctx.values ?? {}
+  const tokens = { ...values, ...buildTokens(ctx) }
+  const body = template.body
+    .split(/\n{2,}/)
+    .filter(paragraph => !usesNullValue(paragraph, values))
+    .join('\n\n')
   // `-- ` with its trailing space is the plain text signature separator.
   const footer = `-- \nHarlan Wilton · requestindexing.com\nUnsubscribe: ${ctx.unsubscribeUrl}`
   return {
     subject: applyTokens(template.subject, tokens),
-    text: `${applyTokens(template.body, tokens)}\n\n${footer}\n`,
+    text: `${applyTokens(body, tokens)}\n\n${footer}\n`,
   }
 }

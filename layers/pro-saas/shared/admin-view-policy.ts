@@ -63,10 +63,10 @@ const accountReads = new Set([
   '/api/teams/sites',
 ])
 
-const siteRead = /^\/api\/(?:pro\/sites\/[^/]+(?:\/(?:indexing\/(?:cohorts(?:\/urls)?|investigations)|sitemap-liveness))?|sites\/[^/]+(?:\/(?:indexing\/google-grant|onboarding\/(?:first-report(?:-saved)?|page)))?|pro\/teams\/[^/]+\/(?:audit|invitations|members))$/
+const siteRead = /^\/api\/(?:pro\/sites\/[^/]+(?:\/(?:indexing\/(?:cohorts(?:\/urls)?|investigations)|indexnow-host-hints|sitemap-liveness))?|sites\/[^/]+(?:\/(?:indexing\/google-grant|onboarding\/(?:first-report(?:-saved)?|page)))?|pro\/teams\/[^/]+\/(?:audit|invitations|members))$/
 
-const gscdumpGetRead = /^\/api\/_gscdump\/(?:partner|analytics)\/v1\/.+$/
-const gscdumpPostQuery = /^\/api\/_gscdump\/analytics\/v1\/sites\/[^/]+\/(?:rows|reports(?:\/detail)?)$/
+const gscdumpGetRead = /^\/api\/(?:_gscdump\/(?:partner|analytics)|pro\/gsc\/(?:site|search))\/v1\/.+$/
+const gscdumpPostQuery = /^\/api\/(?:_gscdump\/analytics|pro\/gsc\/search)\/v1\/sites\/[^/]+\/(?:rows|reports(?:\/detail)?)$/
 
 const dashboardPageRead = /^\/pro\/(?:dashboard(?:\/.*)?|onboarding\/?)$/
 const staticRead = /^\/(?:(?:_nuxt|_nuxt_icon|_fonts|_ipx)\/.*|favicon\.ico|robots\.txt)?$/

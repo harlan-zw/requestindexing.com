@@ -227,7 +227,10 @@ export function extractSiteIndexingEvidenceObservation(
   if (!source || !payload || typeof payload !== 'object' || Array.isArray(payload))
     return null
 
-  const record = payload as Record<string, unknown>
+  const outer = payload as Record<string, unknown>
+  const record = outer.data && typeof outer.data === 'object' && !Array.isArray(outer.data)
+    ? outer.data as Record<string, unknown>
+    : outer
 
   if (source === 'diagnostics') {
     const summary = record.summary

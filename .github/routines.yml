@@ -17,38 +17,3 @@ routines:
     mode: propose
     when: changed
     enabled: true
-  - name: dependency-updates
-    on:
-      schedule:
-        - cron: '20 6 * * 3'
-    timezone: Australia/Melbourne
-    mode: propose
-    enabled: true
-  - name: ci-review
-    on:
-      schedule:
-        - cron: '20 6 * * 5'
-    timezone: Australia/Melbourne
-    mode: propose
-    enabled: true
-  - name: d1-query-review
-    on:
-      schedule:
-        - cron: '10 12 * * 1'
-    timezone: Australia/Melbourne
-    mode: propose
-    enabled: true
-  - name: seo-review
-    on:
-      schedule:
-        - cron: '20 10 * * 2'
-    timezone: Australia/Sydney
-    mode: propose
-    enabled: true
-  - name: vitals-review
-    on:
-      schedule:
-        - cron: '20 11 * * 3'
-    timezone: Australia/Sydney
-    mode: propose
-    enabled: true
