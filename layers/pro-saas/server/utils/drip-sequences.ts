@@ -8,7 +8,7 @@ import firstVerdicts from '#emails/first-verdicts/00-first-verdicts'
 import onboardedWhy from '#emails/onboarded/00-why-i-built-it'
 import onboardedIndexNow from '#emails/onboarded/01-indexnow-setup'
 import onboardedRecord from '#emails/onboarded/02-indexing-record'
-import { dripEmails, sites, users } from '../database'
+import { dripEmails, sites, teamMemberships, teams, users } from '../database'
 import { DRIP_MAX_OVERDUE_MS, stepSendAt } from './drip-step'
 import { parseEmailTemplate } from './email-template'
 
@@ -179,7 +179,20 @@ export type FirstVerdictsEnrolment
     | { _tag: 'Held' }
     | { _tag: 'UnknownUser' }
     | { _tag: 'UnknownSite' }
+    | { _tag: 'NoTeamAccess' }
     | { _tag: 'NotNewSite' }
+
+/** The user owns or belongs to the Team, so an email about its Site reaches someone who can open the Site. */
+export async function userCanReadTeam(db: Db, userId: number, teamId: number): Promise<boolean> {
+  const owner = await db.select({ id: teams.teamId }).from(teams).where(and(eq(teams.teamId, teamId), eq(teams.ownerId, userId))).get()
+  if (owner)
+    return true
+  const member = await db.select({ id: teamMemberships.teamMembershipId })
+    .from(teamMemberships)
+    .where(and(eq(teamMemberships.teamId, teamId), eq(teamMemberships.userId, userId)))
+    .get()
+  return Boolean(member)
+}
 
 /**
  * `sites.created_at` defaults to SQLite's `CURRENT_TIMESTAMP` text, in UTC.
@@ -214,9 +227,11 @@ export async function enrolFirstVerdictsDrip(
   const user = await deps.db.select({ email: users.email }).from(users).where(eq(users.userId, input.userId)).get()
   if (!user)
     return { _tag: 'UnknownUser' }
-  const site = await deps.db.select({ createdAt: sites.createdAt }).from(sites).where(eq(sites.id, input.siteId)).get()
+  const site = await deps.db.select({ createdAt: sites.createdAt, teamId: sites.teamId }).from(sites).where(eq(sites.id, input.siteId)).get()
   if (!site)
     return { _tag: 'UnknownSite' }
+  if (!await userCanReadTeam(deps.db, input.userId, site.teamId))
+    return { _tag: 'NoTeamAccess' }
   const createdAt = parseSiteCreatedAt(site.createdAt as unknown)
   if (!createdAt)
     logWarn('email.first_verdicts_site_age_unknown', new Error('unreadable sites.created_at'), { siteId: input.siteId })

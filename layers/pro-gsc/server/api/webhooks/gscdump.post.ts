@@ -140,8 +140,6 @@ async function applyDelivery(event: H3Event, envelope: CanonicalWebhookEnvelope)
   const linkedSites = envelope.siteId
     ? await db.select({
         id: sites.id,
-        teamId: sites.teamId,
-        ownerId: sites.ownerId,
         domain: sites.domain,
         gscdumpSiteUrl: sites.gscdumpSiteUrl,
         property: sites.property,
@@ -182,12 +180,12 @@ async function applyDelivery(event: H3Event, envelope: CanonicalWebhookEnvelope)
 
   // gscdump skips its first inspection email for a partner's Site and sends
   // this event instead (gscdump.com #1831). Record one first-verdicts email
-  // per Site in the delivery user's Team. A rollup with 0 inspected URLs is
-  // not a first snapshot, as gscdump ignores empty rollups. A failed write
-  // throws, so the claim goes back and gscdump's retry records it.
+  // per linked Site whose Team the delivery user owns or belongs to. A rollup
+  // with 0 inspected URLs is not a first snapshot, as gscdump ignores empty
+  // rollups. A failed write throws, so the claim goes back and gscdump's
+  // retry records it.
   if (envelope.event === 'site.indexing.ready' && envelope.data.totalUrls !== 0) {
-    const ownSites = linkedSites.filter(site => site.teamId === localUser.currentTeamId || site.ownerId === localUser.userId)
-    for (const site of ownSites) {
+    for (const site of linkedSites) {
       await enrolFirstVerdictsDrip(
         { db, onboardingDripEnabled: useRuntimeConfig().onboardingDripEnabled, now: new Date() },
         { userId: localUser.userId, siteId: site.id },

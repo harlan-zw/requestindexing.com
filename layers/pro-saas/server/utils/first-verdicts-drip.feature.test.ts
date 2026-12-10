@@ -34,6 +34,9 @@ let sent: Array<{ at: Date, message: OutgoingEmail }>
 let diagnostics: Diagnostics
 let diagnosticsFails: boolean
 let diagnosticsReads: string[]
+// gscdump's registration for the Site, read before the diagnostics.
+let registeredUrl: string
+let registrationFails: boolean
 // What the onboarding follow-up read says about the welcome's account.
 let followUp: 'ready' | 'unavailable'
 
@@ -56,6 +59,11 @@ function run(now: Date) {
     },
     readProgress: async () => ({ progress: followUp, resumePage: false }),
     readPropertyPresence: async () => ({ _tag: 'HasProperty' }),
+    readRegisteredSite: async (gscdumpSiteId) => {
+      if (registrationFails)
+        throw new Error('gscdump identity timed out')
+      return { identity: { siteId: gscdumpSiteId, requestedUrl: registeredUrl, userId: 'gscdump-user-1', teamId: 'gscdump-team-1' } }
+    },
     readIndexingDiagnostics: async (gscdumpSiteId) => {
       diagnosticsReads.push(gscdumpSiteId)
       if (diagnosticsFails)
@@ -114,6 +122,8 @@ beforeEach(() => {
   diagnosticsFails = false
   diagnosticsReads = []
   followUp = 'ready'
+  registeredUrl = 'https://studio-example.de/'
+  registrationFails = false
   vi.stubGlobal('useDrizzle', () => db)
 })
 
@@ -126,6 +136,15 @@ describe('enrolment on the first site.indexing.ready', () => {
   it('does not enrol a Site connected more than 7 days ago, so old Sites get no email after deploy', async () => {
     connectSite('site-old', 'old-example.de', '2026-11-01 00:00:00')
     expect(await firstReady(T0, 'site-old')).toEqual({ _tag: 'NotNewSite' })
+    expect(verdictRows()).toEqual([])
+  })
+
+  it('does not enrol a user outside the Site\'s Team', async () => {
+    seedUser(sqlite, 2, 'other@agency-example.com')
+    connectSite('site-other', 'other-example.de')
+    sqlite.prepare('UPDATE sites SET team_id = 2 WHERE id = ?').run('site-other')
+
+    expect(await firstReady(T0, 'site-other')).toEqual({ _tag: 'NoTeamAccess' })
     expect(verdictRows()).toEqual([])
   })
 
@@ -216,6 +235,42 @@ describe('sending', () => {
     await run(T0)
 
     expect(sent[0]!.message.textBody).toContain('The most common reason, for 2 URLs: Google knows the URL but has not crawled it.')
+  })
+
+  it('ends without sending when the owner left the Site\'s Team', async () => {
+    await firstReady()
+    seedUser(sqlite, 2, 'other@agency-example.com')
+    sqlite.prepare('UPDATE sites SET team_id = 2').run()
+
+    await run(T0)
+
+    expect(sent).toEqual([])
+    expect(diagnosticsReads).toEqual([])
+    expect(verdictRows()).toEqual([{ sequence: 'first-verdicts:site-1', stepIndex: 0, status: 'completed' }])
+  })
+
+  it('ends without reading verdicts when gscdump registered the Site for another host', async () => {
+    registeredUrl = 'https://other-example.de/'
+    await firstReady()
+
+    await run(T0)
+
+    expect(sent).toEqual([])
+    expect(diagnosticsReads).toEqual([])
+    expect(verdictRows()).toEqual([{ sequence: 'first-verdicts:site-1', stepIndex: 0, status: 'completed' }])
+  })
+
+  it('tries again on the next run when gscdump cannot confirm the Site', async () => {
+    registrationFails = true
+    await firstReady()
+
+    await run(T0)
+    expect(sent).toEqual([])
+    expect(diagnosticsReads).toEqual([])
+
+    registrationFails = false
+    await run(hoursAfter(1 / 6))
+    expect(subjects()).toEqual([SUBJECT])
   })
 
   it('names the host when the Site row has no domain', async () => {

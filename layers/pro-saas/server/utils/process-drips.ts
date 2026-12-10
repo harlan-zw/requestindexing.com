@@ -5,11 +5,12 @@ import type { FirstVerdictsDiagnostics } from './first-verdicts'
 import type { FollowUpRead } from './onboarding-follow-up'
 import { and, asc, eq, gt, isNotNull, like, lte, ne } from 'drizzle-orm'
 import { logError, logWarn } from '~~/shared/logging'
+import { assertLocalRegisteredGscSiteScope } from '#layers/pro-gsc/server/utils/registered-site-scope'
 import { resolveSiteAuthFailedLabel } from '#layers/pro-gsc/shared/utils/gsc-connection-lost'
 import { onboardingFollowUpReady } from '../../shared/onboarding-follow-up'
 import { connectedSiteDomain } from '../../shared/site-url'
 import { dripEmails, sites, users } from '../database'
-import { connectSiteNoPropertyEmail, dripSequences, findDripSequence, parseStoredDripSequence, teamHasActiveSite } from './drip-sequences'
+import { connectSiteNoPropertyEmail, dripSequences, findDripSequence, parseStoredDripSequence, teamHasActiveSite, userCanReadTeam } from './drip-sequences'
 import { decideDueDrip, decideWaitingDrip, DRIP_MAX_OVERDUE_MS, DRIP_MIN_GAP_MS, DRIP_READ_RETRY_MS, stepSendAt } from './drip-step'
 import { isOptedOut } from './email-optouts'
 import { renderEmailTemplate } from './email-template'
@@ -31,6 +32,8 @@ export interface ProcessDripsDeps {
   readProgress: (userId: number) => Promise<FollowUpRead>
   /** Whether the user's Google account lists a Search Console property, for `connect-site`. */
   readPropertyPresence: (connection: GscdumpConnectionColumns) => Promise<SearchConsolePropertyPresence>
+  /** gscdump's registration of one gscdump Site, which proves this app may read it, for `first-verdicts`. */
+  readRegisteredSite: Parameters<typeof assertLocalRegisteredGscSiteScope>[3]
   /** gscdump's saved URL Inspection diagnostics for one gscdump Site, for `first-verdicts`. A throw is a failed read. */
   readIndexingDiagnostics: (gscdumpSiteId: string) => Promise<FirstVerdictsDiagnostics>
   /** The site origin that unsubscribe links point at. */
@@ -148,6 +151,7 @@ async function gateFirstVerdicts(deps: ProcessDripsDeps, row: DueRow, step: Emai
     return { _tag: 'End' }
   const site = await db.select({
     publicId: sites.publicId,
+    teamId: sites.teamId,
     active: sites.active,
     domain: sites.domain,
     property: sites.property,
@@ -155,6 +159,9 @@ async function gateFirstVerdicts(deps: ProcessDripsDeps, row: DueRow, step: Emai
     gscdumpSiteUrl: sites.gscdumpSiteUrl,
   }).from(sites).where(eq(sites.id, siteId)).get()
   if (!site?.active || !site.gscdumpSiteId)
+    return { _tag: 'End' }
+  // The recipient may have left the Team since the email was recorded.
+  if (!await userCanReadTeam(db, row.userId, site.teamId))
     return { _tag: 'End' }
   if (await firstVerdictsSentWithinGap(db, row, now))
     return { _tag: 'End' }
@@ -164,6 +171,19 @@ async function gateFirstVerdicts(deps: ProcessDripsDeps, row: DueRow, step: Emai
   const gapEnd = await readGapEnd(db, row, now)
   if (gapEnd)
     return { _tag: 'Hold', until: gapEnd }
+  // Read verdicts only for a gscdump Site registered to this Site's Team and
+  // host, as every Indexing route checks. gscdump not answering waits for the
+  // next run; a refusal ends the email.
+  const scope = await assertLocalRegisteredGscSiteScope(db, siteId, site.gscdumpSiteId, deps.readRegisteredSite).then(
+    admission => admission._tag,
+    (error: { statusCode?: number }) => error.statusCode === 503 ? 'Unavailable' as const : 'Refused' as const,
+  )
+  if (scope === 'Unavailable')
+    return { _tag: 'ReadFailed' }
+  if (scope !== 'Registered') {
+    logWarn('email.first_verdicts_scope_refused', new Error(`gscdump site scope: ${scope}`), { dripEmailId: row.id, siteId })
+    return { _tag: 'End' }
+  }
   const read = await deps.readIndexingDiagnostics(site.gscdumpSiteId).then(
     diagnostics => ({ _tag: 'Loaded' as const, verdicts: summarizeFirstVerdicts(diagnostics) }),
     (error: unknown) => {

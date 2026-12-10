@@ -36,7 +36,7 @@ async function recordSend(message: OutgoingEmail): Promise<EmailSendResult> {
 }
 
 function run(now: Date, overrides: { onboardingDripEnabled?: boolean, send?: typeof recordSend, readProgress?: (userId: number) => Promise<{ progress: 'google-missing' | 'site-missing' | 'evidence-missing' | 'ready' | 'unavailable', resumePage: boolean }> } = {}) {
-  return processDueDrips({ db, now, onboardingDripEnabled: true, send: recordSend, readProgress: async () => ({ progress: 'ready', resumePage: false }), readPropertyPresence: async () => ({ _tag: 'HasProperty' }), readIndexingDiagnostics: () => Promise.reject(new Error('not read for onboarded')), baseUrl: BASE_URL, secret: SECRET, ...overrides })
+  return processDueDrips({ db, now, onboardingDripEnabled: true, send: recordSend, readProgress: async () => ({ progress: 'ready', resumePage: false }), readPropertyPresence: async () => ({ _tag: 'HasProperty' }), readRegisteredSite: () => Promise.reject(new Error('not read for onboarded')), readIndexingDiagnostics: () => Promise.reject(new Error('not read for onboarded')), baseUrl: BASE_URL, secret: SECRET, ...overrides })
 }
 
 function enrol(now = T0, onboardingDripEnabled = true) {

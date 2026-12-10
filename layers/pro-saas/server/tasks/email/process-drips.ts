@@ -22,6 +22,7 @@ export default defineTask({
         readLifecycle: id => useGscdumpClient().getUserLifecycle(id),
         createReader: () => useGscdumpClient(),
       }),
+      readRegisteredSite: gscdumpSiteId => useGscdumpClient().getRegisteredHostIdentity(gscdumpSiteId),
       readIndexingDiagnostics: gscdumpSiteId => useGscdumpClient().getIndexingDiagnostics(gscdumpSiteId),
       onboardingDripEnabled: config.onboardingDripEnabled,
       send: sendEmail,
