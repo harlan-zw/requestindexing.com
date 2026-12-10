@@ -122,7 +122,8 @@ export async function probeCanonicalHost(
   let unseen = false
   try {
     let current = new URL(`https://${from}/`)
-    for (let hop = 0; hop < MAX_HOPS; hop++) {
+    let hop = 0
+    for (; hop < MAX_HOPS; hop++) {
       if (!isPublicTarget(current.href))
         break
       const res = await fetchHop(current.href, fetchFn, signal)
@@ -153,6 +154,9 @@ export async function probeCanonicalHost(
       }
       break
     }
+    // Every hop redirected, so the chain's end was never seen.
+    if (hop === MAX_HOPS)
+      unseen = true
   }
   catch (error: unknown) {
     // Slow, offline, private-DNS, or blocking hosts degrade to no suggestion.

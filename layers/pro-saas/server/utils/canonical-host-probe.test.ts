@@ -130,4 +130,11 @@ describe('probeCanonicalHost', () => {
     const egressError = Object.assign(new Error('Public egress unavailable'), { code: 'PUBLIC_EGRESS_UNAVAILABLE' })
     expect(await probeCanonicalHost('studio-example.de', { fetch: vi.fn().mockRejectedValue(egressError) })).toEqual({ _tag: 'Unknown' })
   })
+
+  it('answers Unknown when the hop limit stops the check before the chain ends', async () => {
+    const loop = vi.fn(async (url: string) => url === 'https://studio-example.de/'
+      ? response(308, { location: 'https://www.studio-example.de/' })
+      : response(308, { location: 'https://studio-example.de/' }))
+    expect(await probeCanonicalHost('studio-example.de', { fetch: loop })).toEqual({ _tag: 'Unknown' })
+  })
 })
