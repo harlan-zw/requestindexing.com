@@ -13,6 +13,8 @@ import {
   apexWwwPairs,
   CONNECTED_SITES_COLLAPSE_THRESHOLD,
   filterPickerProperties,
+  isPathScopedProperty,
+  pathScopedPropertyNote,
   projectPropertyPicker,
   PROPERTY_PICKER_FILTER_THRESHOLD,
   propertyKindLabel,
@@ -20,6 +22,9 @@ import {
   RECOMMENDED_PROPERTY_LABEL,
   recommendedPairRow,
   resolveConnectRedirectGuard,
+  SINGLE_PROPERTY_DETAIL,
+  singleConnectableProperty,
+  singlePropertyAction,
 } from '#layers/pro-gsc/shared/property-picker'
 import { sitePropertyRefusalMessage } from '#layers/pro-gsc/shared/site-property'
 import { PAGE_SETUP_COPY, pagePropertyCoversUrl } from '#layers/pro-saas/shared/page-task'
@@ -163,6 +168,13 @@ const filteredProperties = computed(() => {
     ? filterPickerProperties(picker.value.properties, propertyFilter.value)
     : picker.value.properties
 })
+// One verified property leads with its own Connect action, as gscdump.com's
+// fast lane does (#1681). The list below keeps every other row, so the lead
+// is never listed twice. A saved-page connect shows no list, so no lead.
+const singleProperty = computed(() => picker.value._tag === 'Properties' && !targetUrl ? singleConnectableProperty(picker.value.properties) : null)
+const listedProperties = computed(() => singleProperty.value
+  ? filteredProperties.value.filter(property => property.siteUrl !== singleProperty.value!.siteUrl)
+  : filteredProperties.value)
 
 const PROVISIONING_POLL_INTERVAL_MS = 3_000
 const PROVISIONING_MAX_POLLS = 20
@@ -297,7 +309,7 @@ const recommendedDomains = computed(() => new Set(pairs.value.flatMap((pair) => 
 const pairNotices = computed(() => {
   const notices = new Map<string, string>()
   const shown = new Set<string>()
-  for (const property of filteredProperties.value) {
+  for (const property of listedProperties.value) {
     const pair = pairs.value.find(candidate => candidate.apex.domain === property.domain || candidate.www.domain === property.domain)
     if (!pair || shown.has(pair.apex.domain))
       continue
@@ -583,6 +595,30 @@ async function connect(
         </template>
       </div>
       <div v-else-if="picker._tag === 'Properties'" class="space-y-2.5">
+        <div
+          v-if="singleProperty"
+          class="flex flex-col gap-3 rounded-lg border border-primary/40 bg-elevated p-4 sm:flex-row sm:items-center sm:justify-between"
+          data-testid="gsc-single-property"
+        >
+          <div class="min-w-0 space-y-1">
+            <p class="text-sm text-muted">
+              {{ SINGLE_PROPERTY_DETAIL }}
+            </p>
+            <p v-if="isPathScopedProperty(singleProperty.siteUrl)" class="break-all text-xs text-muted" data-testid="gsc-path-scoped-note">
+              {{ pathScopedPropertyNote(singleProperty.siteUrl) }}
+            </p>
+          </div>
+          <UButton
+            color="primary"
+            size="lg"
+            class="min-h-11 shrink-0 justify-center"
+            :label="singlePropertyAction(singleProperty.domain)"
+            :loading="submitting === singleProperty.domain"
+            :disabled="atLimit || !!submitting"
+            @click="connect(singleProperty.siteUrl, 'list')"
+          />
+        </div>
+
         <div v-if="showPropertyFilter" class="flex flex-wrap items-center gap-2.5">
           <UInput
             v-model="propertyFilter"
@@ -605,9 +641,9 @@ async function connect(
           <UButton color="neutral" variant="ghost" size="xs" label="Clear filter" @click="propertyFilter = ''" />
         </div>
 
-        <ul v-else class="space-y-2" :class="showPropertyFilter ? 'max-h-80 overflow-y-auto pr-1' : ''">
+        <ul v-else-if="listedProperties.length" class="space-y-2" :class="showPropertyFilter ? 'max-h-80 overflow-y-auto pr-1' : ''">
           <li
-            v-for="property in filteredProperties"
+            v-for="property in listedProperties"
             :key="property.siteUrl"
             class="flex items-center gap-3 rounded-lg border border-default bg-elevated px-3 py-2"
             data-testid="gsc-property"
@@ -644,6 +680,9 @@ async function connect(
               </div>
               <div v-if="pairNotice(property)" class="text-xs text-muted" data-testid="gsc-apex-www-notice">
                 {{ pairNotice(property) }}
+              </div>
+              <div v-if="isPathScopedProperty(property.siteUrl)" class="break-all text-xs text-muted" data-testid="gsc-path-scoped-note">
+                {{ pathScopedPropertyNote(property.siteUrl) }}
               </div>
               <div v-if="!property.verified" class="text-xs text-warning">
                 Unverified for this Google account. Select Verify here, or verify it in Search Console and refresh the list.
