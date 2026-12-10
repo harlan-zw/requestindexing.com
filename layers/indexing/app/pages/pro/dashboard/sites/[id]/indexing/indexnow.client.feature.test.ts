@@ -676,6 +676,20 @@ describe('indexNow page', () => {
     expect(button(host, 'Paste plugin key')).toBeDefined()
   })
 
+  it('names the saved key location in How it works, and the key placeholder before a key is saved', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    const before = mount()
+    await flush()
+    expect(before.querySelector('[data-testid="indexnow-rail-key-location"]')?.textContent?.trim()).toBe('studio-example.de/<key>.txt')
+
+    connectionData.value = { _tag: 'verification-required', host: 'studio-example.de', keyLocation: 'https://studio-example.de/keys/a1b2c3d4e5f6.txt', reason: null }
+    const after = mount()
+    await flush()
+    const rail = after.querySelector('[data-testid="indexnow-rail-key-location"]')
+    expect(rail?.textContent?.trim()).toBe('studio-example.de/keys/a1b2c3d4e5f6.txt')
+    expect(rail?.getAttribute('title')).toBe('https://studio-example.de/keys/a1b2c3d4e5f6.txt')
+  })
+
   it('preselects WordPress for a WordPress Site with no SEO plugin', async () => {
     connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
     fixture.hostHint = { _tag: 'wordpress', plugin: null, existingKeyLocation: null }
