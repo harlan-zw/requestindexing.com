@@ -6,7 +6,7 @@ import { indexNowConfigureV1Schema, indexNowKeyV1Schema, indexNowSubmitV1Schema 
 import { isGscdumpV1Error } from '@gscdump/sdk/v1'
 import { formatGroupedNumber } from '@nuxtseo/design-system/app/composables/formatting'
 import { assessIndexingSubmissionPreviewRisk } from '@nuxtseo/pro-shell/shared/preview-site'
-import { useClipboard, useEventListener, useMounted } from '@vueuse/core'
+import { createReusableTemplate, useClipboard, useEventListener, useMounted } from '@vueuse/core'
 import { customAlphabet, nanoid } from 'nanoid'
 import { computed, nextTick, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { useIndexNowConnection } from '#layers/indexing/app/composables/useSiteSubmissions'
@@ -146,7 +146,13 @@ const awaitingPluginKey = computed(() => pluginPublishesKey.value && !keyEntered
 // that check settles, the editor cannot tell a WordPress Site, so it offers
 // no generated key and saves nothing. A failed check settles to no hint.
 const hintPending = ref(false)
-const keyEditorWaitsForHint = computed(() => setup.value?._tag === 'connected' && editingKey.value && hintPending.value)
+// A platform the reader picks in the verified key editor wins over the check,
+// even when the check answers later, as in setup.
+const pickedInEditor = ref(false)
+const keyEditorWaitsForHint = computed(() => setup.value?._tag === 'connected' && editingKey.value && hintPending.value && !pickedInEditor.value)
+// The generated key file, the platform choice, and its steps: one block for
+// setup and for a verified Site's key editor.
+const [DefineKeySetup, ReuseKeySetup] = createReusableTemplate()
 const emptyReceiptsDetail = computed(() => describeEmptyReceipts(setup.value))
 const unconfiguredEngineId = computed(() =>
   engineId.value && setup.value && setup.value._tag !== 'connected' ? engineId.value : undefined,
@@ -300,7 +306,7 @@ function ensureInitialKey() {
 // before, wins over a choice from setup and holds through the save. With no
 // hint, the earlier choice stands.
 function applyKeyEditorHint(tag: string | undefined, editing: boolean, host: string) {
-  if (tag === 'connected' && editing && hostHint.value)
+  if (tag === 'connected' && editing && hostHint.value && !pickedInEditor.value)
     pickedMethod.value = resolveIndexNowSetupMethod({ host, hint: hostHint.value })
 }
 
@@ -439,14 +445,28 @@ function moveSetupMethod(event: KeyboardEvent, current: IndexNowSetupMethod) {
   event.preventDefault()
   const ids = INDEXNOW_SETUP_METHODS.map(method => method.id)
   const next = ids[(step(ids.indexOf(current), ids.length) + ids.length) % ids.length]!
-  pickedMethod.value = next
+  choosePlatform(next)
   const group = (event.currentTarget as HTMLElement | null)?.closest('[role="radiogroup"]')
   group?.querySelector<HTMLElement>(`[data-method="${next}"]`)?.focus()
+}
+
+function choosePlatform(method: IndexNowSetupMethod) {
+  pickedMethod.value = method
+  if (setup.value?._tag === 'connected' && editingKey.value)
+    pickedInEditor.value = true
 }
 
 function openKeyEditor() {
   if (!canWrite.value || busy.value)
     return
+  pickedInEditor.value = false
+  // A verified Site's editor starts from a generated key, as setup does, so
+  // the platform choice and its steps show at once. On WordPress, Save still
+  // waits for the plugin key.
+  if (setup.value?._tag === 'connected' && !key.value.trim()) {
+    key.value = createKey()
+    keyEntered.value = false
+  }
   editingKey.value = true
   customAddressOpen.value = true
   action.value = { _tag: 'idle' }
@@ -726,6 +746,146 @@ function formatDate(value: string) {
 </script>
 
 <template>
+  <DefineKeySetup>
+    <div v-if="draft._tag === 'ready' && !pluginPublishesKey && !keyEditorWaitsForHint" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-elevated px-3.5 py-2.5">
+      <div class="min-w-0">
+        <p class="text-xs font-medium text-muted">
+          Your generated key file
+        </p>
+        <p class="truncate font-mono text-sm text-default">
+          {{ draft.file.address }}
+        </p>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <UiButton
+          :to="downloadUrl(draft.file)"
+          :download="draft.file.name"
+          purpose="secondary"
+          size="sm"
+          icon="download"
+          external
+        >
+          Download key file
+        </UiButton>
+        <UiButton type="button" purpose="quiet" size="sm" :disabled="!canWrite || busy" @click="generateKey">
+          Regenerate
+        </UiButton>
+      </div>
+    </div>
+
+    <div v-if="draft._tag === 'ready'" class="space-y-2">
+      <p :id="methodQuestionId" class="text-sm font-medium text-highlighted">
+        {{ INDEXNOW_SETUP_METHOD_QUESTION }}
+      </p>
+      <div class="grid gap-2.5 sm:grid-cols-2" role="radiogroup" :aria-labelledby="methodQuestionId">
+        <button
+          v-for="method in INDEXNOW_SETUP_METHODS"
+          :key="method.id"
+          type="button"
+          role="radio"
+          :aria-checked="setupMethod === method.id"
+          :tabindex="setupMethod === method.id ? 0 : -1"
+          :data-method="method.id"
+          class="flex min-h-11 cursor-pointer flex-col gap-1.5 rounded-lg border p-3.5 text-left transition-colors"
+          :class="setupMethod === method.id ? 'border-primary bg-elevated' : 'border-default bg-default hover:border-accented'"
+          @click="choosePlatform(method.id)"
+          @keydown="moveSetupMethod($event, method.id)"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="flex min-w-0 items-center gap-2">
+              <span class="flex shrink-0 items-center gap-1">
+                <UiIcon
+                  v-for="mark in SETUP_METHOD_MARKS[method.id]"
+                  :key="mark.label"
+                  :name="mark.icon"
+                  class="shrink-0"
+                  :class="[mark.size ?? 'size-4', { 'text-highlighted': mark.mono, 'dark:invert': mark.invertDark }]"
+                  :data-mark="mark.label"
+                  data-testid="indexnow-method-mark"
+                  aria-hidden="true"
+                />
+              </span>
+              <span class="text-sm font-medium text-highlighted">{{ method.label }}</span>
+            </span>
+            <span class="size-3.5 rounded-full border" :class="setupMethod === method.id ? 'border-[4px] border-primary' : 'border-accented'" />
+          </div>
+          <span v-if="method.detail" class="text-xs text-muted">{{ method.detail }}</span>
+          <span v-else class="text-xs text-muted">
+            Drop <span class="font-mono">{{ draft.file.requiresRouteHelp ? draft.file.name : `public/${draft.file.name.slice(0, 8)}….txt` }}</span> in your repo and deploy.
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <template v-if="!keyEditorWaitsForHint">
+      <div v-if="draft._tag === 'ready' && setupMethod === 'agent'" class="space-y-3 rounded-lg border border-default bg-elevated p-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+            <span v-for="mark in CODING_AGENT_MARKS" :key="mark.label" class="inline-flex items-center gap-1">
+              <UiIcon :name="mark.icon" class="size-3.5 shrink-0" :class="{ 'text-highlighted': 'mono' in mark && mark.mono, 'dark:invert': 'invertDark' in mark && mark.invertDark }" aria-hidden="true" />
+              {{ mark.label }}
+            </span>
+          </div>
+          <UiButton
+            type="button"
+            purpose="secondary"
+            size="sm"
+            :icon="promptCopied ? 'check' : 'copy'"
+            :disabled="!canWrite || busy"
+            @click="generateAndCopyPrompt('agent')"
+          >
+            {{ promptCopied ? 'Copied prompt' : 'Copy agent prompt' }}
+          </UiButton>
+        </div>
+        <pre class="overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-default bg-muted/30 px-3.5 py-3 font-mono text-xs leading-relaxed text-default" data-testid="indexnow-agent-prompt">{{ draftAgentPrompt }}</pre>
+        <p class="text-xs text-muted">
+          {{ draft.file.requiresRouteHelp ? 'Serve this exact key as UTF-8 plain text at that URL.' : 'Publish the file at your site root so HTTPS returns only the key.' }}
+        </p>
+      </div>
+
+      <div v-else-if="draft._tag === 'ready' && setupMethod === 'chat-builder'" class="space-y-3 rounded-lg border border-default bg-elevated p-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <span class="text-xs text-muted">Lovable, Bolt, v0</span>
+          <UiButton
+            type="button"
+            purpose="secondary"
+            size="sm"
+            :icon="promptCopied ? 'check' : 'copy'"
+            :disabled="!canWrite || busy"
+            @click="generateAndCopyPrompt('chat-builder')"
+          >
+            {{ promptCopied ? 'Copied prompt' : 'Copy setup prompt' }}
+          </UiButton>
+        </div>
+        <pre class="overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-default bg-muted/30 px-3.5 py-3 font-mono text-xs leading-relaxed text-default" data-testid="indexnow-chat-builder-prompt">{{ draftChatBuilderPrompt }}</pre>
+        <p class="text-xs text-muted">
+          Paste this prompt into your chat builder, publish the site, then save and verify below.
+        </p>
+      </div>
+
+      <div v-else-if="draft._tag === 'ready' && setupMethod === 'wordpress'" class="space-y-3 rounded-lg border border-default bg-elevated p-4" data-testid="indexnow-wordpress-recipe">
+        <ol class="list-decimal space-y-1.5 pl-5 text-sm text-default">
+          <li v-for="step in INDEXNOW_WORDPRESS_STEPS" :key="step">
+            {{ step }}
+          </li>
+        </ol>
+        <UiButton type="button" purpose="secondary" size="sm" class="min-h-11" :disabled="!canWrite || busy" @click="openPluginKeyField">
+          {{ INDEXNOW_WORDPRESS_PASTE_ACTION }}
+        </UiButton>
+      </div>
+
+      <div v-else-if="draft._tag === 'ready'" class="space-y-3 rounded-lg border border-default bg-elevated p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-mono text-xs text-muted">{{ draft.file.requiresRouteHelp ? draft.file.address : `public/${draft.file.name}` }}</span>
+          <span class="text-xs text-muted">{{ draft.file.requiresRouteHelp ? 'Serve this exact key as UTF-8 plain text at that URL.' : 'Publish the file at your site root so HTTPS returns only the key.' }}</span>
+        </div>
+        <pre class="overflow-x-auto rounded-md border border-default bg-muted/30 px-3.5 py-2.5 font-mono text-sm text-default">{{ draft.file.key }}</pre>
+        <p class="text-xs text-muted">
+          Verify after deploy: <code class="font-mono text-default">curl -fsSL {{ draft.file.address }}</code>
+        </p>
+      </div>
+    </template>
+  </DefineKeySetup>
   <ProPageStates>
     <ProPageZone tier="primary" first>
       <UiButton :to="submissionsRoute" purpose="link" icon="back" class="mb-3 min-h-11">
@@ -852,142 +1012,7 @@ function formatDate(value: string) {
           </p>
 
           <form v-if="showKeyForm" class="space-y-5" novalidate @submit.prevent="saveKey">
-            <div v-if="draft._tag === 'ready' && !pluginPublishesKey" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-elevated px-3.5 py-2.5">
-              <div class="min-w-0">
-                <p class="text-xs font-medium text-muted">
-                  Your generated key file
-                </p>
-                <p class="truncate font-mono text-sm text-default">
-                  {{ draft.file.address }}
-                </p>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <UiButton
-                  :to="downloadUrl(draft.file)"
-                  :download="draft.file.name"
-                  purpose="secondary"
-                  size="sm"
-                  icon="download"
-                  external
-                >
-                  Download key file
-                </UiButton>
-                <UiButton type="button" purpose="quiet" size="sm" :disabled="!canWrite || busy" @click="generateKey">
-                  Regenerate
-                </UiButton>
-              </div>
-            </div>
-
-            <div v-if="draft._tag === 'ready'" class="space-y-2">
-              <p :id="methodQuestionId" class="text-sm font-medium text-highlighted">
-                {{ INDEXNOW_SETUP_METHOD_QUESTION }}
-              </p>
-              <div class="grid gap-2.5 sm:grid-cols-2" role="radiogroup" :aria-labelledby="methodQuestionId">
-                <button
-                  v-for="method in INDEXNOW_SETUP_METHODS"
-                  :key="method.id"
-                  type="button"
-                  role="radio"
-                  :aria-checked="setupMethod === method.id"
-                  :tabindex="setupMethod === method.id ? 0 : -1"
-                  :data-method="method.id"
-                  class="flex min-h-11 cursor-pointer flex-col gap-1.5 rounded-lg border p-3.5 text-left transition-colors"
-                  :class="setupMethod === method.id ? 'border-primary bg-elevated' : 'border-default bg-default hover:border-accented'"
-                  @click="pickedMethod = method.id"
-                  @keydown="moveSetupMethod($event, method.id)"
-                >
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="flex min-w-0 items-center gap-2">
-                      <span class="flex shrink-0 items-center gap-1">
-                        <UiIcon
-                          v-for="mark in SETUP_METHOD_MARKS[method.id]"
-                          :key="mark.label"
-                          :name="mark.icon"
-                          class="shrink-0"
-                          :class="[mark.size ?? 'size-4', { 'text-highlighted': mark.mono, 'dark:invert': mark.invertDark }]"
-                          :data-mark="mark.label"
-                          data-testid="indexnow-method-mark"
-                          aria-hidden="true"
-                        />
-                      </span>
-                      <span class="text-sm font-medium text-highlighted">{{ method.label }}</span>
-                    </span>
-                    <span class="size-3.5 rounded-full border" :class="setupMethod === method.id ? 'border-[4px] border-primary' : 'border-accented'" />
-                  </div>
-                  <span v-if="method.detail" class="text-xs text-muted">{{ method.detail }}</span>
-                  <span v-else class="text-xs text-muted">
-                    Drop <span class="font-mono">{{ draft.file.requiresRouteHelp ? draft.file.name : `public/${draft.file.name.slice(0, 8)}….txt` }}</span> in your repo and deploy.
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            <div v-if="draft._tag === 'ready' && setupMethod === 'agent'" class="space-y-3 rounded-lg border border-default bg-elevated p-4">
-              <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                  <span v-for="mark in CODING_AGENT_MARKS" :key="mark.label" class="inline-flex items-center gap-1">
-                    <UiIcon :name="mark.icon" class="size-3.5 shrink-0" :class="{ 'text-highlighted': 'mono' in mark && mark.mono, 'dark:invert': 'invertDark' in mark && mark.invertDark }" aria-hidden="true" />
-                    {{ mark.label }}
-                  </span>
-                </div>
-                <UiButton
-                  type="button"
-                  purpose="secondary"
-                  size="sm"
-                  :icon="promptCopied ? 'check' : 'copy'"
-                  :disabled="!canWrite || busy"
-                  @click="generateAndCopyPrompt('agent')"
-                >
-                  {{ promptCopied ? 'Copied prompt' : 'Copy agent prompt' }}
-                </UiButton>
-              </div>
-              <pre class="overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-default bg-muted/30 px-3.5 py-3 font-mono text-xs leading-relaxed text-default" data-testid="indexnow-agent-prompt">{{ draftAgentPrompt }}</pre>
-              <p class="text-xs text-muted">
-                {{ draft.file.requiresRouteHelp ? 'Serve this exact key as UTF-8 plain text at that URL.' : 'Publish the file at your site root so HTTPS returns only the key.' }}
-              </p>
-            </div>
-
-            <div v-else-if="draft._tag === 'ready' && setupMethod === 'chat-builder'" class="space-y-3 rounded-lg border border-default bg-elevated p-4">
-              <div class="flex flex-wrap items-center justify-between gap-3">
-                <span class="text-xs text-muted">Lovable, Bolt, v0</span>
-                <UiButton
-                  type="button"
-                  purpose="secondary"
-                  size="sm"
-                  :icon="promptCopied ? 'check' : 'copy'"
-                  :disabled="!canWrite || busy"
-                  @click="generateAndCopyPrompt('chat-builder')"
-                >
-                  {{ promptCopied ? 'Copied prompt' : 'Copy setup prompt' }}
-                </UiButton>
-              </div>
-              <pre class="overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-default bg-muted/30 px-3.5 py-3 font-mono text-xs leading-relaxed text-default" data-testid="indexnow-chat-builder-prompt">{{ draftChatBuilderPrompt }}</pre>
-              <p class="text-xs text-muted">
-                Paste this prompt into your chat builder, publish the site, then save and verify below.
-              </p>
-            </div>
-
-            <div v-else-if="draft._tag === 'ready' && setupMethod === 'wordpress'" class="space-y-3 rounded-lg border border-default bg-elevated p-4" data-testid="indexnow-wordpress-recipe">
-              <ol class="list-decimal space-y-1.5 pl-5 text-sm text-default">
-                <li v-for="step in INDEXNOW_WORDPRESS_STEPS" :key="step">
-                  {{ step }}
-                </li>
-              </ol>
-              <UiButton type="button" purpose="secondary" size="sm" class="min-h-11" :disabled="!canWrite || busy" @click="openPluginKeyField">
-                {{ INDEXNOW_WORDPRESS_PASTE_ACTION }}
-              </UiButton>
-            </div>
-
-            <div v-else-if="draft._tag === 'ready'" class="space-y-3 rounded-lg border border-default bg-elevated p-4">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <span class="font-mono text-xs text-muted">{{ draft.file.requiresRouteHelp ? draft.file.address : `public/${draft.file.name}` }}</span>
-                <span class="text-xs text-muted">{{ draft.file.requiresRouteHelp ? 'Serve this exact key as UTF-8 plain text at that URL.' : 'Publish the file at your site root so HTTPS returns only the key.' }}</span>
-              </div>
-              <pre class="overflow-x-auto rounded-md border border-default bg-muted/30 px-3.5 py-2.5 font-mono text-sm text-default">{{ draft.file.key }}</pre>
-              <p class="text-xs text-muted">
-                Verify after deploy: <code class="font-mono text-default">curl -fsSL {{ draft.file.address }}</code>
-              </p>
-            </div>
+            <ReuseKeySetup />
 
             <UiDisclosure v-model:open="customAddressOpen" :label="pluginPublishesKey ? INDEXNOW_WORDPRESS_COPY.keyDisclosure : 'Already have a key or custom file URL?'">
               <div class="mt-3 space-y-3">
@@ -1193,36 +1218,12 @@ function formatDate(value: string) {
         </p>
 
         <form v-if="editingKey" class="space-y-5" novalidate @submit.prevent="saveKey">
-          <div v-if="draft._tag === 'ready' && !pluginPublishesKey && !keyEditorWaitsForHint" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-elevated px-3.5 py-2.5">
-            <div class="min-w-0">
-              <p class="text-xs font-medium text-muted">
-                Your generated key file
-              </p>
-              <p class="truncate font-mono text-sm text-default">
-                {{ draft.file.address }}
-              </p>
-            </div>
-            <div class="flex items-center gap-1.5">
-              <UiButton
-                :to="downloadUrl(draft.file)"
-                :download="draft.file.name"
-                purpose="secondary"
-                size="sm"
-                icon="download"
-                external
-              >
-                Download key file
-              </UiButton>
-              <UiButton type="button" purpose="quiet" size="sm" :disabled="!canWrite || busy" @click="generateKey">
-                Regenerate
-              </UiButton>
-            </div>
-          </div>
+          <ReuseKeySetup />
 
           <div class="space-y-3">
             <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
               <UFormField label="IndexNow key" :description="pluginPublishesKey ? INDEXNOW_WORDPRESS_COPY.keyField : 'Use 8 to 128 letters, numbers, or hyphens. Generate a key if you do not have one.'" class="min-w-0 flex-1">
-                <UiInput :model-value="key" autocomplete="off" :disabled="!canWrite || busy" class="w-full" :ui="{ base: 'min-h-10 font-mono text-sm' }" @update:model-value="enterKey" />
+                <UiInput :id="keyInputId" :model-value="key" autocomplete="off" :disabled="!canWrite || busy" class="w-full" :ui="{ base: 'min-h-10 font-mono text-sm' }" @update:model-value="enterKey" />
               </UFormField>
               <UiButton v-if="!pluginPublishesKey" type="button" purpose="secondary" class="min-h-10 shrink-0" :disabled="!canWrite || busy || keyEditorWaitsForHint" @click="generateKey">
                 Generate key
