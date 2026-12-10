@@ -22,6 +22,7 @@ import {
   buildIndexNowAgentPrompt,
   buildIndexNowChatBuilderPrompt,
   decodeIndexNowKeyFilename,
+  describeIndexNowKeyFilePlacement,
   describeIndexNowVerificationFailure,
   describeWordPressIndexNowNotice,
   detectUnsupportedIndexNowHost,
@@ -32,6 +33,7 @@ import {
   INDEXNOW_WORDPRESS_PASTE_ACTION,
   INDEXNOW_WORDPRESS_STEPS,
   indexNowChangedUrlSample,
+  indexNowPublicKeyFilePath,
   resolveIndexNowSetupMethod,
   unsupportedHostNoticeForPlatform,
 } from '#layers/indexing/shared/indexnow-onboarding'
@@ -51,7 +53,23 @@ interface KeyFile {
   readonly key: string
   readonly address: string
   readonly name: string
+  /** The static file that serves the address, folders kept. Null when only a route can. */
+  readonly publicPath: string | null
   readonly requiresRouteHelp: boolean
+}
+
+// One reading of a key location for the page and the prompts: a location in a
+// folder keeps its folder, and one no static file can serve needs a route.
+function keyFileFor(key: string, location: URL): KeyFile {
+  const name = decodeIndexNowKeyFilename(location)
+  const publicPath = indexNowPublicKeyFilePath(location.href)
+  return {
+    key,
+    address: location.href,
+    name: name ?? `${key}.txt`,
+    publicPath,
+    requiresRouteHelp: publicPath === null,
+  }
 }
 
 interface SetupMethodMark {
@@ -187,14 +205,8 @@ const draft = computed(() => {
   if (!location || location.host !== siteHost.value)
     return { _tag: 'invalid', field: 'keyLocation' } as const
 
-  const name = decodeIndexNowKeyFilename(location)
-  const file: KeyFile = {
-    key: parsed.data.key,
-    address: location.href,
-    name: name ?? `${parsed.data.key}.txt`,
-    requiresRouteHelp: name === null,
-  }
-  return { _tag: 'ready', file } as const
+  const file = keyFileFor(parsed.data.key, location)
+  return { _tag: 'ready', file, placement: describeIndexNowKeyFilePlacement(file) } as const
 })
 
 const publishedKeyLocation = computed(() => setup.value && setup.value._tag !== 'disconnected' ? setup.value.keyLocation : null)
@@ -538,15 +550,7 @@ async function saveKey() {
     return
   }
   const locationUrl = URL.parse(parsed.data.keyLocation ?? (siteHost.value ? `https://${siteHost.value}/${parsed.data.key}.txt` : ''))
-  const decodedName = locationUrl ? decodeIndexNowKeyFilename(locationUrl) : null
-  const pendingFile: KeyFile | null = locationUrl
-    ? {
-        key: parsed.data.key,
-        address: locationUrl.href,
-        name: decodedName ?? `${parsed.data.key}.txt`,
-        requiresRouteHelp: decodedName === null,
-      }
-    : null
+  const pendingFile: KeyFile | null = locationUrl ? keyFileFor(parsed.data.key, locationUrl) : null
   action.value = { _tag: 'busy', action: 'save' }
   const result = await gscdump.configureSiteIndexNowConnection({
     params: { siteId },
@@ -815,7 +819,12 @@ function formatDate(value: string) {
             </div>
             <span v-if="method.detail" class="text-xs text-muted">{{ method.detail }}</span>
             <span v-else class="text-xs text-muted">
-              Drop <span class="font-mono">{{ draft.file.requiresRouteHelp ? draft.file.name : `public/${draft.file.name.slice(0, 8)}….txt` }}</span> in your repo and deploy.
+              <template v-if="draft.placement._tag === 'File'">
+                Drop <span class="font-mono">{{ draft.placement.shortPath }}</span> in your repo and deploy.
+              </template>
+              <template v-else>
+                {{ draft.placement.detail }}
+              </template>
             </span>
           </button>
         </div>
@@ -843,7 +852,7 @@ function formatDate(value: string) {
           </div>
           <pre class="overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-default bg-muted/30 px-3.5 py-3 font-mono text-xs leading-relaxed text-default" data-testid="indexnow-agent-prompt">{{ draftAgentPrompt }}</pre>
           <p class="text-xs text-muted">
-            {{ draft.file.requiresRouteHelp ? 'Serve this exact key as UTF-8 plain text at that URL.' : 'Publish the file at your site root so HTTPS returns only the key.' }}
+            {{ draft.placement.publish }}
           </p>
         </div>
 
@@ -880,8 +889,8 @@ function formatDate(value: string) {
 
         <div v-else-if="draft._tag === 'ready'" class="space-y-3 rounded-lg border border-default bg-elevated p-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="font-mono text-xs text-muted">{{ draft.file.requiresRouteHelp ? draft.file.address : `public/${draft.file.name}` }}</span>
-            <span class="text-xs text-muted">{{ draft.file.requiresRouteHelp ? 'Serve this exact key as UTF-8 plain text at that URL.' : 'Publish the file at your site root so HTTPS returns only the key.' }}</span>
+            <span class="font-mono text-xs text-muted">{{ draft.file.publicPath ?? draft.file.address }}</span>
+            <span class="text-xs text-muted">{{ draft.placement.publish }}</span>
           </div>
           <pre class="overflow-x-auto rounded-md border border-default bg-muted/30 px-3.5 py-2.5 font-mono text-sm text-default">{{ draft.file.key }}</pre>
           <p class="text-xs text-muted">
