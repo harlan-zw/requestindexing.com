@@ -3,7 +3,7 @@
 // card itself takes its strings from `@nuxtseo/pro-indexing`, with this app's
 // overrides in `layers/indexing/app/pro-indexing.ts`.
 
-import type { GoogleSubmissionReceiptV1, IndexNowSubmissionReceiptV1 } from '@gscdump/contracts/v1'
+import type { GoogleSubmissionReceiptV1, IndexNowConnectionV1, IndexNowSubmissionReceiptV1 } from '@gscdump/contracts/v1'
 import type { AutomaticSendingCheck, AutomaticSendingView } from './submissions'
 
 /** One label per receipt state. The IndexNow page and Submit to Google share them. */
@@ -88,4 +88,20 @@ export function describeAutomaticSending(view: AutomaticSendingView): string[] {
       return lines
     }
   }
+}
+
+export const EMPTY_RECEIPTS_COPY = {
+  title: 'No submission receipts yet',
+  unverified: 'Verify your key, then submit your new or changed URLs.',
+  automaticSendingOff: 'Turn on automatic sending, or submit URLs above.',
+  automaticSendingOn: 'Receipts appear after a sitemap update finds changed URLs, or after you submit URLs above.',
+} as const
+
+/** The next step when the IndexNow page has no receipt, for the key and automatic sending state. */
+export function describeEmptyReceipts(connection: IndexNowConnectionV1 | null | undefined): string {
+  if (connection?._tag !== 'connected')
+    return EMPTY_RECEIPTS_COPY.unverified
+  return connection.automaticSending._tag === 'on'
+    ? EMPTY_RECEIPTS_COPY.automaticSendingOn
+    : EMPTY_RECEIPTS_COPY.automaticSendingOff
 }

@@ -30,7 +30,7 @@ import {
   unsupportedHostNoticeForPlatform,
 } from '#layers/indexing/shared/indexnow-onboarding'
 import { shouldTurnOnAutomaticSending } from '#layers/indexing/shared/submissions'
-import { AUTOMATIC_SENDING_COPY, INDEXNOW_RECEIPT_LABELS, SUBMISSIONS_COPY } from '#layers/indexing/shared/submissions-copy'
+import { AUTOMATIC_SENDING_COPY, describeEmptyReceipts, EMPTY_RECEIPTS_COPY, INDEXNOW_RECEIPT_LABELS, SUBMISSIONS_COPY } from '#layers/indexing/shared/submissions-copy'
 import { expandProSiteRoute, proSiteFeatureManifest } from '#layers/pro-features/shared/manifest'
 import { useGscdumpQuery } from '#layers/pro-gsc/app/composables/useProGscdump/_internal'
 import { useProGscdump } from '#layers/pro-gsc/app/composables/useProGscdump/useProGscdump'
@@ -91,6 +91,7 @@ const receipts = useGscdumpQuery<GscdumpV1OperationResponse<'partner.sites.index
   [receiptOffset],
 )
 const setup = computed(() => connection.data.value)
+const emptyReceiptsDetail = computed(() => describeEmptyReceipts(setup.value))
 const unconfiguredEngineId = computed(() =>
   engineId.value && setup.value && setup.value._tag !== 'connected' ? engineId.value : undefined,
 )
@@ -1175,10 +1176,10 @@ function formatDate(value: string) {
         <UiSkeleton v-else-if="(receipts.status.value === 'idle' || receipts.status.value === 'pending') && !receipts.data.value" :lines="3" :base="240" :range="80" />
         <div v-else-if="!receipts.data.value?.submissionReceipts.length">
           <p class="text-base text-default">
-            No submission receipts yet
+            {{ EMPTY_RECEIPTS_COPY.title }}
           </p>
           <p class="mt-2 text-base text-muted">
-            Verify your key, then submit your new or changed URLs.
+            {{ emptyReceiptsDetail }}
           </p>
         </div>
         <ul v-else class="divide-y divide-default">
