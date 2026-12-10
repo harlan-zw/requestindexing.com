@@ -5,6 +5,7 @@ import { createError } from 'h3'
 import { logWarn } from '~~/shared/logging'
 import { sites, teamMemberships, teams, users } from '#layers/pro-saas/server/database'
 import { markCapturedBySentry } from '#layers/pro-saas/server/utils/sentry-captured'
+import { refusalFromError } from '../../shared/entitlement-refusal'
 import { registeredHost } from '../../shared/registered-site-host'
 
 interface Registration { identity: { siteId: string, requestedUrl: string, userId: string, teamId: string } }
@@ -17,6 +18,26 @@ function engineRefusal(error: unknown): Record<string, unknown> {
   if (!isGscdumpV1Error(error))
     return {}
   return { status: error.status, code: error.code, reason: error.details?.reason, retryable: error.retryable, requestId: error.requestId }
+}
+
+/**
+ * The refusal for a Site gscdump holds, which has no registered host identity.
+ *
+ * gscdump.com #2002 names the hold in the identity read's `details`, in the
+ * entitlement refusal shape. An older engine answers `catalog-unavailable`
+ * instead, and an unknown hold tag does not parse, so both keep the generic
+ * unavailable answer. A hold is an expected state, not an outage: it answers
+ * 409, as gscdump's other refusals do, and reaches no error report.
+ */
+function heldSiteError(error: unknown) {
+  const refusal = refusalFromError(error)
+  if (refusal?.reason !== 'site_held')
+    return null
+  return createError({
+    statusCode: 409,
+    statusMessage: 'gsc_site_held',
+    data: { code: 'gsc_site_held', hold: refusal.hold, details: refusal },
+  })
 }
 
 /** Current Team memberships establish account scope without remote lifecycle fanout. */
@@ -81,6 +102,9 @@ export async function assertRegisteredGscSiteScope(
         throw createError({ statusCode: 404, statusMessage: 'not_found' })
       return null
     }
+    const held = heldSiteError(error)
+    if (held)
+      throw held
     logWarn('gscdump.site_access.read_failed', error, { gscdumpSiteId: siteId, ...engineRefusal(error) })
     const responseError = createError({ statusCode: 503, statusMessage: 'gsc_site_scope_unavailable' })
     throw Object.assign(responseError, { cause: markCapturedBySentry(error) })

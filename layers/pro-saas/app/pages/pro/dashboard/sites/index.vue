@@ -15,7 +15,7 @@ import ProAbilityGate from '#layers/pro-saas/app/components/pro/team/ProAbilityG
 import { useNoSearchConsoleProperty } from '#layers/pro-saas/app/composables/useNoSearchConsoleProperty'
 import { useRemoveSite } from '#layers/pro-saas/app/composables/useRemoveSite'
 import { filterManageSites, MANAGE_SITES_FILTER_THRESHOLD, siteNeedsAttention } from '#layers/pro-saas/shared/site-roster'
-import { SITE_SYNC_LABELS } from '#layers/pro-saas/shared/site-sync'
+import { awaitsSiteSync, SITE_SYNC_LABELS } from '#layers/pro-saas/shared/site-sync'
 
 // The Site roster, ported from nuxtseo.com's `sites/index.vue` and cut to what
 // this app offers: no groups, no pause, no crawl or analytics columns. Each row
@@ -28,7 +28,7 @@ definePageMeta({
 
 const { data, status, error, refresh } = await fetchSites()
 const { pause: pauseSyncRefresh, resume: resumeSyncRefresh } = useIntervalFn(() => refresh(), 5000, { immediate: false })
-watch(() => data.value?.sites.some(site => site.syncStatus === 'pending' || site.syncStatus === 'syncing'), (syncing) => {
+watch(() => data.value?.sites.some(awaitsSiteSync), (syncing) => {
   if (syncing)
     resumeSyncRefresh()
   else

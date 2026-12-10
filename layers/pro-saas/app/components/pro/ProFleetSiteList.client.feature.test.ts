@@ -1,3 +1,4 @@
+import type { SiteHoldReason } from '@gscdump/contracts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick } from 'vue'
 import ProFleetSiteList from './ProFleetSiteList.vue'
@@ -28,18 +29,19 @@ afterEach(() => {
   localStorage.clear()
 })
 
-async function render(syncStatus: 'partial' | 'pending', gridLayout = false) {
+async function render(syncStatus: 'partial' | 'pending', gridLayout = false, hold: SiteHoldReason | null = null) {
   host = document.createElement('div')
   document.body.appendChild(host)
   app = createApp(defineComponent({
     setup: () => () => h(ProFleetSiteList, {
-      sites: [{ id: 's_example', name: 'example.test', domain: 'example.test', href: '/pro/dashboard/sites/s_example', syncStatus, connected: true }],
+      sites: [{ id: 's_example', name: 'example.test', domain: 'example.test', href: '/pro/dashboard/sites/s_example', syncStatus, connected: true, hold }],
       view: 'table',
       gridLayout,
       gridExpanded: false,
       connectTo: '/pro/dashboard/integrations',
     }, {
       columns: ({ syncLabel, isSyncing }: { syncLabel: string, isSyncing: boolean }) => h('span', { 'data-syncing': String(isSyncing) }, syncLabel),
+      mobile: () => h('span', { 'data-testid': 'mobile-slot' }, 'Held'),
     }),
   }))
   app.mount(host)
@@ -63,4 +65,18 @@ it('keeps pending visibly in progress', async () => {
 it('passes a partial label and non-running state to grid columns', async () => {
   await render('partial', true)
   expect(host.querySelector('[data-syncing="false"]')?.textContent).toBe('Partially synced')
+})
+
+// The SDK reads a held Site as `pending`. A hold waits on gscdump or its owner,
+// so the Site card shows the hold, never a sync that does not run.
+it('hands a held Site to its hold on a narrow screen instead of a waiting sync', async () => {
+  await render('pending', false, 'size_limit')
+  expect(host.textContent).not.toContain('Waiting to sync')
+  expect(host.querySelector('.motion-safe\\:animate-pulse')).toBeNull()
+  expect(host.querySelector('[data-testid="mobile-slot"]')).not.toBeNull()
+})
+
+it('passes a held Site to grid columns as not syncing', async () => {
+  await render('pending', true, 'size_unknown')
+  expect(host.querySelector('[data-syncing]')?.getAttribute('data-syncing')).toBe('false')
 })

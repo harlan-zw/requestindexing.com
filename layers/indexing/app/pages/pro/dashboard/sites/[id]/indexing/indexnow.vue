@@ -40,6 +40,7 @@ import {
 import { shouldTurnOnAutomaticSending } from '#layers/indexing/shared/submissions'
 import { AUTOMATIC_SENDING_COPY, describeEmptyReceipts, EMPTY_RECEIPTS_COPY, INDEXNOW_RECEIPT_LABELS, SUBMISSIONS_COPY } from '#layers/indexing/shared/submissions-copy'
 import { expandProSiteRoute, proSiteFeatureManifest } from '#layers/pro-features/shared/manifest'
+import ProSiteHoldCard from '#layers/pro-gsc/app/components/pro/ProSiteHoldCard.vue'
 import { useGscdumpQuery } from '#layers/pro-gsc/app/composables/useProGscdump/_internal'
 import { useProGscdump } from '#layers/pro-gsc/app/composables/useProGscdump/useProGscdump'
 import { useProGscdumpSitemapChanges } from '#layers/pro-gsc/app/composables/useProGscdump/useProGscdumpSitemaps'
@@ -117,7 +118,7 @@ const INDEXNOW_ENGINES = [
   { name: 'Naver', icon: 'i-simple-icons-naver' },
 ] as const
 
-const { siteId, gscdumpSiteId, site } = useSite('IndexNow')
+const { siteId, gscdumpSiteId, site, hold } = useSite('IndexNow')
 const engineId = computed(() => gscdumpSiteId.value ?? undefined)
 const gscdump = useProGscdump()
 const { isAdmin } = useCaller()
@@ -947,6 +948,15 @@ function formatDate(value: string) {
           Connect this Site before setting up IndexNow.
         </p>
       </UiCard>
+      <!-- A held Site has no registered host identity, so the IndexNow read
+           fails behind the scope check. The lifecycle names the hold. -->
+      <ProSiteHoldCard
+        v-else-if="hold && connection.error.value"
+        :hold="hold"
+        :site-id="siteId"
+        :can-retry="false"
+        :submit-links="false"
+      />
       <UiCard v-else-if="connection.error.value" size="sm">
         <p class="text-base text-error">
           IndexNow setup could not load. Retry to read the engine state.

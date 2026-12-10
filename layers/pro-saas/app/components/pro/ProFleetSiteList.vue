@@ -76,6 +76,15 @@ const mounted = useMounted()
 const narrowQuery = useMediaQuery('(max-width: 767px)')
 const narrow = computed(() => mounted.value && narrowQuery.value)
 
+/**
+ * A first sync is queued or running. The SDK reads a held Site as `pending`,
+ * while a hold waits on gscdump or its owner, so the `mobile` and `columns`
+ * slots name the hold instead.
+ */
+function siteSyncing(site: FleetSiteListRow): boolean {
+  return !site.hold && isSiteSyncing(site.syncStatus)
+}
+
 function syncLabel(site: FleetSiteListRow): string {
   return SITE_SYNC_LABELS[site.syncStatus]
 }
@@ -222,7 +231,7 @@ const gridStyle = computed(() => gridCols ? { gridTemplateColumns: gridCols } : 
             <slot
               name="columns"
               :site="site"
-              :is-syncing="isSiteSyncing(site.syncStatus)"
+              :is-syncing="siteSyncing(site)"
               :sync-label="syncLabel(site)"
               layout="grid"
             />
@@ -255,11 +264,11 @@ const gridStyle = computed(() => gridCols ? { gridTemplateColumns: gridCols } : 
           <div class="flex items-center gap-2 min-w-0 flex-1 overflow-hidden">
             <ProSiteIdentity :url="site.domain" :name="site.name" :to="site.href" v-bind="identityBind" class="min-w-0 flex-1" />
           </div>
-          <UiSyncDot v-if="isSiteSyncing(site.syncStatus) || site.syncStatus === 'error' || site.syncStatus === 'partial'" :status="site.syncStatus === 'partial' ? 'error' : site.syncStatus" size="2" />
+          <UiSyncDot v-if="siteSyncing(site) || site.syncStatus === 'error' || site.syncStatus === 'partial'" :status="site.syncStatus === 'partial' ? 'error' : site.syncStatus" size="2" />
         </div>
         <div class="flex items-center justify-between mt-3">
           <div class="flex items-center gap-4">
-            <UiSyncDot v-if="isSiteSyncing(site.syncStatus)" :status="site.syncStatus" :label="syncLabel(site)" />
+            <UiSyncDot v-if="siteSyncing(site)" :status="site.syncStatus" :label="syncLabel(site)" />
             <NuxtLink v-else-if="site.syncStatus === 'error' || site.syncStatus === 'partial'" :to="site.href" class="flex items-center gap-1 hover:underline">
               <UiSyncDot status="error" :label="syncLabel(site)" />
             </NuxtLink>
@@ -309,7 +318,7 @@ const gridStyle = computed(() => gridCols ? { gridTemplateColumns: gridCols } : 
         <slot
           name="columns"
           :site="site"
-          :is-syncing="isSiteSyncing(site.syncStatus)"
+          :is-syncing="siteSyncing(site)"
           :sync-label="syncLabel(site)"
           layout="rows"
         />

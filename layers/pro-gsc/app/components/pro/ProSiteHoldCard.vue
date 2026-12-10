@@ -9,12 +9,19 @@ const {
   canRetry = true,
   retrying = false,
   centered = false,
+  submitLinks = true,
 } = defineProps<{
   hold: SiteHoldReason
   siteId: string
   canRetry?: boolean
   retrying?: boolean
   centered?: boolean
+  /**
+   * Offer manual submission. False where submission itself failed for the
+   * held Site, such as the IndexNow page: it needs the registered host
+   * identity, which a held Site does not have.
+   */
+  submitLinks?: boolean
 }>()
 
 const emit = defineEmits<{ retry: [] }>()
@@ -117,14 +124,14 @@ const isUnknown = computed(() => hold === 'size_unknown')
         <UIcon name="i-heroicons-x-mark" class="size-3.5 shrink-0 text-warning" aria-hidden="true" />
         <span>Automatic sync paused</span>
       </span>
-      <span class="inline-flex items-center gap-1.5 rounded-md border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+      <span v-if="submitLinks" class="inline-flex items-center gap-1.5 rounded-md border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
         <UIcon name="i-heroicons-check" class="size-3.5 shrink-0" aria-hidden="true" />
         <span>Manual URL submit &amp; IndexNow still work</span>
       </span>
     </div>
 
     <!-- Direct actions -->
-    <div class="mt-4 flex flex-wrap items-center gap-2" :class="centered ? 'justify-center' : ''">
+    <div v-if="submitLinks || (isUnknown && canRetry)" class="mt-4 flex flex-wrap items-center gap-2" :class="centered ? 'justify-center' : ''">
       <template v-if="isUnknown && canRetry">
         <UButton
           color="primary"
@@ -138,6 +145,7 @@ const isUnknown = computed(() => hold === 'size_unknown')
           @click="emit('retry')"
         />
         <UButton
+          v-if="submitLinks"
           color="neutral"
           variant="outline"
           size="sm"
@@ -147,6 +155,7 @@ const isUnknown = computed(() => hold === 'size_unknown')
           :to="submitGoogleTo"
         />
         <UButton
+          v-if="submitLinks"
           color="neutral"
           variant="ghost"
           size="sm"
@@ -158,6 +167,7 @@ const isUnknown = computed(() => hold === 'size_unknown')
       </template>
       <template v-else-if="isPending">
         <UButton
+          v-if="submitLinks"
           color="neutral"
           variant="outline"
           size="sm"
@@ -167,6 +177,7 @@ const isUnknown = computed(() => hold === 'size_unknown')
           :to="submitGoogleTo"
         />
         <UButton
+          v-if="submitLinks"
           color="neutral"
           variant="ghost"
           size="sm"
@@ -178,6 +189,7 @@ const isUnknown = computed(() => hold === 'size_unknown')
       </template>
       <template v-else>
         <UButton
+          v-if="submitLinks"
           color="primary"
           variant="solid"
           size="sm"
@@ -187,6 +199,7 @@ const isUnknown = computed(() => hold === 'size_unknown')
           :to="submitGoogleTo"
         />
         <UButton
+          v-if="submitLinks"
           color="neutral"
           variant="outline"
           size="sm"

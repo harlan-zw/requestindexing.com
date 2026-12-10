@@ -1,5 +1,6 @@
 import { GscdumpV1Error } from '@gscdump/sdk/v1'
 import { describe, expect, it } from 'vitest'
+import { refusalMessage } from '../../shared/entitlement-copy'
 import { isGscdumpError, parseGscdumpError } from './_gscdump-error'
 
 describe('parseGscdumpError', () => {
@@ -84,6 +85,13 @@ describe('parseGscdumpError', () => {
       message: 'Search Console tracks alpha.example, while this Site uses www.alpha.example.',
     })
     expect(parsed.message).not.toContain('Authentication failed')
+  })
+
+  it('classifies 409 gsc_site_held as the hold refusal, with or without its details', () => {
+    const withoutDetails = parseGscdumpError({ statusCode: 409, statusMessage: 'gsc_site_held', data: { code: 'gsc_site_held', hold: 'size_pending' } })
+    expect(withoutDetails).toMatchObject({ code: 'REFUSED', refusal: { reason: 'site_held', hold: 'size_pending' }, status: 409, retry: false })
+    expect(withoutDetails.message).toBe(refusalMessage({ reason: 'site_held', hold: 'size_pending' }))
+    expect(parseGscdumpError({ statusCode: 409, statusMessage: 'gsc_site_held', data: { code: 'gsc_site_held', hold: 'size_from_a_newer_engine' } }).code).not.toBe('REFUSED')
   })
 
   it('classifies bare 403 gsc_site_host_mismatch without host details as HOST_MISMATCH', () => {
