@@ -412,8 +412,9 @@ function resolvePublicKeyFilePath(address: string, filename: string | null | und
     return filename && isSafePathSegment(filename) ? `public/${filename}` : null
   if (parsed.search || parsed.hash)
     return null
-  const rawSegments = parsed.pathname.split('/').filter(Boolean)
-  if (!rawSegments.length)
+  // A trailing slash or an empty folder name has no static file to match.
+  const rawSegments = parsed.pathname.split('/').slice(1)
+  if (!rawSegments.length || rawSegments.some(segment => !segment))
     return null
   const decoded: string[] = []
   for (const raw of rawSegments) {
@@ -428,6 +429,45 @@ function resolvePublicKeyFilePath(address: string, filename: string | null | und
     }
   }
   return `public/${decoded.join('/')}`
+}
+
+/**
+ * The file in a static site's `public` folder that serves the key location,
+ * folders kept. Null when no static file can serve it, such as a location
+ * with a query string, so the page and the prompts ask for a route instead.
+ */
+export function indexNowPublicKeyFilePath(address: string): string | null {
+  return resolvePublicKeyFilePath(address, null)
+}
+
+/** How the reader places the key file. COPY.md, IndexNow dashboard assets. */
+export type IndexNowKeyFilePlacement
+  = | { readonly _tag: 'File', readonly shortPath: string, readonly publish: string }
+    | { readonly _tag: 'Route', readonly detail: string, readonly publish: string }
+
+const SHORT_KEY_FILE_NAME = 16
+
+/** The placement lines for the Add file yourself choice and its steps. */
+export function describeIndexNowKeyFilePlacement(file: { readonly address: string, readonly publicPath: string | null }): IndexNowKeyFilePlacement {
+  if (!file.publicPath) {
+    return {
+      _tag: 'Route',
+      detail: `Add a route that serves the key as plain text at ${promptPathWithQuery(file.address, null)}.`,
+      publish: 'Serve this exact key as UTF-8 plain text at that URL.',
+    }
+  }
+  const slash = file.publicPath.lastIndexOf('/')
+  const folder = file.publicPath.slice(0, slash + 1)
+  const name = file.publicPath.slice(slash + 1)
+  const dot = name.lastIndexOf('.')
+  const short = name.length > SHORT_KEY_FILE_NAME ? `${name.slice(0, 8)}…${dot > 0 ? name.slice(dot) : ''}` : name
+  return {
+    _tag: 'File',
+    shortPath: `${folder}${short}`,
+    publish: folder === 'public/'
+      ? 'Publish the file at your site root so HTTPS returns only the key.'
+      : 'Publish the file in that folder so HTTPS returns only the key.',
+  }
 }
 
 function promptPathWithQuery(address: string, filename: string | null | undefined): string {

@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildIndexNowAgentPrompt,
   buildIndexNowChatBuilderPrompt,
+  describeIndexNowKeyFilePlacement,
   describeWordPressIndexNowNotice,
   detectUnsupportedIndexNowHost,
   detectWordPressSitemaps,
   INDEXNOW_SETUP_METHODS,
   INDEXNOW_WORDPRESS_STEPS,
   indexNowChangedUrlSample,
+  indexNowPublicKeyFilePath,
   isChatBuilderHost,
   resolveIndexNowSetupMethod,
   unsupportedHostNoticeForPlatform,
@@ -226,5 +229,54 @@ describe('detectWordPressSitemaps', () => {
 
   it('matches file names only, never a path segment that merely contains the words', () => {
     expect(detectWordPressSitemaps(['https://studio-example.de/blog/wp-sitemap-guide/sitemap.xml'])).toBe(false)
+  })
+})
+
+describe('key file placement', () => {
+  const key = '9c9beaa2165807883384a7eb885460e2'
+
+  it.each([
+    ['a root location', `https://studio-example.de/${key}.txt`, `public/${key}.txt`],
+    ['a subdirectory', `https://studio-example.de/keys/${key}.txt`, `public/keys/${key}.txt`],
+    ['a file name that is not the key', 'https://studio-example.de/keys/indexnow.txt', 'public/keys/indexnow.txt'],
+    ['a query string', `https://studio-example.de/keys/${key}.txt?v=2`, null],
+    ['an encoded path separator', 'https://studio-example.de/keys/a%2Fb.txt', null],
+    ['a trailing slash', 'https://studio-example.de/keys/', null],
+    ['an empty folder name', 'https://studio-example.de/keys//key.txt', null],
+  ])('maps %s to its public file path', (_, address, path) => {
+    expect(indexNowPublicKeyFilePath(address)).toBe(path)
+  })
+
+  it('names a root key file in the public folder, shortened', () => {
+    expect(describeIndexNowKeyFilePlacement({ address: `https://studio-example.de/${key}.txt`, publicPath: `public/${key}.txt` })).toEqual({
+      _tag: 'File',
+      shortPath: 'public/9c9beaa2….txt',
+      publish: 'Publish the file at your site root so HTTPS returns only the key.',
+    })
+  })
+
+  it('keeps the folders of a key file in a subdirectory', () => {
+    expect(describeIndexNowKeyFilePlacement({ address: `https://studio-example.de/keys/${key}.txt`, publicPath: `public/keys/${key}.txt` })).toEqual({
+      _tag: 'File',
+      shortPath: 'public/keys/9c9beaa2….txt',
+      publish: 'Publish the file in that folder so HTTPS returns only the key.',
+    })
+    expect(describeIndexNowKeyFilePlacement({ address: 'https://studio-example.de/keys/indexnow.txt', publicPath: 'public/keys/indexnow.txt' })).toMatchObject({ shortPath: 'public/keys/indexnow.txt' })
+  })
+
+  it('asks for a route when no static file can serve the location', () => {
+    expect(describeIndexNowKeyFilePlacement({ address: `https://studio-example.de/keys/${key}.txt?v=2`, publicPath: null })).toEqual({
+      _tag: 'Route',
+      detail: `Add a route that serves the key as plain text at /keys/${key}.txt?v=2.`,
+      publish: 'Serve this exact key as UTF-8 plain text at that URL.',
+    })
+  })
+
+  it('gives the coding agent the same public path, or a route', () => {
+    const nested = buildIndexNowAgentPrompt({ host: 'studio-example.de', address: `https://studio-example.de/keys/${key}.txt`, filename: `${key}.txt`, key })
+    expect(nested).toContain(`save it at public/keys/${key}.txt`)
+    const withQuery = buildIndexNowAgentPrompt({ host: 'studio-example.de', address: `https://studio-example.de/keys/${key}.txt?v=2`, filename: `${key}.txt`, key })
+    expect(withQuery).toContain(`Add a route that serves this key as UTF-8 plain text (Content-Type: text/plain; charset=utf-8) at /keys/${key}.txt?v=2.`)
+    expect(withQuery).not.toContain('public/')
   })
 })

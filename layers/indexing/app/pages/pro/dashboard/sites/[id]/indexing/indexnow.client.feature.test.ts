@@ -897,6 +897,74 @@ describe('indexNow page', () => {
     await flush()
   })
 
+  describe('key file steps for the key location', () => {
+    const verified = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' }
+    async function openEditor(where: 'setup' | 'Change key') {
+      connectionData.value = where === 'setup' ? { _tag: 'disconnected', host: 'studio-example.de' } : { ...verified }
+      const host = mount()
+      await flush()
+      if (where === 'Change key') {
+        button(host, 'Change key').click()
+        await flush()
+      }
+      const [keyInput, locationInput] = [...host.querySelectorAll('input')]
+      return { host, key: keyInput!.value, locationInput: locationInput! }
+    }
+    const manualChoice = (host: HTMLElement) => [...host.querySelectorAll('[role="radio"]')].find(radio => radio.textContent?.includes('Add file yourself'))!.textContent!.replace(/\s+/g, ' ')
+
+    it.each(['setup', 'Change key'] as const)('names a root key file in the public folder in %s', async (where) => {
+      const { host, key } = await openEditor(where)
+      button(host, 'Add file yourself').click()
+      await nextTick()
+      expect(manualChoice(host)).toContain(`Drop public/${key.slice(0, 8)}….txt in your repo and deploy.`)
+      expect(host.textContent).toContain(`public/${key}.txt`)
+      expect(host.textContent).toContain('Publish the file at your site root so HTTPS returns only the key.')
+    })
+
+    it.each(['setup', 'Change key'] as const)('keeps the folders of a key location in a subdirectory in %s', async (where) => {
+      const { host, key, locationInput } = await openEditor(where)
+      await fill(locationInput, `https://studio-example.de/keys/${key}.txt`)
+      button(host, 'Add file yourself').click()
+      await nextTick()
+      expect(manualChoice(host)).toContain(`Drop public/keys/${key.slice(0, 8)}….txt in your repo and deploy.`)
+      expect(host.textContent).toContain(`public/keys/${key}.txt`)
+      expect(host.textContent).toContain('Publish the file in that folder so HTTPS returns only the key.')
+      expect(host.textContent).not.toContain('at your site root')
+      if (where === 'setup')
+        expect(host.textContent).toContain(`Host a one-line text file at https://studio-example.de/keys/${key}.txt, then save and verify it here.`)
+    })
+
+    // The key location accepts no query string, so a folder name no static
+    // file can carry (here `ke?ys`) is the route case on the page.
+    it.each(['setup', 'Change key'] as const)('asks for a route when no static file can serve the key location in %s', async (where) => {
+      const { host, key, locationInput } = await openEditor(where)
+      await fill(locationInput, `https://studio-example.de/ke%3Fys/${key}.txt`)
+      button(host, 'Add file yourself').click()
+      await nextTick()
+      expect(manualChoice(host)).toContain(`Add a route that serves the key as plain text at /ke%3Fys/${key}.txt.`)
+      expect(manualChoice(host)).not.toContain('public/')
+      expect(host.textContent).toContain('Serve this exact key as UTF-8 plain text at that URL.')
+
+      button(host, 'Coding agent').click()
+      await nextTick()
+      expect(host.querySelector('[data-testid="indexnow-agent-prompt"]')?.textContent).toContain(`Add a route that serves this key as UTF-8 plain text (Content-Type: text/plain; charset=utf-8) at /ke%3Fys/${key}.txt.`)
+    })
+
+    it('drops the hosting lead once the key is saved, so it never names another location', async () => {
+      connectionData.value = { _tag: 'verification-required', host: 'studio-example.de', keyLocation: 'https://studio-example.de/keys/abc12345.txt', reason: null }
+      const host = mount()
+      await flush()
+      expect(host.textContent).not.toContain('Host a one-line text file')
+      expect(host.textContent).toContain('https://studio-example.de/keys/abc12345.txt')
+    })
+
+    it('gives the coding agent the subdirectory path in Change key', async () => {
+      const { host, key, locationInput } = await openEditor('Change key')
+      await fill(locationInput, `https://studio-example.de/keys/${key}.txt`)
+      expect(host.querySelector('[data-testid="indexnow-agent-prompt"]')?.textContent).toContain(`save it at public/keys/${key}.txt`)
+    })
+  })
+
   describe('platform choice in the verified key editor', () => {
     const verified = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' }
     const checked = (host: HTMLElement) => host.querySelector('[role="radio"][aria-checked="true"]')?.querySelector('.text-sm')?.textContent?.trim()
