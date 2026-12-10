@@ -154,6 +154,19 @@ it.each([
   route.query = { step: 'sync' }
 })
 
+// The Connect Sites guide named the engine, a word the reader never meets on
+// this step.
+it('says what connecting a Site starts, in the product\'s own name', async () => {
+  route.query = { step: 'sites' }
+  session.value = { hasSites: true, gscdumpConnected: true }
+  const host = await mount()
+  await nextTick()
+  const guide = host.querySelector('[data-step-guide]')!
+  expect(guide.textContent).toContain('Request Indexing then inspects the Site\'s sitemap URLs, within your Free allowance.')
+  expect(guide.textContent).not.toContain('gscdump')
+  route.query = { step: 'sync' }
+})
+
 it('offers no Skip on Connect Google, so a new account can only connect', async () => {
   route.query = { step: 'connect' }
   session.value = { hasSites: false, gscdumpConnected: false }

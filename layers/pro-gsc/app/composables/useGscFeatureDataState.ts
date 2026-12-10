@@ -1,6 +1,7 @@
 import type { Ref } from 'vue'
 import type { FeatureDataState } from '../../../pro-features/shared/types'
 import { computed } from 'vue'
+import { describeSyncFailure } from '../../shared/sync-failure'
 import { searchConsoleLinkCta } from '../utils/site-search-state'
 import { useProGscStatus } from './useProGscStatus'
 
@@ -31,6 +32,13 @@ export function useGscFeatureDataState(
     const beforeMinimumData = options.beforeMinimumData?.()
     if (beforeMinimumData)
       return beforeMinimumData
+
+    // A first sync that stopped with no day synced is a failure. Read as
+    // `partial`, it looked like a Site still filling its history.
+    if (status.data.value?.syncStatus === 'error' && status.daysSynced.value === 0) {
+      const failure = describeSyncFailure({ daysSynced: 0, lastError: status.data.value.lastError })
+      return { status: 'error', error: new Error(failure.title) }
+    }
 
     if (!status.hasMinimumData.value)
       return { status: 'partial', missing: ['historical-data'] }

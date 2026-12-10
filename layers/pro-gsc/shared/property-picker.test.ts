@@ -1,7 +1,7 @@
 import type { PropertyPickerInput } from './property-picker'
 import { describe, expect, it } from 'vitest'
 import { connectedSiteDomain } from '#layers/pro-saas/shared/site-url'
-import { filterPickerProperties, isPreviewMirrorHost, projectPropertyPicker, propertyKindLabel, propertyPickerBlocksConnect, resolveConnectRedirectGuard } from './property-picker'
+import { apexWwwNotice, apexWwwPairs, filterPickerProperties, isPreviewMirrorHost, projectPropertyPicker, propertyKindLabel, propertyPickerBlocksConnect, recommendedPairRow, resolveConnectRedirectGuard } from './property-picker'
 
 function loaded(data: PropertyPickerInput['data'], connectedDomains: string[] = []): PropertyPickerInput {
   return { queryStatus: 'success', data, sitesLoaded: true, connectedDomains: new Set(connectedDomains) }
@@ -168,7 +168,114 @@ describe('isPreviewMirrorHost', () => {
     ['vercel.app', false],
     ['lovable.app', false],
   ] as const)('classifies %s as preview=%s', (host, expected) => {
-    expect(isPreviewMirrorHost(host)).toBe(expected)
+    expect(isPreviewMirrorHost(host, [])).toBe(expected)
+  })
+
+  // gscdump parity: a free host such as GitHub Pages is often the real site.
+  // It is a mirror only when the same account also lists a custom domain.
+  it.each([
+    'studio-example.github.io',
+    'studio-example.pages.dev',
+    'studio-example.netlify.app',
+    'studio-example.web.app',
+    'studio-example.webflow.io',
+    'studio-example.framer.website',
+    'studio-example.gitlab.io',
+  ])('reads a lone %s as the production site', (host) => {
+    expect(isPreviewMirrorHost(host, [host])).toBe(false)
+    expect(isPreviewMirrorHost(host, [host, 'other-example.github.io'])).toBe(false)
+  })
+
+  it('reads a free host as a mirror when the account also lists a custom domain', () => {
+    expect(isPreviewMirrorHost('studio-example.github.io', ['studio-example.github.io', 'studio-example.de'])).toBe(true)
+  })
+
+  it('keeps AI builder hosts as previews with no custom domain listed', () => {
+    expect(isPreviewMirrorHost('studio-example.lovable.app', ['studio-example.lovable.app'])).toBe(true)
+    expect(isPreviewMirrorHost('studio-example.bolt.host', ['studio-example.bolt.host'])).toBe(true)
+  })
+})
+
+describe('preview badges in the property list', () => {
+  it('lists a lone free-host property as a production site', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [{ siteUrl: 'https://studio-example.github.io/', permissionLevel: 'siteOwner' }],
+    }))
+
+    expect(state).toEqual({
+      _tag: 'Properties',
+      properties: [{ siteUrl: 'https://studio-example.github.io/', domain: 'studio-example.github.io', verified: true, preview: false }],
+    })
+  })
+
+  it('badges a free-host property as a preview next to a custom domain, even one already connected', () => {
+    const properties = [
+      { siteUrl: 'https://studio-example.github.io/', permissionLevel: 'siteOwner' },
+      { siteUrl: 'sc-domain:studio-example.de', permissionLevel: 'siteOwner' },
+    ]
+
+    expect(projectPropertyPicker(loaded({ connected: true, properties }))).toEqual({
+      _tag: 'Properties',
+      properties: [
+        { siteUrl: 'sc-domain:studio-example.de', domain: 'studio-example.de', verified: true, preview: false },
+        { siteUrl: 'https://studio-example.github.io/', domain: 'studio-example.github.io', verified: true, preview: true },
+      ],
+    })
+    expect(projectPropertyPicker(loaded({ connected: true, properties }, ['studio-example.de']))).toEqual({
+      _tag: 'Properties',
+      properties: [{ siteUrl: 'https://studio-example.github.io/', domain: 'studio-example.github.io', verified: true, preview: true }],
+    })
+  })
+})
+
+describe('apex and www pairs', () => {
+  const apex = { siteUrl: 'https://studio-example.de/', domain: 'studio-example.de', verified: true, preview: false }
+  const www = { siteUrl: 'https://www.studio-example.de/', domain: 'www.studio-example.de', verified: true, preview: false }
+  const settled = (redirects: Record<string, string> = {}) => ({ _tag: 'Settled' as const, redirects: new Map(Object.entries(redirects)) })
+
+  it('lists the apex and its www sibling next to each other', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [
+        { siteUrl: 'https://www.studio-example.de/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'sc-domain:studio-example.dk', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://studio-example.de/', permissionLevel: 'siteOwner' },
+      ],
+    }))
+
+    expect(state._tag === 'Properties' && state.properties.map(row => row.domain)).toEqual(['studio-example.de', 'www.studio-example.de', 'studio-example.dk'])
+    expect(state._tag === 'Properties' && apexWwwPairs(state.properties)).toEqual([{ apex, www }])
+  })
+
+  it('finds no pair for one host or for unrelated subdomains', () => {
+    expect(apexWwwPairs([apex])).toEqual([])
+    expect(apexWwwPairs([apex, { ...www, siteUrl: 'https://blog.studio-example.de/', domain: 'blog.studio-example.de' }])).toEqual([])
+  })
+
+  it('recommends nothing until the redirect check answers', () => {
+    expect(recommendedPairRow({ apex, www }, { _tag: 'Pending' })).toBeNull()
+  })
+
+  it('recommends the host the other one redirects to', () => {
+    expect(recommendedPairRow({ apex, www }, settled({ 'studio-example.de': 'www.studio-example.de' }))).toEqual(www)
+    expect(recommendedPairRow({ apex, www }, settled({ 'www.studio-example.de': 'studio-example.de' }))).toEqual(apex)
+  })
+
+  it('falls back to the Domain property, then to the www host, with no redirect evidence', () => {
+    const domain = { ...apex, siteUrl: 'sc-domain:studio-example.de' }
+    expect(recommendedPairRow({ apex: domain, www }, settled())).toEqual(domain)
+    expect(recommendedPairRow({ apex, www }, settled())).toEqual(www)
+  })
+
+  it('recommends no row Google has not verified for this account', () => {
+    expect(recommendedPairRow({ apex, www: { ...www, verified: false } }, settled())).toBeNull()
+  })
+
+  it('names both hosts and asks for the host the site redirects to', () => {
+    expect(apexWwwNotice('studio-example.de', 'www.studio-example.de')).toBe(
+      'Search Console lists studio-example.de and www.studio-example.de. Request Indexing inspects only the host you connect. Connect the host your site redirects to.',
+    )
   })
 })
 

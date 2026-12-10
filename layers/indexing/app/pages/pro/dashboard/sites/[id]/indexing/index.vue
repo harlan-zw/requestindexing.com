@@ -24,6 +24,7 @@ import { sitemapLivenessSchema } from '#layers/indexing/shared/contracts/sitemap
 import { diagnoseIndexing } from '#layers/indexing/shared/indexing-diagnosis'
 import { detectCrossHostSitemapTarget } from '#layers/indexing/shared/sitemap-error'
 import ProSiteSetupOffers from '#layers/pro-gsc/app/components/overview/ProSiteSetupOffers.vue'
+import ProGscSyncAlert from '#layers/pro-gsc/app/components/pro/ProGscSyncAlert.vue'
 import ProSiteHoldCard from '#layers/pro-gsc/app/components/pro/ProSiteHoldCard.vue'
 import {
   useProGscdump,
@@ -261,6 +262,20 @@ const crossHostTarget = computed(() => detectCrossHostSitemapTarget({
   sitemapStatus: gscData.value?.sitemapStatus ?? null,
   sitemaps: sitemapsData.value?.sitemaps ?? null,
 }))
+
+// gscdump's sync failed. Permission lost has its own alert above.
+const syncFailed = computed(() => gscData.value?.syncStatus === 'error' && !isPermissionLost.value)
+// With no URL inspected yet, a known cause replaces the waiting card and the
+// URL preview, so the page names one cause. Before, a cross-host Site showed
+// "Sitemaps point to" above "Google has not inspected any URLs yet".
+const overviewBlockedBy = computed<'cross-host' | 'first-sync-failed' | null>(() => {
+  // A failed read keeps its own alert and retry.
+  if (inspectedCount.value > 0 || overviewError.value)
+    return null
+  if (crossHostTarget.value)
+    return 'cross-host'
+  return syncFailed.value && (gscData.value?.daysSynced ?? 0) === 0 ? 'first-sync-failed' : null
+})
 
 const primarySitemap = computed(() => {
   const preferredPath = selectDefaultSitemapPath(scopedSitemaps.value, {
@@ -706,6 +721,9 @@ const overviewErrorAction = computed(() => overviewErrorView.value?.actionLabel 
           </template>
         </UiAlert>
       </div>
+      <div v-if="syncFailed" class="mb-6" data-testid="indexing-sync-alert">
+        <ProGscSyncAlert :site-id="siteId" />
+      </div>
       <div v-if="crossHostTarget" class="mb-6">
         <UiAlert
           status="warning"
@@ -713,9 +731,15 @@ const overviewErrorAction = computed(() => overviewErrorView.value?.actionLabel 
           :title="`Sitemaps point to ${crossHostTarget.targetHost}`"
           :description="crossHostTarget.description"
           data-testid="indexing-cross-host-alert"
-        />
+        >
+          <template v-if="overviewBlockedBy === 'cross-host'" #action>
+            <UiButton :to="sitemapsRoute" purpose="secondary" size="xs" trailing-icon="next" class="min-h-11">
+              View sitemaps
+            </UiButton>
+          </template>
+        </UiAlert>
       </div>
-      <ProFirstSiteReport v-if="gscdumpSiteId && !overviewLoading && overviewModel?._tag !== 'diagnosis'" :site-id="siteId" class="mb-6" />
+      <ProFirstSiteReport v-if="gscdumpSiteId && !overviewBlockedBy && !overviewLoading && overviewModel?._tag !== 'diagnosis'" :site-id="siteId" class="mb-6" />
       <div v-if="overviewError && overviewModel" class="mb-6">
         <UiAlert
           status="warning"
@@ -749,7 +773,7 @@ const overviewErrorAction = computed(() => overviewErrorView.value?.actionLabel 
         </UiAlert>
       </div>
 
-      <ProPageZone tier="primary" first :aria-busy="overviewLoading">
+      <ProPageZone v-if="!overviewBlockedBy" tier="primary" first :aria-busy="overviewLoading">
         <IndexingDiagnosisPanel
           v-if="overviewModel"
           :class="{ 'diagnosis-alert-card': diagnosisAlertCard }"
@@ -825,7 +849,7 @@ const overviewErrorAction = computed(() => overviewErrorView.value?.actionLabel 
         </UiAlert>
       </ProPageZone>
 
-      <ProPageZone v-if="overviewLoading" tier="secondary" aria-busy="true">
+      <ProPageZone v-if="overviewLoading && !overviewBlockedBy" tier="secondary" aria-busy="true">
         <ProSecondaryGrid layout="wide-narrow">
           <UiCard title="Why pages stop" size="sm">
             <div class="space-y-4">
