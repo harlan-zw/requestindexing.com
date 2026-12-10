@@ -50,6 +50,36 @@ describe('probeIndexNowHostHints', () => {
     })
   })
 
+  it.each([
+    ['a generator meta tag', '<meta name="generator" content="WordPress 7.1.5">'],
+    ['a generator meta tag with content first', '<meta content="WordPress 7.1.5" name="generator" />'],
+    ['theme assets under /wp-content/', '<link rel="stylesheet" href="https://studio-example.de/wp-content/themes/studio/style.css">'],
+    ['core scripts under /wp-includes/', '<script src="/wp-includes/js/jquery/jquery.min.js"></script>'],
+  ])('detects a WordPress Site with no SEO plugin from %s', async (_label, html) => {
+    const fetchFn = vi.fn(async () => htmlResponse(`<html><head><title>Studio</title>${html}</head></html>`))
+    expect(await probeIndexNowHostHints('studio-example.de', { fetch: fetchFn })).toEqual({
+      _tag: 'wordpress',
+      plugin: null,
+      existingKeyLocation: null,
+    })
+  })
+
+  it('names the SEO plugin when a WordPress Site also shows core markers', async () => {
+    const html = '<meta name="generator" content="WordPress 7.1.5"><link href="/wp-content/plugins/x.css"><!-- This site is optimized with the Yoast SEO plugin v23.0 -->'
+    const fetchFn = vi.fn(async () => htmlResponse(`<html><head>${html}</head></html>`))
+    expect(await probeIndexNowHostHints('studio-example.de', { fetch: fetchFn })).toEqual({
+      _tag: 'wordpress',
+      plugin: 'yoast',
+      existingKeyLocation: null,
+    })
+  })
+
+  it('does not read WordPress from prose or other generators', async () => {
+    const html = '<meta name="generator" content="Hugo 0.140"><p>We moved off WordPress and its /wp-content/ folder last year.</p>'
+    const fetchFn = vi.fn(async () => htmlResponse(`<html><head>${html}</head></html>`))
+    expect(await probeIndexNowHostHints('studio-example.de', { fetch: fetchFn })).toBeNull()
+  })
+
   it('ignores private hosts, plain sites, and network errors', async () => {
     const errFetch = vi.fn(async () => {
       throw new TypeError('network down')

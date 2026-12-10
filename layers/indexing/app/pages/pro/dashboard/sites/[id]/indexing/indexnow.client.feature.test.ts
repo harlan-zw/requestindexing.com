@@ -675,6 +675,20 @@ describe('indexNow page', () => {
     expect(button(host, 'Paste plugin key')).toBeDefined()
   })
 
+  it('preselects WordPress for a WordPress Site with no SEO plugin', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    fixture.hostHint = { _tag: 'wordpress', plugin: null, existingKeyLocation: null }
+    const host = mount()
+    await flush()
+    expect(host.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toContain('WordPress')
+    expect(host.querySelector('[data-testid="indexnow-wordpress-recipe"]')?.textContent).toContain('official IndexNow plugin')
+    expect(host.querySelector('[data-testid="indexnow-agent-prompt"]')).toBeNull()
+    // No plugin was found, so no plugin note: the steps already say what to install.
+    expect(host.querySelector('[data-testid="indexnow-wordpress-notice"]')).toBeNull()
+    expect(host.textContent).not.toContain('undefined')
+    expect(button(host, 'Paste plugin key')).toBeDefined()
+  })
+
   it('offers the WordPress platform for any host and keeps the coding agent as the default', async () => {
     connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
     const host = mount()

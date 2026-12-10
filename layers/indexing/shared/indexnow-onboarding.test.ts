@@ -108,8 +108,12 @@ describe('describeWordPressIndexNowNotice', () => {
     ['yoast', 'Yoast SEO'],
   ] as const)('describes pre-existing %s IndexNow management concisely', (plugin, name) => {
     const notice = describeWordPressIndexNowNotice({ _tag: 'wordpress', plugin, existingKeyLocation: null })
-    expect(notice.title).toContain(name)
-    expect(notice.detail).toContain('existing')
+    expect(notice?.title).toContain(name)
+    expect(notice?.detail).toContain('existing')
+  })
+
+  it('adds no note for a WordPress Site with no SEO plugin', () => {
+    expect(describeWordPressIndexNowNotice({ _tag: 'wordpress', plugin: null, existingKeyLocation: null })).toBeNull()
   })
 
   it('surfaces a detected existing key URL when present', () => {
@@ -118,7 +122,7 @@ describe('describeWordPressIndexNowNotice', () => {
       plugin: 'rank-math',
       existingKeyLocation: 'https://wp-demo.example/rankmathkey1234.txt',
     })
-    expect(notice.detail).toContain('https://wp-demo.example/rankmathkey1234.txt')
+    expect(notice?.detail).toContain('https://wp-demo.example/rankmathkey1234.txt')
   })
 })
 
@@ -163,6 +167,10 @@ describe('indexNowChangedUrlSample', () => {
 describe('resolveIndexNowSetupMethod', () => {
   it('preselects WordPress when the host probe finds a WordPress plugin', () => {
     expect(resolveIndexNowSetupMethod({ host: 'studio-example.de', hint: { _tag: 'wordpress', plugin: 'rank-math', existingKeyLocation: null } })).toBe('wordpress')
+  })
+
+  it('preselects WordPress when the host probe finds WordPress with no SEO plugin', () => {
+    expect(resolveIndexNowSetupMethod({ host: 'studio-example.de', hint: { _tag: 'wordpress', plugin: null, existingKeyLocation: null } })).toBe('wordpress')
   })
 
   it('preselects the chat builder for Lovable, Bolt, and v0 hosts', () => {

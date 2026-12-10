@@ -262,7 +262,9 @@ verified and the switch is off; nothing else changes the switch for the reader. 
 Never say that an engine indexed or crawled a URL that automatic sending sent.
 
 The page asks for the platform first, as gscdump.com does (harlan-zw/gscdump.com#1763).
-It opens on WordPress when the host probe finds a WordPress plugin, and on Lovable / Bolt / v0 for a chat builder hostname.
+It opens on WordPress when the host probe finds WordPress: a generator tag, theme or core assets, or a known SEO plugin.
+It opens on Lovable / Bolt / v0 for a chat builder hostname.
+A found SEO plugin adds its own note above the platforms. WordPress with no known plugin adds no note, because the WordPress steps say what to install.
 Every other host opens on Coding agent. A platform the reader chooses wins over the host probe.
 Blogger, Canva, Wix, and WordPress.com hosts cannot serve a root key file. They keep their own notice and get no platform choice.
 
