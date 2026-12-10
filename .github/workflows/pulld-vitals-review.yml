@@ -20,7 +20,7 @@ jobs:
   vitals-review:
     uses: harlan-zw/pulld/.github/workflows/automations.yml@v0
     with:
-      script: .pulld/automations/vitals-review.ts
+      routine: vitals-review
       state-key: vitals-review
       verify: pnpm test
       script-env: |

@@ -20,7 +20,7 @@ jobs:
   d1-query-review:
     uses: harlan-zw/pulld/.github/workflows/automations.yml@v0
     with:
-      script: .pulld/automations/d1-query-review.ts
+      routine: d1-query-review
       state-key: d1-query-review
       verify: pnpm test
       script-env: |

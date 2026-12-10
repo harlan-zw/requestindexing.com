@@ -20,7 +20,7 @@ jobs:
   seo-review:
     uses: harlan-zw/pulld/.github/workflows/automations.yml@v0
     with:
-      script: .pulld/automations/seo-review.ts
+      routine: seo-review
       state-key: seo-review
       verify: pnpm test
       script-env: |
