@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { createApp, defineComponent, h, nextTick, ref } from 'vue'
+import { createApp, defineComponent, h, nextTick, ref, toValue } from 'vue'
+import { holdMessage } from '#layers/pro-gsc/shared/entitlement-copy'
 
 const refresh = vi.hoisted(() => ({
   site: vi.fn(),
@@ -34,14 +35,22 @@ const fixture = vi.hoisted(() => ({
   siteSyncStatus: 'synced' as string | null,
   gscSyncStatus: 'syncing' as string | null,
   daysSynced: 0,
+  hold: null as string | null,
+  readSiteIds: [] as unknown[],
 }))
+
+/** Record the engine Site id each read gets, then answer with its fixture. */
+function read<T>(siteId: unknown, result: T): T {
+  fixture.readSiteIds.push(toValue(siteId))
+  return result
+}
 
 vi.mock('#layers/pro-gsc/app/composables/useProGscdump', () => ({
   useProGscdump: () => ({ listSiteIndexingTransitions: vi.fn() }),
-  useProGscdumpIndexing: () => ({ data: ref({ meta: { indexingStatus: fixture.indexingStatus, inspectedCount: 0, sitemapTotal: 0 }, trend: [] }), status: ref('success'), error: ref(null), refresh: refresh.progress }),
-  useProGscdumpIndexingDiagnostics: () => ({ data: ref(fixture.diagnostics), status: ref('success'), error: ref(fixture.error), refresh: refresh.diagnostics }),
-  useProGscdumpSitemaps: () => ({ data: ref(fixture.sitemaps), status: ref(fixture.sitemapsError ? 'error' : 'success'), error: ref(fixture.sitemapsError), refresh: refresh.sitemaps }),
-  useProGscdumpIndexingUrls: () => ({ data: ref(fixture.urlsResponse), status: ref('success'), error: ref(null), refresh: refresh.urls }),
+  useProGscdumpIndexing: (siteId: unknown) => read(siteId, { data: ref({ meta: { indexingStatus: fixture.indexingStatus, inspectedCount: 0, sitemapTotal: 0 }, trend: [] }), status: ref('success'), error: ref(null), refresh: refresh.progress }),
+  useProGscdumpIndexingDiagnostics: (siteId: unknown) => read(siteId, { data: ref(fixture.diagnostics), status: ref('success'), error: ref(fixture.error), refresh: refresh.diagnostics }),
+  useProGscdumpSitemaps: (siteId: unknown) => read(siteId, { data: ref(fixture.sitemaps), status: ref(fixture.sitemapsError ? 'error' : 'success'), error: ref(fixture.sitemapsError), refresh: refresh.sitemaps }),
+  useProGscdumpIndexingUrls: (siteId: unknown) => read(siteId, { data: ref(fixture.urlsResponse), status: ref('success'), error: ref(null), refresh: refresh.urls }),
 }))
 
 // The shared sections read this app's `proIndexing.copy` from app.config.
@@ -98,7 +107,7 @@ Object.assign(globalThis, {
     isAwaitingLink: ref(fixture.isAwaitingLink),
     isPermissionLost: ref(fixture.isPermissionLost),
     isLifecycleSettled: ref(fixture.settled),
-    hold: ref(null),
+    hold: ref(fixture.hold),
     gscStatusError: ref(fixture.lifecycleError),
     refreshGscStatus: refresh.status,
     gscData: ref({ syncStatus: fixture.gscSyncStatus, daysSynced: fixture.daysSynced, sitemapStatus: fixture.sitemapPhase, indexingStatus: fixture.lifecyclePhase, permissionLost: fixture.isPermissionLost, indexing: { processing: fixture.processing, completed: fixture.completed } }),
@@ -161,6 +170,26 @@ beforeEach(() => {
   fixture.siteSyncStatus = 'synced'
   fixture.gscSyncStatus = 'syncing'
   fixture.daysSynced = 0
+  fixture.hold = null
+  fixture.readSiteIds = []
+})
+
+// A held Site has no registered host identity, so the proxied engine reads
+// fail. The SDK keeps only their status, which reads as "still being
+// prepared". The lifecycle hold names the reason, and the page reads nothing.
+it('shows only the hold card for a held Site and makes no engine read', async () => {
+  fixture.hold = 'size_limit'
+  fixture.error = new Error('partner.sites.indexing.diagnostics.get: response 409 did not match the v1 contract')
+  const html = await render()
+  expect(html).toContain('data-testid="site-hold-card"')
+  expect(html).toContain(holdMessage('size_limit'))
+  expect(html).not.toContain('still being prepared')
+  expect(fixture.readSiteIds).toEqual(['', '', undefined, ''])
+})
+
+it('reads the engine for a Site gscdump does not hold', async () => {
+  await render()
+  expect(fixture.readSiteIds).toEqual(['engine-site', 'engine-site', 'engine-site', 'engine-site'])
 })
 
 it('waits for authoritative first collection instead of diagnosing an undiscovered sitemap as missing', async () => {

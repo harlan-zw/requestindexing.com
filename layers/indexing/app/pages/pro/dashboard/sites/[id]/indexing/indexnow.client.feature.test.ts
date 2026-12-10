@@ -230,11 +230,13 @@ describe('indexNow page', () => {
   it('shows the hold in place of the load failure when gscdump holds the Site', async () => {
     hold.value = 'size_limit'
     connectionError.value = new Error('partner.sites.indexing.indexnow.connection.get: response 409 did not match the v1 contract')
+    receiptError.value = new Error('partner.sites.indexing.indexnow.submissions.list: response 409 did not match the v1 contract')
     const host = mount()
     await flush()
 
     expect(host.querySelector('[data-testid="site-hold-card"]')?.textContent).toContain(holdMessage('size_limit'))
     expect(host.textContent).not.toContain('IndexNow setup could not load')
+    expect(host.textContent).not.toContain('Submission receipts could not load')
     expect(host.textContent).not.toContain('IndexNow still work')
     expect([...host.querySelectorAll('a')].map(link => link.getAttribute('href'))).not.toContain('/pro/dashboard/sites/kv1109/indexing/indexnow')
   })

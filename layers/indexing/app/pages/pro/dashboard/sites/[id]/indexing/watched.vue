@@ -2,13 +2,14 @@
 import type { GscdumpV1OperationResponse } from '@gscdump/sdk/v1'
 import { WATCHED_URL_CADENCE_DAYS, WATCHED_URL_LIMIT, watchedUrlsChangeRequestSchema } from '@gscdump/contracts'
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import ProSiteHoldCard from '#layers/pro-gsc/app/components/pro/ProSiteHoldCard.vue'
 import { parseGscdumpError } from '#layers/pro-gsc/app/composables/_gscdump-error'
 import { useGscdumpQuery } from '#layers/pro-gsc/app/composables/useProGscdump/_internal'
 import { useProGscdump } from '#layers/pro-gsc/app/composables/useProGscdump/useProGscdump'
 
 definePageMeta({ title: 'Watched URLs', proTab: { feature: 'indexing', label: 'Watched URLs', icon: 'clock', order: 37 } })
 
-const { gscdumpSiteId, site } = useSite('Watched URLs')
+const { siteId, gscdumpSiteId, site, hold } = useSite('Watched URLs')
 const { session } = useUserSession()
 const recordScope = computed(() => JSON.stringify([gscdumpSiteId.value, session.value?.user?.id]))
 const { isAdmin } = useCaller()
@@ -124,7 +125,16 @@ async function change(kind: 'add' | 'remove') {
         <p class="text-sm text-muted">
           Keep scheduled URL Inspection evidence for pages you choose. This does not request indexing.
         </p>
-        <div v-if="query.error.value" role="alert" class="space-y-2">
+        <!-- A held Site has no registered host identity, so this read fails
+             behind the scope check. The lifecycle hold names the reason. -->
+        <ProSiteHoldCard
+          v-if="query.error.value && hold"
+          :hold="hold"
+          :site-id="siteId"
+          :can-retry="false"
+          :submit-links="false"
+        />
+        <div v-else-if="query.error.value" role="alert" class="space-y-2">
           <p>{{ record ? 'The latest refresh failed. The last saved record stays visible.' : 'Watched URLs could not load. Retry to read the saved record.' }}</p>
           <UiButton purpose="secondary" class="min-h-11" @click="query.refresh()">
             Retry loading

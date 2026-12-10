@@ -149,6 +149,10 @@ const receipts = useGscdumpQuery<GscdumpV1OperationResponse<'partner.sites.index
   [receiptOffset],
 )
 const setup = computed(() => connection.data.value)
+// A held Site has no registered host identity, so its IndexNow reads fail
+// behind the scope check. The lifecycle hold names the reason; the page shows
+// it in place of the setup and the receipts.
+const heldHold = computed(() => connection.error.value ? hold.value : null)
 // The platform opens on what the host tells us (a WordPress plugin, a chat
 // builder hostname). A choice the reader makes wins, even when the host
 // probe answers after it. A verified Site's key editor offers no choice, so
@@ -948,11 +952,9 @@ function formatDate(value: string) {
           Connect this Site before setting up IndexNow.
         </p>
       </UiCard>
-      <!-- A held Site has no registered host identity, so the IndexNow read
-           fails behind the scope check. The lifecycle names the hold. -->
       <ProSiteHoldCard
-        v-else-if="hold && connection.error.value"
-        :hold="hold"
+        v-else-if="heldHold"
+        :hold="heldHold"
         :site-id="siteId"
         :can-retry="false"
         :submit-links="false"
@@ -1351,7 +1353,7 @@ function formatDate(value: string) {
       </UiCard>
     </ProPageZone>
 
-    <ProPageZone v-if="engineId" tier="secondary">
+    <ProPageZone v-if="engineId && !heldHold" tier="secondary">
       <UiCard title="Submission receipts" size="lg">
         <p class="mb-4 text-base text-muted">
           A receipt records the notification outcome. Search engines decide whether to index each URL.

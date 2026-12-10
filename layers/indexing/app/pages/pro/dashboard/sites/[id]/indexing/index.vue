@@ -102,30 +102,34 @@ const indexingSite = computed<IndexingSite | null>(() => siteId.value
 const indexingSource = useIndexingSource()
 const { listSiteIndexingTransitions } = useProGscdump()
 
+// A held Site has no registered host identity, so every proxied engine read
+// fails behind the scope check, and each failure toasts beside the hold card.
+// The page shows only the hold card, so it reads nothing until the hold ends.
+const engineReadSiteId = computed(() => hold.value ? '' : gscdumpSiteId.value ?? '')
 const {
   data: indexingData,
   status: indexingProgressStatus,
   error: indexingProgressError,
   refresh: refreshIndexingProgress,
-} = useProGscdumpIndexing(computed(() => gscdumpSiteId.value ?? ''), 28)
+} = useProGscdumpIndexing(engineReadSiteId, 28)
 const {
   data: diagnosticsData,
   status: diagnosticsStatus,
   error: diagnosticsError,
   refresh: refreshDiagnostics,
-} = useProGscdumpIndexingDiagnostics(computed(() => gscdumpSiteId.value ?? ''), { dedupe: 'defer' })
+} = useProGscdumpIndexingDiagnostics(engineReadSiteId, { dedupe: 'defer' })
 const {
   data: sitemapsData,
   status: sitemapsStatus,
   error: sitemapsError,
   refresh: refreshSitemaps,
-} = useProGscdumpSitemaps(computed(() => gscdumpSiteId.value ?? undefined), { dedupe: 'defer' })
+} = useProGscdumpSitemaps(computed(() => engineReadSiteId.value || undefined), { dedupe: 'defer' })
 const {
   data: indexingUrlsData,
   status: indexingUrlsStatus,
   error: indexingUrlsError,
   refresh: refreshIndexingUrls,
-} = useProGscdumpIndexingUrls(computed(() => gscdumpSiteId.value ?? ''), { limit: INDEXING_OVERVIEW_URLS_LIMIT }, { dedupe: 'defer' })
+} = useProGscdumpIndexingUrls(engineReadSiteId, { limit: INDEXING_OVERVIEW_URLS_LIMIT }, { dedupe: 'defer' })
 
 const summary = computed(() => diagnosticsData.value?.summary)
 const diagnosisMeta = computed(() => diagnosticsData.value?.meta)

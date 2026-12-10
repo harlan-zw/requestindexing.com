@@ -21,7 +21,9 @@ function refusedIdentity(details: Record<string, unknown>, retryable = false) {
 
 describe('assertRegisteredGscSiteScope', () => {
   it.each(['size_limit', 'sitemap_limit', 'size_unknown', 'size_pending'] as const)('names the %s hold when gscdump holds the Site', async (hold) => {
-    await expect(assertRegisteredGscSiteScope('s_studio', linkedSites, refusedIdentity({ reason: 'site_held', hold }))).rejects.toMatchObject({
+    // gscdump retries only `size_pending`, after its next size measurement.
+    const details = hold === 'size_pending' ? { reason: 'site_held', hold, retryAfterSeconds: 600 } : { reason: 'site_held', hold }
+    await expect(assertRegisteredGscSiteScope('s_studio', linkedSites, refusedIdentity(details, hold === 'size_pending'))).rejects.toMatchObject({
       statusCode: 409,
       statusMessage: 'gsc_site_held',
       data: { code: 'gsc_site_held', hold, details: { reason: 'site_held', hold } },
