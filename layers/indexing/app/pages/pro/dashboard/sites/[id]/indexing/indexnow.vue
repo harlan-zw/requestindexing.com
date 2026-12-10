@@ -211,6 +211,14 @@ const draft = computed(() => {
 
 const publishedKeyLocation = computed(() => setup.value && setup.value._tag !== 'disconnected' ? setup.value.keyLocation : null)
 const storedAddress = computed(() => publishedKeyLocation.value ? URL.parse(publishedKeyLocation.value)?.href ?? publishedKeyLocation.value : null)
+/** How it works names the saved key location once a key is saved, else the root placeholder. */
+const railKeyLocation = computed(() => {
+  const host = setup.value?.host ?? ''
+  const address = storedAddress.value
+  return address
+    ? { title: address, label: address.replace(/^https?:\/\//i, '') }
+    : { title: `https://${host}/<key>.txt`, label: `${host}/<key>.txt` }
+})
 const savedDownload = computed(() => {
   const file = savedFile.value
   return setup.value?._tag === 'verification-required' && file?.address === storedAddress.value ? file : null
@@ -1199,8 +1207,8 @@ function formatDate(value: string) {
                   :label="setup._tag === 'verification-required' ? 'Unverified' : 'Not set up'"
                 />
               </div>
-              <p class="mt-2 truncate font-mono text-xs text-default" :title="`https://${setup.host}/<key>.txt`">
-                {{ setup.host }}/&lt;key&gt;.txt
+              <p class="mt-2 truncate font-mono text-xs text-default" :title="railKeyLocation.title" data-testid="indexnow-rail-key-location">
+                {{ railKeyLocation.label }}
               </p>
               <p class="mt-1.5 text-sm text-muted">
                 {{ pluginPublishesKey ? INDEXNOW_WORDPRESS_COPY.rail : 'Once your key file verifies, Request Indexing turns on automatic sending for sitemap updates.' }}
