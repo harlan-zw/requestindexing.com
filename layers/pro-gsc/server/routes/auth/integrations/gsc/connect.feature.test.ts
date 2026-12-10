@@ -83,6 +83,20 @@ describe('the Search Console grant', () => {
     }))
   })
 
+  // gscdump parity: "Connect another Google account" must let the reader pick
+  // an account. With consent alone, Google may reuse the signed-in one.
+  it('shows Google\'s account chooser when the reader asks for another account', async () => {
+    expect((await connect({ scope: 'read', account: 'choose' })).searchParams.get('prompt')).toBe('select_account consent')
+  })
+
+  it.each([
+    [{}],
+    [{ account: 'chose' }],
+    [{ account: ['choose', 'choose'] }],
+  ])('asks for consent only, with no account chooser, for %o', async (query) => {
+    expect((await connect({ scope: 'read', ...query })).searchParams.get('prompt')).toBe('consent')
+  })
+
   it('keeps the OAuth state in the server-only part of the cookie', async () => {
     const location = await connect({ returnTo: '/pro/dashboard/account' })
     expect(h.setUserSession).toHaveBeenCalledWith(expect.anything(), {

@@ -141,6 +141,7 @@ describe('connect a Site', () => {
     await flush()
     const account = [...host.querySelectorAll('a')].find(link => link.textContent === 'Connect another Google account')!
     expect(new URL(account.href).searchParams.get('scope')).toBe('read')
+    expect(new URL(account.href).searchParams.get('account')).toBe('choose')
   })
   // The 2026-10-01 replay: the Manage Sites modal showed an empty body for
   // about 3 s. The form awaited both reads in setup, and a modal opened after
@@ -347,6 +348,52 @@ describe('connect a Site', () => {
     expect(rows[0]!.querySelector('[data-badge="Preview"]')).toBeNull()
     expect(rows[1]!.querySelector('[data-badge="Preview"]')).not.toBeNull()
     expect(rows[2]!.querySelector('[data-badge="Preview"]')).not.toBeNull()
+  })
+
+  // gscdump parity: the list says which of an apex and www pair to connect
+  // before the reader picks one, and why.
+  it('marks the host the apex redirects to as Recommended and explains the pair before the choice', async () => {
+    reads.properties.value = {
+      connected: true,
+      properties: [
+        { siteUrl: 'https://studio-example.de/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://www.studio-example.de/', permissionLevel: 'siteOwner' },
+      ],
+    }
+    post.mockImplementation(async (url: string, opts?: { query?: { host?: string } }) => {
+      if (url === '/api/pro/gsc-host-check' && opts?.query?.host === 'studio-example.de')
+        return { redirect: { _tag: 'host-redirects', from: 'studio-example.de', to: 'www.studio-example.de' } }
+      return { redirect: null }
+    })
+
+    const host = mount()
+    await flush()
+
+    const rows = [...host.querySelectorAll('[data-testid="gsc-property"]')]
+    expect(rows.map(row => row.querySelector('[data-badge="Recommended"]') !== null)).toEqual([false, true])
+    const notices = [...host.querySelectorAll('[data-testid="gsc-apex-www-notice"]')]
+    expect(notices.map(notice => notice.textContent?.trim())).toEqual([
+      'Search Console lists studio-example.de and www.studio-example.de. Request Indexing inspects only the host you connect. Connect the host your site redirects to.',
+    ])
+    expect(post).not.toHaveBeenCalledWith('/api/pro/sites', expect.anything())
+  })
+
+  it('recommends the www host when neither host of the pair redirects', async () => {
+    reads.properties.value = {
+      connected: true,
+      properties: [
+        { siteUrl: 'https://studio-example.de/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://www.studio-example.de/', permissionLevel: 'siteOwner' },
+      ],
+    }
+    post.mockResolvedValue({ redirect: null })
+
+    const host = mount()
+    await flush()
+
+    const rows = [...host.querySelectorAll('[data-testid="gsc-property"]')]
+    expect(rows.map(row => row.querySelector('[data-badge="Recommended"]') !== null)).toEqual([false, true])
+    expect(host.querySelectorAll('[data-testid="gsc-apex-www-notice"]')).toHaveLength(1)
   })
 
   it('warns before connecting when a property permanently redirects to www and offers the canonical property', async () => {
