@@ -860,9 +860,9 @@ These surfaces show the no-property state, each with the same title and the same
 | Every property connected | Every property in this Google account is already connected. Add and verify another site here, or add it in Search Console and refresh this list. |
 | Unverified property | Unverified for this Google account. Select Verify here, or verify it in Search Console and refresh the list. |
 | Unverified property, action | Verify |
-| Apex and www pair, badge | Recommended. On the row the other host permanently redirects to. With no redirect, on the Domain property, else on the www row |
-| Apex and www pair, notice | Search Console lists {host} and {sibling}. Request Indexing inspects only the host you connect. Connect the host your site redirects to. |
-| Single property, detail | This Google account has one verified Search Console property. Above its action, when the list has exactly one verified row and it is no preview mirror. Every other row stays below. Ported from gscdump.com #1681 |
+| Apex and www pair, badge | Recommended. On the row the other host permanently redirects to. With no redirect, on the Domain property, else on the www row. On no row while the redirect check runs, or after it fails |
+| Apex and www pair, notice | Search Console lists {host} and {sibling}. Request Indexing inspects only the host you connect. Then one of: Connect the host your site redirects to. / Connect {recommended}, the host your site redirects to. / Request Indexing found no permanent redirect between them. Connect {recommended}. · Once per pair, on the Recommended row. It names a redirect only when the check found one |
+| Single property, detail | One verified Search Console property is ready to connect. Above its action, when the list has exactly one verified row and it is no preview mirror. The list leaves out connected Sites, so never count the Google account's properties. Every other row stays below |
 | Single property, action | Connect {domain} |
 | Path-scoped property | This property covers only the URLs that start with {siteUrl}. Under a URL-prefix property with a path |
 | Address field help | For a subdomain of one of your properties, type its address. |
