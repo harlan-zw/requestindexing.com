@@ -791,6 +791,35 @@ describe('indexNow page', () => {
     expect(host.textContent).toContain('Paste the key from your IndexNow plugin to save it.')
   })
 
+  it('offers no key file or Regenerate in the verified key editor while the platform check runs', async () => {
+    connectionData.value = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' }
+    vi.mocked(globalThis.$fetch).mockImplementationOnce((() => new Promise(() => {})) as never)
+    const host = mount()
+    await flush()
+    button(host, 'Change key').click()
+    await flush()
+    await fill(host.querySelector('input')!, 'typedkey12')
+    expect(host.textContent).toContain('Checking which platform builds this Site…')
+    expect(button(host, 'Regenerate')).toBeUndefined()
+    expect(host.textContent).not.toContain('Download key file')
+  })
+
+  it('lets the platform check decide in the verified key editor, over a platform chosen during setup', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    const host = mount()
+    await flush()
+    button(host, 'Coding agent').click()
+    await nextTick()
+
+    fixture.hostHint = { _tag: 'wordpress', plugin: null, existingKeyLocation: null }
+    connectionData.value = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' }
+    await flush()
+    button(host, 'Change key').click()
+    await flush()
+    expect(button(host, 'Generate key')).toBeUndefined()
+    expect(host.textContent).toContain('Paste the key from your IndexNow plugin to save it.')
+  })
+
   it('releases the verified key editor when the platform check fails', async () => {
     connectionData.value = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' }
     vi.mocked(globalThis.$fetch).mockImplementationOnce((() => Promise.reject(new Error('probe failed'))) as never)

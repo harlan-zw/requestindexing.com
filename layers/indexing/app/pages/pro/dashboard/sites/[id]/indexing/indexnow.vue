@@ -132,8 +132,9 @@ const receipts = useGscdumpQuery<GscdumpV1OperationResponse<'partner.sites.index
 const setup = computed(() => connection.data.value)
 // The platform opens on what the host tells us (a WordPress plugin, a chat
 // builder hostname). A choice the reader makes wins, even when the host
-// probe answers after it.
-const setupMethod = computed(() => pickedMethod.value ?? resolveIndexNowSetupMethod({ host: setup.value?.host, hint: hostHint.value }))
+// probe answers after it. A verified Site's key editor offers no choice, so
+// there the host probe decides.
+const setupMethod = computed(() => (setup.value?._tag === 'connected' ? null : pickedMethod.value) ?? resolveIndexNowSetupMethod({ host: setup.value?.host, hint: hostHint.value }))
 // The WordPress plugin publishes the key file, so the page never asks the
 // reader to host, download, or deploy one.
 const pluginPublishesKey = computed(() => setupMethod.value === 'wordpress')
@@ -145,7 +146,7 @@ const awaitingPluginKey = computed(() => pluginPublishesKey.value && !keyEntered
 // that check settles, the editor cannot tell a WordPress Site, so it offers
 // no generated key and saves nothing. A failed check settles to no hint.
 const hintPending = ref(false)
-const keyEditorWaitsForHint = computed(() => setup.value?._tag === 'connected' && editingKey.value && hintPending.value && pickedMethod.value === null)
+const keyEditorWaitsForHint = computed(() => setup.value?._tag === 'connected' && editingKey.value && hintPending.value)
 const emptyReceiptsDetail = computed(() => describeEmptyReceipts(setup.value))
 const unconfiguredEngineId = computed(() =>
   engineId.value && setup.value && setup.value._tag !== 'connected' ? engineId.value : undefined,
@@ -1181,7 +1182,7 @@ function formatDate(value: string) {
         </p>
 
         <form v-if="editingKey" class="space-y-5" novalidate @submit.prevent="saveKey">
-          <div v-if="draft._tag === 'ready' && !pluginPublishesKey" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-elevated px-3.5 py-2.5">
+          <div v-if="draft._tag === 'ready' && !pluginPublishesKey && !keyEditorWaitsForHint" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-elevated px-3.5 py-2.5">
             <div class="min-w-0">
               <p class="text-xs font-medium text-muted">
                 Your generated key file
