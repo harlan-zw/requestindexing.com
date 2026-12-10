@@ -152,6 +152,12 @@ export const INDEXNOW_WORDPRESS_STEPS: readonly string[] = [
   'Paste that key here, select Save key, then select Verify key.',
 ]
 
+/**
+ * COPY.md, IndexNow dashboard assets: beside Save key in a verified Site's key
+ * editor, while the platform check runs.
+ */
+export const INDEXNOW_PLATFORM_CHECK_PENDING = 'Checking which platform builds this Site…'
+
 /** COPY.md, IndexNow dashboard assets: opens the key field for the plugin key. */
 export const INDEXNOW_WORDPRESS_PASTE_ACTION = 'Paste plugin key'
 

@@ -25,6 +25,7 @@ import {
   describeIndexNowVerificationFailure,
   describeWordPressIndexNowNotice,
   detectUnsupportedIndexNowHost,
+  INDEXNOW_PLATFORM_CHECK_PENDING,
   INDEXNOW_SETUP_METHOD_QUESTION,
   INDEXNOW_SETUP_METHODS,
   INDEXNOW_WORDPRESS_COPY,
@@ -131,7 +132,8 @@ const receipts = useGscdumpQuery<GscdumpV1OperationResponse<'partner.sites.index
 const setup = computed(() => connection.data.value)
 // The platform opens on what the host tells us (a WordPress plugin, a chat
 // builder hostname). A choice the reader makes wins, even when the host
-// probe answers after it.
+// probe answers after it. A verified Site's key editor offers no choice, so
+// a hint it reads becomes the choice (see the hint watch below).
 const setupMethod = computed(() => pickedMethod.value ?? resolveIndexNowSetupMethod({ host: setup.value?.host, hint: hostHint.value }))
 // The WordPress plugin publishes the key file, so the page never asks the
 // reader to host, download, or deploy one.
@@ -140,6 +142,11 @@ const pluginPublishesKey = computed(() => setupMethod.value === 'wordpress')
 // the reader enters the plugin's key.
 const keyEntered = ref(false)
 const awaitingPluginKey = computed(() => pluginPublishesKey.value && !keyEntered.value)
+// A verified Site reads its platform only when its key editor opens. Until
+// that check settles, the editor cannot tell a WordPress Site, so it offers
+// no generated key and saves nothing. A failed check settles to no hint.
+const hintPending = ref(false)
+const keyEditorWaitsForHint = computed(() => setup.value?._tag === 'connected' && editingKey.value && hintPending.value)
 const emptyReceiptsDetail = computed(() => describeEmptyReceipts(setup.value))
 const unconfiguredEngineId = computed(() =>
   engineId.value && setup.value && setup.value._tag !== 'connected' ? engineId.value : undefined,
@@ -289,6 +296,14 @@ function ensureInitialKey() {
   key.value = resolveIndexNowDraftKey(siteId, createKey, resolveBrowserDraftKeyStorage())
 }
 
+// The verified key editor offers no platform choice, so a hint, read now or
+// before, wins over a choice from setup and holds through the save. With no
+// hint, the earlier choice stands.
+function applyKeyEditorHint(tag: string | undefined, editing: boolean, host: string) {
+  if (tag === 'connected' && editing && hostHint.value)
+    pickedMethod.value = resolveIndexNowSetupMethod({ host, hint: hostHint.value })
+}
+
 onMounted(() => {
   const currentEngineId = engineId.value
   if (currentEngineId && setup.value && setup.value._tag !== 'disconnected')
@@ -299,18 +314,22 @@ onMounted(() => {
     // A save, a verification, or the key editor moves the setup state, not
     // the Site or host, so the hint stays.
     const sameTarget = prev?.[0] === id && prev?.[2] === host
+    hintPending.value = false
     if (!sameTarget)
       hostHint.value = null
     // A verified Site needs the hint only in its key editor, so a WordPress
     // Site is asked for its plugin key there too.
     if (!id || (tag === 'connected' && !editing) || !host || detectUnsupportedIndexNowHost(host))
       return
-    if (sameTarget && hostHint.value)
+    if (sameTarget && hostHint.value) {
+      applyKeyEditorHint(tag, editing, host)
       return
+    }
     if (typeof $fetch !== 'function')
       return
     const controller = new AbortController()
     onCleanup(() => controller.abort())
+    hintPending.value = true
     const res = await $fetch<{ hint?: IndexNowHostHint | null }>(
       `/api/pro/sites/${encodeURIComponent(id)}/indexnow-host-hints`,
       { signal: controller.signal },
@@ -321,6 +340,8 @@ onMounted(() => {
     if (controller.signal.aborted || siteId.value !== id)
       return
     hostHint.value = res?.hint ?? null
+    hintPending.value = false
+    applyKeyEditorHint(tag, editing, host)
   }, { immediate: true })
 })
 
@@ -485,7 +506,7 @@ function enterKey(value: string | undefined) {
 
 async function saveKey() {
   const siteId = engineId.value
-  if (!siteId || !canWrite.value || busy.value || !key.value.trim() || awaitingPluginKey.value)
+  if (!siteId || !canWrite.value || busy.value || !key.value.trim() || awaitingPluginKey.value || keyEditorWaitsForHint.value)
     return
   const currentDraft = { key: key.value, keyLocation: keyLocation.value }
   const parsed = indexNowConfigureV1Schema.safeParse({ key: key.value.trim(), ...(keyLocation.value.trim() ? { keyLocation: keyLocation.value.trim() } : {}) })
@@ -1172,7 +1193,7 @@ function formatDate(value: string) {
         </p>
 
         <form v-if="editingKey" class="space-y-5" novalidate @submit.prevent="saveKey">
-          <div v-if="draft._tag === 'ready' && !pluginPublishesKey" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-elevated px-3.5 py-2.5">
+          <div v-if="draft._tag === 'ready' && !pluginPublishesKey && !keyEditorWaitsForHint" class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default bg-elevated px-3.5 py-2.5">
             <div class="min-w-0">
               <p class="text-xs font-medium text-muted">
                 Your generated key file
@@ -1203,7 +1224,7 @@ function formatDate(value: string) {
               <UFormField label="IndexNow key" :description="pluginPublishesKey ? INDEXNOW_WORDPRESS_COPY.keyField : 'Use 8 to 128 letters, numbers, or hyphens. Generate a key if you do not have one.'" class="min-w-0 flex-1">
                 <UiInput :model-value="key" autocomplete="off" :disabled="!canWrite || busy" class="w-full" :ui="{ base: 'min-h-10 font-mono text-sm' }" @update:model-value="enterKey" />
               </UFormField>
-              <UiButton v-if="!pluginPublishesKey" type="button" purpose="secondary" class="min-h-10 shrink-0" :disabled="!canWrite || busy" @click="generateKey">
+              <UiButton v-if="!pluginPublishesKey" type="button" purpose="secondary" class="min-h-10 shrink-0" :disabled="!canWrite || busy || keyEditorWaitsForHint" @click="generateKey">
                 Generate key
               </UiButton>
             </div>
@@ -1212,8 +1233,12 @@ function formatDate(value: string) {
             </UFormField>
           </div>
 
-          <div class="flex flex-wrap items-center gap-3 border-t border-default pt-4" :class="pluginPublishesKey && !awaitingPluginKey ? 'justify-end' : 'justify-between'">
-            <p v-if="!pluginPublishesKey" class="text-sm text-muted">
+          <div class="flex flex-wrap items-center gap-3 border-t border-default pt-4" :class="pluginPublishesKey && !awaitingPluginKey && !keyEditorWaitsForHint ? 'justify-end' : 'justify-between'">
+            <p v-if="keyEditorWaitsForHint" class="flex items-center gap-2 text-sm text-muted" role="status" data-testid="indexnow-platform-check-pending">
+              <UiIcon name="loading" class="size-4 shrink-0" aria-hidden="true" />
+              {{ INDEXNOW_PLATFORM_CHECK_PENDING }}
+            </p>
+            <p v-else-if="!pluginPublishesKey" class="text-sm text-muted">
               Once deployed, save the key to verify it is live.
             </p>
             <p v-else-if="awaitingPluginKey" class="text-sm text-muted" data-testid="indexnow-plugin-key-hint">
@@ -1223,7 +1248,7 @@ function formatDate(value: string) {
               <UiButton type="button" purpose="quiet" class="min-h-11" :disabled="busy" @click="closeKeyEditor">
                 Cancel
               </UiButton>
-              <UiButton type="submit" purpose="cta" class="min-h-11" :disabled="!canWrite || busy || !key.trim() || awaitingPluginKey" :loading="action._tag === 'busy' && action.action === 'save'">
+              <UiButton type="submit" purpose="cta" class="min-h-11" :disabled="!canWrite || busy || !key.trim() || awaitingPluginKey || keyEditorWaitsForHint" :loading="action._tag === 'busy' && action.action === 'save'">
                 Save key
               </UiButton>
             </div>
