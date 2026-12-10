@@ -40,7 +40,8 @@ describe('gET /api/pro/gsc-host-check', () => {
     h.db = d1Database(sqlite)
   })
 
-  it('refuses to probe hosts not covered by a verified Search Console property', async () => {
+  // A skipped check saw nothing, so it is unknown, never "no redirect".
+  it('refuses to probe hosts not covered by a verified Search Console property, and says the answer is unknown', async () => {
     h.client = {
       getAvailableSites: async () => ({
         sites: [
@@ -51,8 +52,8 @@ describe('gET /api/pro/gsc-host-check', () => {
     }
     const { default: handler } = await import('./gsc-host-check.get')
 
-    expect(await handler(mockEvent('/api/pro/gsc-host-check?host=other.example'))).toEqual({ redirect: null })
-    expect(await handler(mockEvent('/api/pro/gsc-host-check?host=unverified.example'))).toEqual({ redirect: null })
+    expect(await handler(mockEvent('/api/pro/gsc-host-check?host=other.example'))).toEqual({ redirect: null, unknown: true })
+    expect(await handler(mockEvent('/api/pro/gsc-host-check?host=unverified.example'))).toEqual({ redirect: null, unknown: true })
     expect(h.probe).not.toHaveBeenCalled()
   })
 

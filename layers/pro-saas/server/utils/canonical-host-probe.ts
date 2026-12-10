@@ -123,22 +123,28 @@ export async function probeCanonicalHost(
   try {
     let current = new URL(`https://${from}/`)
     let hop = 0
+    // The host is seen only when the chain ends on a page it serves. Every
+    // other end, such as a redirect the probe does not follow, is unseen.
     for (; hop < MAX_HOPS; hop++) {
-      if (!isPublicTarget(current.href))
+      if (!isPublicTarget(current.href)) {
+        unseen = true
         break
+      }
       const res = await fetchHop(current.href, fetchFn, signal)
       await cancelBody(res)
       const location = PERMANENT_REDIRECTS.has(res.status) ? res.headers.get('location') : null
       if (!location) {
         if (res.status >= 200 && res.status < 300)
           resolved = current.hostname.toLowerCase()
-        else if (res.status >= 400)
+        else
           unseen = true
         break
       }
       const next = URL.parse(location, current)
-      if (!next || (next.protocol !== 'https:' && next.protocol !== 'http:') || next.port || next.username || next.password)
+      if (!next || (next.protocol !== 'https:' && next.protocol !== 'http:') || next.port || next.username || next.password) {
+        unseen = true
         break
+      }
       const nextHost = next.hostname.toLowerCase()
       if (nextHost === from || nextHost === sibling) {
         current = next
@@ -152,6 +158,7 @@ export async function probeCanonicalHost(
           continue
         }
       }
+      unseen = true
       break
     }
     // Every hop redirected, so the chain's end was never seen.

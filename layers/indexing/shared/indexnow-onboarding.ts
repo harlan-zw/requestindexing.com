@@ -164,6 +164,11 @@ export const INDEXNOW_WORDPRESS_COPY = {
   saved: 'Key saved. Your plugin publishes the key file, so verify it now.',
   verify: 'Your plugin publishes the key file at this URL. Verify it here.',
   rail: 'Once your plugin key verifies, Request Indexing turns on automatic sending for sitemap updates.',
+  /** The disclosure that holds the key field, where the plugin key goes. */
+  keyDisclosure: 'Plugin key',
+  keyField: 'Use the key from your IndexNow plugin settings.',
+  /** Beside Save key while it waits for the plugin key. */
+  saveHint: 'Paste the key from your IndexNow plugin to save it.',
 } as const
 
 /**
