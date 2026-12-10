@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { probeCanonicalHostRedirect } from './canonical-host-probe'
+import { probeCanonicalHost, probeCanonicalHostRedirect } from './canonical-host-probe'
 
 function response(status: number, headers?: Record<string, string>): Response {
   return new Response(null, { status, headers })
@@ -101,5 +101,33 @@ describe('probeCanonicalHostRedirect', () => {
     expect(await probeCanonicalHostRedirect('example.com', { fetch: vi.fn().mockRejectedValue(ssrfError) })).toBeNull()
     expect(await probeCanonicalHostRedirect('example.com', { fetch: vi.fn().mockRejectedValue(egressError) })).toBeNull()
     expect(await probeCanonicalHostRedirect('metadata.google.internal', { fetch: vi.fn() })).toBeNull()
+  })
+})
+
+// The pair badge on Connect a Site must tell "no redirect" from "could not
+// see": a blocked, broken, or unreachable host is the second.
+describe('probeCanonicalHost', () => {
+  it('answers Redirects for a permanent redirect to the sibling host', async () => {
+    const fetchFn = vi.fn(async (url: string) => url === 'https://studio-example.de/' ? response(308, { location: 'https://www.studio-example.de/' }) : response(200))
+    expect(await probeCanonicalHost('studio-example.de', { fetch: fetchFn })).toEqual({
+      _tag: 'Redirects',
+      redirect: { _tag: 'host-redirects', from: 'studio-example.de', to: 'www.studio-example.de' },
+    })
+  })
+
+  it('answers NoRedirect when the host serves its page, redirects for now, or redirects elsewhere', async () => {
+    expect(await probeCanonicalHost('studio-example.de', { fetch: vi.fn(async () => response(200)) })).toEqual({ _tag: 'NoRedirect' })
+    expect(await probeCanonicalHost('studio-example.de', { fetch: vi.fn(async () => response(302, { location: 'https://www.studio-example.de/' })) })).toEqual({ _tag: 'NoRedirect' })
+    expect(await probeCanonicalHost('studio-example.de', { fetch: vi.fn(async () => response(301, { location: 'https://other-example.org/' })) })).toEqual({ _tag: 'NoRedirect' })
+  })
+
+  it('answers Unknown when the host refuses, fails, or cannot be reached', async () => {
+    expect(await probeCanonicalHost('studio-example.de', { fetch: vi.fn(async () => response(403)) })).toEqual({ _tag: 'Unknown' })
+    expect(await probeCanonicalHost('studio-example.de', { fetch: vi.fn(async () => response(503)) })).toEqual({ _tag: 'Unknown' })
+    const broken = vi.fn(async (url: string) => url === 'https://studio-example.de/' ? response(308, { location: 'https://www.studio-example.de/' }) : response(500))
+    expect(await probeCanonicalHost('studio-example.de', { fetch: broken })).toEqual({ _tag: 'Unknown' })
+    expect(await probeCanonicalHost('studio-example.de', { fetch: vi.fn().mockRejectedValue(new TypeError('fetch failed')) })).toEqual({ _tag: 'Unknown' })
+    const egressError = Object.assign(new Error('Public egress unavailable'), { code: 'PUBLIC_EGRESS_UNAVAILABLE' })
+    expect(await probeCanonicalHost('studio-example.de', { fetch: vi.fn().mockRejectedValue(egressError) })).toEqual({ _tag: 'Unknown' })
   })
 })

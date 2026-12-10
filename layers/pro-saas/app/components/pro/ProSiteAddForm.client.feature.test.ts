@@ -51,9 +51,9 @@ function mount(onBlocked = vi.fn(), { suspense = true, targetUrl = undefined as 
   // solid primary action from the secondary ones.
   app.component('UButton', defineComponent({
     props: ['label', 'to', 'disabled', 'type', 'loading', 'color', 'variant'],
-    setup: (props, { attrs }) => () => props.to
+    setup: (props, { attrs, slots }) => () => props.to
       ? h('a', { href: props.to }, props.label)
-      : h('button', { 'type': props.type || 'button', 'disabled': props.disabled, 'data-color': props.color, 'data-variant': props.variant ?? 'solid', 'onClick': attrs.onClick as () => void }, props.label),
+      : h('button', { 'type': props.type || 'button', 'disabled': props.disabled, 'data-color': props.color, 'data-variant': props.variant ?? 'solid', 'onClick': attrs.onClick as () => void }, slots.default?.() ?? props.label),
   }))
   app.component('ULink', defineComponent({
     props: ['to'],
@@ -411,6 +411,7 @@ describe('connect a Site', () => {
   it.each([
     ['refused', () => Promise.reject(Object.assign(new Error('Forbidden'), { statusCode: 403 }))],
     ['unreachable', () => Promise.reject(new TypeError('fetch failed'))],
+    ['answered as unknown', () => Promise.resolve({ redirect: null, unknown: true })],
   ])('recommends neither host when the redirect check is %s, and keeps the pair notice', async (_, fail) => {
     reads.properties.value = {
       connected: true,

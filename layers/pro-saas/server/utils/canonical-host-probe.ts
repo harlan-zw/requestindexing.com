@@ -15,6 +15,15 @@ export interface CanonicalHostSuggestion {
   readonly to: string
 }
 
+/**
+ * What the probe saw. `Unknown`: the host refused, failed, or could not be
+ * reached, so no redirect was seen and none was ruled out.
+ */
+export type CanonicalHostProbeResult
+  = | { readonly _tag: 'Redirects', readonly redirect: CanonicalHostSuggestion }
+    | { readonly _tag: 'NoRedirect' }
+    | { readonly _tag: 'Unknown' }
+
 function isPublicTarget(url: string): boolean {
   try {
     assertPublicUrl(url)
@@ -90,9 +99,18 @@ export async function probeCanonicalHostRedirect(
   rawHost: string | null | undefined,
   options?: { fetch?: CanonicalHostFetch, timeoutMs?: number },
 ): Promise<CanonicalHostSuggestion | null> {
+  const result = await probeCanonicalHost(rawHost, options)
+  return result._tag === 'Redirects' ? result.redirect : null
+}
+
+/** {@link probeCanonicalHostRedirect}, keeping "could not see" apart from "no redirect". */
+export async function probeCanonicalHost(
+  rawHost: string | null | undefined,
+  options?: { fetch?: CanonicalHostFetch, timeoutMs?: number },
+): Promise<CanonicalHostProbeResult> {
   const from = rawHost ? normalizeHost(rawHost) : null
   if (!from)
-    return null
+    return { _tag: 'NoRedirect' }
 
   const sibling = siblingHostOf(from)
   const isBloggerSource = BLOGGER_HOST_RE.test(from)
@@ -101,6 +119,7 @@ export async function probeCanonicalHostRedirect(
 
   let resolved: string | null = null
   let migratedTarget: string | null = null
+  let unseen = false
   try {
     let current = new URL(`https://${from}/`)
     for (let hop = 0; hop < MAX_HOPS; hop++) {
@@ -112,6 +131,8 @@ export async function probeCanonicalHostRedirect(
       if (!location) {
         if (res.status >= 200 && res.status < 300)
           resolved = current.hostname.toLowerCase()
+        else if (res.status >= 400)
+          unseen = true
         break
       }
       const next = URL.parse(location, current)
@@ -137,11 +158,12 @@ export async function probeCanonicalHostRedirect(
     // Slow, offline, private-DNS, or blocking hosts degrade to no suggestion.
     if (!isIgnorableProbeError(error))
       throw error
+    unseen = true
   }
 
   if (resolved === sibling)
-    return { _tag: 'host-redirects', from, to: sibling }
+    return { _tag: 'Redirects', redirect: { _tag: 'host-redirects', from, to: sibling } }
   if (isBloggerSource && resolved && resolved !== from && !BLOGGER_INTERNAL_HOST_RE.test(resolved))
-    return { _tag: 'host-redirects', from, to: resolved }
-  return null
+    return { _tag: 'Redirects', redirect: { _tag: 'host-redirects', from, to: resolved } }
+  return unseen ? { _tag: 'Unknown' } : { _tag: 'NoRedirect' }
 }

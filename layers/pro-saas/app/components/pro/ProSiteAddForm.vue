@@ -274,12 +274,13 @@ const listError = computed(() => visibleError('list'))
 // A refused or failed check is its own answer, never "no redirect": the pair
 // badge must not recommend a host the check could not see.
 async function checkHostRedirect(domain: string): Promise<HostRedirectCheck> {
-  return getAppFetch()<{ redirect?: { _tag: 'host-redirects', from: string, to: string } | null }>('/api/pro/gsc-host-check', {
+  return getAppFetch()<{ redirect?: { _tag: 'host-redirects', from: string, to: string } | null, unknown?: boolean }>('/api/pro/gsc-host-check', {
     query: { host: domain },
-  }).then((res): HostRedirectCheck => res?.redirect?._tag === 'host-redirects' && res.redirect.to !== domain
-    ? { _tag: 'Redirects', from: res.redirect.from, to: res.redirect.to }
-    : { _tag: 'NoRedirect' },
-  ).catch((): HostRedirectCheck => ({ _tag: 'Failed' }))
+  }).then((res): HostRedirectCheck => {
+    if (res?.redirect?._tag === 'host-redirects' && res.redirect.to !== domain)
+      return { _tag: 'Redirects', from: res.redirect.from, to: res.redirect.to }
+    return res?.unknown ? { _tag: 'Failed' } : { _tag: 'NoRedirect' }
+  }).catch((): HostRedirectCheck => ({ _tag: 'Failed' }))
 }
 
 // An apex and its www sibling, both listed: mark the one to connect before
@@ -611,16 +612,18 @@ async function connect(
             </p>
           </div>
           <!-- White on emerald is DESIGN.md's button contrast exception, which
-               holds only for a large bold label. -->
+               holds only for a large bold label. The label wraps, so a long
+               host is never cut short on a phone. -->
           <UButton
             color="primary"
             size="xl"
             class="min-h-11 shrink-0 justify-center font-semibold"
-            :label="singlePropertyAction(singleProperty.domain)"
             :loading="submitting === singleProperty.domain"
             :disabled="atLimit || !!submitting"
             @click="connect(singleProperty.siteUrl, 'list')"
-          />
+          >
+            <span class="min-w-0 text-center [overflow-wrap:anywhere]">{{ singlePropertyAction(singleProperty.domain) }}</span>
+          </UButton>
         </div>
 
         <div v-if="showPropertyFilter" class="flex flex-wrap items-center gap-2.5">
