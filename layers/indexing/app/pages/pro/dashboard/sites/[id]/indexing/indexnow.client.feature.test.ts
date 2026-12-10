@@ -950,6 +950,14 @@ describe('indexNow page', () => {
       expect(host.querySelector('[data-testid="indexnow-agent-prompt"]')?.textContent).toContain(`Add a route that serves this key as UTF-8 plain text (Content-Type: text/plain; charset=utf-8) at /ke%3Fys/${key}.txt.`)
     })
 
+    it('drops the hosting lead once the key is saved, so it never names another location', async () => {
+      connectionData.value = { _tag: 'verification-required', host: 'studio-example.de', keyLocation: 'https://studio-example.de/keys/abc12345.txt', reason: null }
+      const host = mount()
+      await flush()
+      expect(host.textContent).not.toContain('Host a one-line text file')
+      expect(host.textContent).toContain('https://studio-example.de/keys/abc12345.txt')
+    })
+
     it('gives the coding agent the subdirectory path in Change key', async () => {
       const { host, key, locationInput } = await openEditor('Change key')
       await fill(locationInput, `https://studio-example.de/keys/${key}.txt`)
