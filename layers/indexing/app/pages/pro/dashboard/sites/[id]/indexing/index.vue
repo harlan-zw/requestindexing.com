@@ -22,6 +22,7 @@ import { requestIndexingTrustGate } from '#layers/indexing/app/utils/indexing-tr
 import { selectDefaultSitemapPath } from '#layers/indexing/app/utils/sitemap-default'
 import { sitemapLivenessSchema } from '#layers/indexing/shared/contracts/sitemap-liveness'
 import { diagnoseIndexing } from '#layers/indexing/shared/indexing-diagnosis'
+import { detectCrossHostSitemapTarget } from '#layers/indexing/shared/sitemap-error'
 import ProSiteSetupOffers from '#layers/pro-gsc/app/components/overview/ProSiteSetupOffers.vue'
 import ProSiteHoldCard from '#layers/pro-gsc/app/components/pro/ProSiteHoldCard.vue'
 import {
@@ -249,9 +250,21 @@ async function retryOverview() {
   }
 }
 
+const registeredSiteHost = computed(() =>
+  site.value?.domain || site.value?.url || sitemapsData.value?.meta?.siteUrl || null,
+)
+// Same check as the Sitemaps page: when every active sitemap lives on another
+// host (such as an apex that redirects to www), no URL in them is inspected
+// for this Site. Say so here, so the waiting state has a cause.
+const crossHostTarget = computed(() => detectCrossHostSitemapTarget({
+  siteHost: registeredSiteHost.value,
+  sitemapStatus: gscData.value?.sitemapStatus ?? null,
+  sitemaps: sitemapsData.value?.sitemaps ?? null,
+}))
+
 const primarySitemap = computed(() => {
   const preferredPath = selectDefaultSitemapPath(scopedSitemaps.value, {
-    siteHost: site.value?.domain || site.value?.url || sitemapsData.value?.meta?.siteUrl || null,
+    siteHost: registeredSiteHost.value,
   })
   return (preferredPath ? scopedSitemaps.value.find(sitemap => sitemap.path === preferredPath) : null)
     ?? scopedSitemaps.value[0]
@@ -692,6 +705,15 @@ const overviewErrorAction = computed(() => overviewErrorView.value?.actionLabel 
             </UiButton>
           </template>
         </UiAlert>
+      </div>
+      <div v-if="crossHostTarget" class="mb-6">
+        <UiAlert
+          status="warning"
+          icon="caution"
+          :title="`Sitemaps point to ${crossHostTarget.targetHost}`"
+          :description="crossHostTarget.description"
+          data-testid="indexing-cross-host-alert"
+        />
       </div>
       <ProFirstSiteReport v-if="gscdumpSiteId && !overviewLoading && overviewModel?._tag !== 'diagnosis'" :site-id="siteId" class="mb-6" />
       <div v-if="overviewError && overviewModel" class="mb-6">

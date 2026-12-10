@@ -226,6 +226,8 @@ Engine contracts own IndexNow and Submission Receipt terms.
 | Receipt explanation | A receipt records the notification outcome. Search engines decide whether to index each URL. |
 | Empty receipts | No submission receipts yet |
 | Empty receipts detail | Verify your key, then submit your new or changed URLs. |
+| Empty receipts detail, verified, automatic sending off | Turn on automatic sending, or submit URLs above. |
+| Empty receipts detail, verified, automatic sending on | Receipts appear after a sitemap update finds changed URLs, or after you submit URLs above. |
 | Verification required | Verify your key before submitting URLs. |
 | Missing site | Connect this Site before setting up IndexNow. |
 | Fleet status read failure | Unavailable right now |

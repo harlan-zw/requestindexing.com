@@ -515,6 +515,27 @@ describe('indexNow page', () => {
     expect(fixture.refresh).toHaveBeenCalledOnce()
   })
 
+  it('asks for key verification when no receipt exists and the key is not verified', () => {
+    connectionData.value = { _tag: 'verification-required', host: 'studio-example.de', keyLocation: 'https://studio-example.de/abc12345.txt', reason: null }
+    const host = mount()
+    expect(host.textContent).toContain('Verify your key, then submit your new or changed URLs.')
+  })
+
+  it('offers automatic sending or manual submission when the key is verified and automatic sending is off', () => {
+    connectionData.value = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/abc12345.txt', verifiedAt: '2026-09-30T12:00:00.000Z', automaticSending: { _tag: 'off' } }
+    const host = mount()
+    expect(host.textContent).toContain('No submission receipts yet')
+    expect(host.textContent).toContain('Turn on automatic sending, or submit URLs above.')
+    expect(host.textContent).not.toContain('Verify your key, then submit')
+  })
+
+  it('says when receipts appear when the key is verified and automatic sending is on', () => {
+    connectionData.value = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/abc12345.txt', verifiedAt: '2026-09-30T12:00:00.000Z', automaticSending: { _tag: 'on', since: '2026-11-17T12:00:00.000Z', lastCheck: null } }
+    const host = mount()
+    expect(host.textContent).toContain('Receipts appear after a sitemap update finds changed URLs, or after you submit URLs above.')
+    expect(host.textContent).not.toContain('Verify your key, then submit')
+  })
+
   it('refreshes verification after a delivery rejects the key', async () => {
     fixture.refreshConnection.mockImplementation(async () => {
       connectionData.value = { _tag: 'verification-required', host: 'example.com', keyLocation: 'https://example.com/abc12345.txt', reason: 'invalid-key' }

@@ -165,6 +165,36 @@ it('waits for authoritative first collection instead of diagnosing an undiscover
   expect(html).not.toContain('Fix the sitemap signal')
 })
 
+it('explains on the overview when every active sitemap belongs to another host', async () => {
+  fixture.site = { teamId: 1, syncStatus: 'synced', domain: 'studio-example.de' }
+  fixture.lifecyclePhase = 'checking'
+  fixture.sitemapPhase = 'ready'
+  fixture.sitemaps = {
+    sitemaps: [
+      { path: 'https://www.studio-example.de/sitemap_index.xml', urlCount: 0, isIndex: true, errors: 0, warnings: 0, lastError: null, lastDownloaded: '2026-12-09T00:00:00.000Z' },
+      { path: 'https://www.studio-example.de/page-sitemap.xml', urlCount: 0, isIndex: false, errors: 0, warnings: 0, lastError: null, lastDownloaded: '2026-12-09T00:00:00.000Z' },
+    ],
+    history: [],
+  }
+  const html = await render()
+  expect(html).toContain('Sitemaps point to www.studio-example.de')
+  expect(html).toContain('These sitemaps belong to www.studio-example.de instead of studio-example.de.')
+  expect(html).toContain('Waiting for indexing data')
+})
+
+it('shows no cross-host warning when the sitemaps are on the Site host', async () => {
+  fixture.site = { teamId: 1, syncStatus: 'synced', domain: 'www.studio-example.de' }
+  fixture.lifecyclePhase = 'checking'
+  fixture.sitemapPhase = 'ready'
+  fixture.sitemaps = {
+    sitemaps: [{ path: 'https://www.studio-example.de/page-sitemap.xml', urlCount: 0, isIndex: false, errors: 0, warnings: 0, lastError: null, lastDownloaded: '2026-12-09T00:00:00.000Z' }],
+    history: [],
+  }
+  const html = await render()
+  expect(html).not.toContain('Sitemaps point to')
+  expect(html).toContain('Waiting for indexing data')
+})
+
 it('shows the Site setup offers on the landing page of a one-Site Team', async () => {
   expect(await render()).toContain('Setup offers for app-site and engine-site')
 })
