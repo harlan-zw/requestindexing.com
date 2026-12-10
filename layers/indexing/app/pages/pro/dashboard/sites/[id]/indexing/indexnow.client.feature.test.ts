@@ -872,6 +872,31 @@ describe('indexNow page', () => {
     expect(host.textContent).toContain('Paste the key from your IndexNow plugin to save it.')
   })
 
+  // Nuxt page transitions need a page with one root element.
+  it('renders one root element', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
+    mount()
+    await flush()
+    // A fragment root starts with an empty text anchor, never an element.
+    const root = apps.at(-1)!._instance!.subTree
+    expect(root.el?.nodeType).toBe(Node.ELEMENT_NODE)
+  })
+
+  it('holds the platform choice while a key saves', async () => {
+    connectionData.value = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' }
+    const save = Promise.withResolvers<unknown>()
+    fixture.configure.mockReturnValueOnce(save.promise)
+    const host = mount()
+    await flush()
+    button(host, 'Change key').click()
+    await flush()
+    button(host, 'Save key').click()
+    await nextTick()
+    expect([...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].every(radio => radio.disabled)).toBe(true)
+    save.resolve({ _tag: 'verification-required', host: 'studio-example.de', keyLocation: 'https://studio-example.de/newkey1234.txt', reason: null })
+    await flush()
+  })
+
   describe('platform choice in the verified key editor', () => {
     const verified = { _tag: 'connected', host: 'studio-example.de', keyLocation: 'https://studio-example.de/pluginkey12.txt', verifiedAt: '2026-12-10T12:00:00.000Z' }
     const checked = (host: HTMLElement) => host.querySelector('[role="radio"][aria-checked="true"]')?.querySelector('.text-sm')?.textContent?.trim()
