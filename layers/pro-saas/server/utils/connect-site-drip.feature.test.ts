@@ -60,6 +60,12 @@ function run(now: Date) {
         },
       }),
     }),
+    readRegisteredSite: async () => {
+      throw new Error('not read for connect-site')
+    },
+    readIndexingDiagnostics: async () => {
+      throw new Error('not read for connect-site')
+    },
     baseUrl: BASE_URL,
     secret: SECRET,
   })

@@ -5,7 +5,7 @@ import type { EmailTemplate } from './email-template'
 // the step advance its sender used. No database, no clock: the sender passes
 // both in.
 
-export type DripSequenceId = 'onboarded' | 'connect-site'
+export type DripSequenceId = 'onboarded' | 'connect-site' | 'first-verdicts'
 
 export interface DripSequence {
   id: DripSequenceId

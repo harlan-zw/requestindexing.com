@@ -1071,6 +1071,17 @@ The header chip shows the selected Site’s first Search Console sync, sitemap a
 | Navigation | Open Indexing and choose your Site. Select Submissions, then Submit with IndexNow: |
 | After setup | After that, Request Indexing sends your new and changed pages for you. Each engine still decides what it indexes. |
 
+## First verdicts email assets
+
+Template: `layers/pro-saas/server/emails/first-verdicts/00-first-verdicts.md`. The reason and its fix are Reason 1 to 5 above, word for word. A paragraph whose value is missing is left out.
+
+| Asset | String |
+| --- | --- |
+| Subject | Google's first verdicts for {domain} |
+| Count line | Indexed: {indexed} of {inspected} inspected URLs. |
+| Reason line | The most common reason, for {count} URLs: {reason} · The fix I try first: {fix} · Both left out when every inspected URL is indexed |
+| Agent line | If {chat app} is connected, ask it about the verdict for any URL on {domain}. · Claude, ChatGPT, or Gemini only, from the latest Agent setup choice. Left out for a coding agent, Skip agent setup, or no choice |
+
 ## Team invitation email assets
 
 The invitation email and the Members page words about it. `layers/pro-saas/shared/team-invite-email.ts` holds them. Change them here first.

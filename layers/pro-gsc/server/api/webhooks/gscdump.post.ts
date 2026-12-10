@@ -13,6 +13,10 @@
 // (via the onboarding reconcile) rather than building state from the payload.
 // `user.allowance.notice` is the one exception: it is a message to a person,
 // and this app sends it as an email.
+//
+// `site.indexing.ready` also records the first-verdicts email for the Site. The
+// 10-minute `email:process-drips` task reads Google's verdicts and sends it, so
+// this handler stays fast and a repeat delivery records nothing new.
 
 import type { CanonicalWebhookEnvelope } from '@gscdump/contracts'
 import type { H3Event } from 'h3'
@@ -27,6 +31,7 @@ import { scheduleGscdumpOnboardingReconcile } from '#layers/pro-gsc/server/utils
 import { resolveSiteAuthFailedLabel, SITE_AUTH_FAILED_DEDUPE_TTL_SECONDS } from '#layers/pro-gsc/shared/utils/gsc-connection-lost'
 import { syncStatusPatch } from '#layers/pro-gsc/shared/utils/gscdump-webhook'
 import { sites, users } from '#layers/pro-saas/server/database'
+import { enrolFirstVerdictsDrip } from '#layers/pro-saas/server/utils/drip-sequences'
 
 // Events that mean "the account or property state moved"; re-read lifecycle so
 // onboarding converges without waiting for the reconcile cron.
@@ -171,6 +176,21 @@ async function applyDelivery(event: H3Event, envelope: CanonicalWebhookEnvelope)
     await db.update(sites)
       .set(patch)
       .where(eq(sites.gscdumpSiteId, envelope.siteId))
+  }
+
+  // gscdump skips its first inspection email for a partner's Site and sends
+  // this event instead (gscdump.com #1831). Record one first-verdicts email
+  // per linked Site whose Team the delivery user owns or belongs to. A rollup
+  // with 0 inspected URLs is not a first snapshot, as gscdump ignores empty
+  // rollups. A failed write throws, so the claim goes back and gscdump's
+  // retry records it.
+  if (envelope.event === 'site.indexing.ready' && envelope.data.totalUrls !== 0) {
+    for (const site of linkedSites) {
+      await enrolFirstVerdictsDrip(
+        { db, onboardingDripEnabled: useRuntimeConfig().onboardingDripEnabled, now: new Date() },
+        { userId: localUser.userId, siteId: site.id },
+      )
+    }
   }
 
   // gscdump skips emailing partner-managed users on `site.auth.failed`. Send
