@@ -309,26 +309,36 @@ function pairSignature(pair: ApexWwwPair): string {
 }
 
 const pairProbes = shallowRef<Record<string, PairProbeEntry>>({})
+
+function checkPair(pair: ApexWwwPair, signature: string) {
+  const key = pair.apex.domain
+  const entry: PairProbeEntry = { probe: { _tag: 'Pending' }, signature, list: gsc.value }
+  pairProbes.value = { ...pairProbes.value, [key]: entry }
+  void Promise.all([checkHostRedirect(pair.apex.domain), checkHostRedirect(pair.www.domain)]).then((checks) => {
+    // A newer check for this pair replaced this one.
+    if (pairProbes.value[key] !== entry)
+      return
+    const probe = settlePairProbe(pair, checks)
+    pairProbes.value = { ...pairProbes.value, [key]: { ...entry, probe } }
+    // A newer property list arrived while this check ran and saw nothing.
+    if (probe._tag === 'Failed' && gsc.value !== entry.list)
+      checkPair(pair, signature)
+  })
+}
+
 watch(pairs, (next) => {
-  const list = gsc.value
   for (const pair of next.slice(0, PAIR_PROBE_LIMIT)) {
-    const key = pair.apex.domain
     const signature = pairSignature(pair)
-    const current = pairProbes.value[key]
-    if (current && current.signature === signature && (current.probe._tag !== 'Failed' || current.list === list))
+    const current = pairProbes.value[pair.apex.domain]
+    if (current && current.signature === signature && (current.probe._tag !== 'Failed' || current.list === gsc.value))
       continue
-    const entry: PairProbeEntry = { probe: { _tag: 'Pending' }, signature, list }
-    pairProbes.value = { ...pairProbes.value, [key]: entry }
-    void Promise.all([checkHostRedirect(pair.apex.domain), checkHostRedirect(pair.www.domain)]).then((checks) => {
-      // A newer check for this pair replaced this one.
-      if (pairProbes.value[key] !== entry)
-        return
-      pairProbes.value = { ...pairProbes.value, [key]: { ...entry, probe: settlePairProbe(pair, checks) } }
-    })
+    checkPair(pair, signature)
   }
 }, { immediate: true })
+// A check counts only for the properties it ran against.
 const pairRecommendations = computed(() => pairs.value.map((pair) => {
-  const probe = pairProbes.value[pair.apex.domain]?.probe
+  const entry = pairProbes.value[pair.apex.domain]
+  const probe = entry?.signature === pairSignature(pair) ? entry.probe : undefined
   const recommendation: PairRecommendation | null = probe ? recommendedPairRow(pair, probe) : null
   return { pair, recommendation }
 }))

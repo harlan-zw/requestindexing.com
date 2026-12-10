@@ -466,6 +466,63 @@ describe('connect a Site', () => {
     expect(rows.map(row => row.querySelector('[data-badge="Recommended"]') !== null)).toEqual([false, true])
   })
 
+  it('checks an unknown pair again when a newer property list arrived while it ran', async () => {
+    const properties = () => ({
+      connected: true,
+      properties: [
+        { siteUrl: 'https://studio-example.de/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://www.studio-example.de/', permissionLevel: 'siteOwner' },
+      ],
+    })
+    reads.properties.value = properties()
+    const firstRound = Promise.withResolvers<unknown>()
+    let round = 0
+    post.mockImplementation(async (url: string, opts?: { query?: { host?: string } }) => {
+      if (url !== '/api/pro/gsc-host-check')
+        return { site: { id: 's_studio', domain: 'studio-example.de' } }
+      round += 1
+      if (round <= 2)
+        return firstRound.promise
+      return opts?.query?.host === 'studio-example.de'
+        ? { redirect: { _tag: 'host-redirects', from: 'studio-example.de', to: 'www.studio-example.de' } }
+        : { redirect: null }
+    })
+
+    const host = mount()
+    await flush()
+    reads.properties.value = properties()
+    await flush()
+    firstRound.resolve({ redirect: null, unknown: true })
+    await flush()
+    expect(round).toBe(4)
+    const rows = [...host.querySelectorAll('[data-testid="gsc-property"]')]
+    expect(rows.map(row => row.querySelector('[data-badge="Recommended"]') !== null)).toEqual([false, true])
+  })
+
+  it('drops a recommendation once its pair changes and falls outside the checked pairs', async () => {
+    const pair = (name: string, apex = `https://${name}/`) => [
+      { siteUrl: apex, permissionLevel: 'siteOwner' },
+      { siteUrl: `https://www.${name}/`, permissionLevel: 'siteOwner' },
+    ]
+    reads.properties.value = { connected: true, properties: ['b', 'c', 'd', 'e', 'f'].flatMap(letter => pair(`${letter}-example.de`)) }
+    post.mockImplementation(async (url: string, opts?: { query?: { host?: string } }) => url === '/api/pro/gsc-host-check' && opts?.query?.host === 'f-example.de'
+      ? { redirect: { _tag: 'host-redirects', from: 'f-example.de', to: 'www.f-example.de' } }
+      : { redirect: null })
+
+    const host = mount()
+    await flush()
+    const recommendedForF = () => [...host.querySelectorAll('[data-testid="gsc-property"]')]
+      .some(row => row.textContent?.includes('www.f-example.de') && row.querySelector('[data-badge="Recommended"]') !== null)
+    expect(recommendedForF()).toBe(true)
+
+    // A new pair sorts first and pushes f past the checked pairs, and f's
+    // apex becomes a Domain property.
+    reads.properties.value = { connected: true, properties: [...pair('a-example.de'), ...['b', 'c', 'd', 'e'].flatMap(letter => pair(`${letter}-example.de`)), ...pair('f-example.de', 'sc-domain:f-example.de')] }
+    await flush()
+    expect(host.querySelector('[data-testid="gsc-property-filter"]')).not.toBeNull()
+    expect(recommendedForF()).toBe(false)
+  })
+
   it('keeps a decided pair check when the same properties are read again', async () => {
     const properties = () => ({
       connected: true,
