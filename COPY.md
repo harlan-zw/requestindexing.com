@@ -925,7 +925,7 @@ The goals question and its options are Request Indexing's own, in `layers/pro-sa
 | Asset | String |
 | --- | --- |
 | Card heading | About you |
-| Card detail | Optional. Your answers help us improve Request Indexing. |
+| Card detail | Optional. Your answers set your next steps after setup and help us improve Request Indexing. |
 | Role question | What best describes you? |
 | Role options | Solo developer, Site or business owner, Agency or freelancer, In-house team, Building an SEO tool, Something else |
 | Site count question | How many websites do you look after? |
