@@ -5,6 +5,8 @@
 // A template names its values as `{TOKEN}`. An unknown token throws when the
 // template loads, so a typo fails the test suite instead of reaching an inbox.
 
+import { CONNECT_SITE_ROUTE } from '../../shared/onboarding'
+
 export interface EmailTemplate {
   subject: string
   /** Hours to wait after the previous step sends, or after enrolment for the first step. */
@@ -33,6 +35,9 @@ function buildTokens(ctx: EmailTemplateContext): Record<string, string> {
     firstName: ctx.firstName?.trim() || 'there',
     DASHBOARD_URL: `${baseUrl}/pro/dashboard`,
     INDEXING_URL: `${baseUrl}${ctx.resumePage ? '/pro/dashboard/url-inspection' : '/pro/dashboard/indexing'}`,
+    // Signed out, the page signs the reader in first. With setup open, the
+    // onboarding gate opens the setup step that lists the same properties.
+    CONNECT_SITE_URL: `${baseUrl}${CONNECT_SITE_ROUTE}`,
   }
 }
 

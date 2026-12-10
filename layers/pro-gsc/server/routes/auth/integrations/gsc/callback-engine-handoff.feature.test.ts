@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { createError } from 'h3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as schema from '~~/layers/core/server/db/schema'
-import { migratedSqlite, proDatabase, seedUser } from '~~/tests/utils/pro-database'
+import { migratedSqlite, proDatabase, seedSite, seedUser } from '~~/tests/utils/pro-database'
 import callback from './callback.get'
 
 // Connected Google is the funnel milestone the admin stop table excludes. A
@@ -90,5 +90,37 @@ describe('the first Google grant', () => {
     expect(state.register).not.toHaveBeenCalled()
     expect(state.emitFirst).not.toHaveBeenCalledWith(expect.anything(), 42, 'gsc_connected', expect.anything())
     expect(connectEvents()).toEqual([{ type: 'gsc_connect_failed', reason: 'userinfo', attempt: 'attempt-1' }])
+  })
+})
+
+describe('the connect-a-Site email', () => {
+  const connectSiteRows = () => sqlite.prepare('SELECT user_id AS userId, status FROM drip_emails WHERE sequence = ?').all('connect-site')
+
+  beforeEach(() => {
+    state.register.mockResolvedValue({ userId: 'u_new', apiKey: 'gsd_new' })
+    vi.stubGlobal('useRuntimeConfig', () => ({ oauth: { google: { clientId: 'client', clientSecret: 'secret' } }, onboardingDripEnabled: true }))
+  })
+
+  it('enrols on the first Google connect while the Team has no Site', async () => {
+    await connect()
+    expect(connectSiteRows()).toEqual([{ userId: 42, status: 'active' }])
+  })
+
+  it('does not enrol when the Team already has a Site', async () => {
+    seedSite(sqlite, { id: 'site-1', teamId: 42, ownerId: 42, domain: 'studio-example.de' })
+    await connect()
+    expect(connectSiteRows()).toEqual([])
+  })
+
+  it('does not enrol a user who connected Google before, so no existing user is backfilled', async () => {
+    state.emitFirst.mockResolvedValue(false)
+    await connect()
+    expect(connectSiteRows()).toEqual([])
+  })
+
+  it('does not enrol when the gscdump hand-off fails', async () => {
+    state.register.mockRejectedValue(createError({ statusCode: 503, message: 'Unavailable' }))
+    await connect()
+    expect(connectSiteRows()).toEqual([])
   })
 })

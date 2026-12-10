@@ -1,9 +1,11 @@
 import type { DripSequence, DripSequenceId } from './drip-step'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
+import connectFirstSite from '#emails/connect-site/00-connect-first-site'
+import connectSiteNoProperty from '#emails/connect-site/00-no-property'
 import onboardedWhy from '#emails/onboarded/00-why-i-built-it'
 import onboardedIndexNow from '#emails/onboarded/01-indexnow-setup'
 import onboardedRecord from '#emails/onboarded/02-indexing-record'
-import { dripEmails, users } from '../database'
+import { dripEmails, sites, users } from '../database'
 import { stepSendAt } from './drip-step'
 import { parseEmailTemplate } from './email-template'
 
@@ -13,11 +15,32 @@ type Db = ReturnType<typeof useDrizzle>
 // welcome email, so no other code sends one. Each step's `delayHours` counts
 // from the step before it: 1 hour after onboarding, then 3 days, then 7 days.
 export const dripSequences: Record<DripSequenceId, DripSequence> = {
-  onboarded: {
+  'onboarded': {
     id: 'onboarded',
     category: 'lifecycle',
     steps: [onboardedWhy, onboardedIndexNow, onboardedRecord].map(parseEmailTemplate),
   },
+  // One email, 24 hours after Google connects while the Team has no Site. The
+  // sender picks its words at send time: this step when the Google account
+  // lists a Search Console property, `connectSiteNoPropertyEmail` when it
+  // lists none. Once a Site exists, `onboarded` speaks instead.
+  'connect-site': {
+    id: 'connect-site',
+    category: 'lifecycle',
+    steps: [parseEmailTemplate(connectFirstSite)],
+  },
+}
+
+/** The `connect-site` step for a Google account with no Search Console property. */
+export const connectSiteNoPropertyEmail = parseEmailTemplate(connectSiteNoProperty)
+
+/** Both sequences read this, so a Team never counts as having a Site for one and not the other. */
+export async function teamHasActiveSite(db: Db, teamId: number): Promise<boolean> {
+  const site = await db.select({ id: sites.id })
+    .from(sites)
+    .where(and(eq(sites.teamId, teamId), eq(sites.active, true)))
+    .get()
+  return Boolean(site)
 }
 
 export function findDripSequence(id: string): DripSequence | undefined {
@@ -79,4 +102,33 @@ export async function enrolOnboardingDrip(
   if (!user)
     return { _tag: 'UnknownUser' }
   return enrolDrip(deps.db, { userId, email: user.email, sequence: 'onboarded', now: deps.now })
+}
+
+export type ConnectSiteDripEnrolment
+  = | DripEnrolment
+    | { _tag: 'Held' }
+    | { _tag: 'UnknownUser' }
+    | { _tag: 'HasSite' }
+
+/**
+ * Enrol a user whose Google Search Console grant just connected, while their
+ * Team has no Site. The callback calls this only on the first connect, so
+ * nobody who connected Google before this sequence existed is enrolled.
+ * NUXT_ONBOARDING_DRIP_ENABLED=false holds it, as it holds `onboarded`.
+ */
+export async function enrolConnectSiteDrip(
+  deps: { db: Db, onboardingDripEnabled: boolean, now: Date },
+  userId: number,
+): Promise<ConnectSiteDripEnrolment> {
+  if (!deps.onboardingDripEnabled)
+    return { _tag: 'Held' }
+  const user = await deps.db.select({ email: users.email, teamId: users.currentTeamId })
+    .from(users)
+    .where(eq(users.userId, userId))
+    .get()
+  if (!user)
+    return { _tag: 'UnknownUser' }
+  if (await teamHasActiveSite(deps.db, user.teamId))
+    return { _tag: 'HasSite' }
+  return enrolDrip(deps.db, { userId, email: user.email, sequence: 'connect-site', now: deps.now })
 }
