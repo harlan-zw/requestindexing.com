@@ -331,6 +331,9 @@ They replace older SDK and report descriptions for these two issue types.
 | Search Console collection failure | Search Console collection failed | Failed collection alert |
 | Search Console collection failure help | Search Console data collection failed. Refresh status to check for changes. | Failed collection alert |
 | Search Console status refresh | Refresh status | Failed collection alert action |
+| First sync failure | The first sync could not finish | Failed collection alert, when no day has synced. Also on the Site's Indexing page |
+| First sync failure help | Refresh status to check for changes. If the sync still fails, reconnect Google. | Failed collection alert, when no day has synced. An engine code in `lastError`, such as `registered-host-onboarding-failed`, is never shown |
+| First sync failure action | Reconnect Google | Failed collection alert, when no day has synced |
 | Search Console pages empty period | No page data was returned for this period. Try a wider date range. | Pages without rows or active filters |
 | Search Console queries empty period | No query data was returned for this period. Try a wider date range. | Queries without rows or active filters |
 | Search Console countries empty period | No country data was returned for this period. Try a wider date range. | Countries without rows or active filters |
@@ -760,7 +763,7 @@ The last step shows its guide only when the Team has a Site.
 | --- | --- | --- | --- | --- |
 | Agent setup | Why start with an agent | Ask about your pages in the chat you already use. | Two questions: How many of my pages has Google indexed? · Which pages did Google leave out, and why? | Your agent signs in to gscdump, the engine behind Request Indexing. Use the same Google account for both. · The Setup prompt holds no API key, cookie, or token. |
 | Connect Google | Why connect Google | Google reports its verdict for each page in Search Console. | none: the consent preview and the example sit in the step | the Search Console access sentence in Truth rules, verbatim · FAQ 5's answer in Landing page assets, verbatim |
-| Connect Sites | What a Site is | One website, from a verified Search Console property. | Example, the landing page's Example card label, then one row: /pricing · Crawled - currently not indexed (VERIFIED-CLAIMS GSC-API-01) | gscdump then syncs the Site and inspects its sitemap URLs, within your Free allowance. · You can connect more Sites later from your dashboard. |
+| Connect Sites | What a Site is | One website, from a verified Search Console property. | Example, the landing page's Example card label, then one row: /pricing · Crawled - currently not indexed (VERIFIED-CLAIMS GSC-API-01) | Request Indexing then inspects the Site's sitemap URLs, within your Free allowance. · You can connect more Sites later from your dashboard. |
 | Finish setup | Saved verdicts come first | The report reads saved Google verdicts first. That read uses no URL Inspections. | none: the First Site report is the step | This report inspects more URLs only when you approve it. · After setup, the Indexing page of each Site lists its saved verdicts. |
 
 ## First Site report
@@ -854,6 +857,8 @@ These surfaces show the no-property state, each with the same title and the same
 | Every property connected | Every property in this Google account is already connected. Add and verify another site here, or add it in Search Console and refresh this list. |
 | Unverified property | Unverified for this Google account. Select Verify here, or verify it in Search Console and refresh the list. |
 | Unverified property, action | Verify |
+| Apex and www pair, badge | Recommended. On the row the other host permanently redirects to. With no redirect, on the Domain property, else on the www row |
+| Apex and www pair, notice | Search Console lists {host} and {sibling}. Request Indexing inspects only the host you connect. Connect the host your site redirects to. |
 | Address field help | For a subdomain of one of your properties, type its address. |
 | Refused, not connected | Connect Google Search Console before you connect a Site. Request Indexing reads each Site from its Search Console property. |
 | Refused, no property | This Google account has no Search Console property, so {domain} is not connected. Add the site in Search Console, or connect a different Google account. |

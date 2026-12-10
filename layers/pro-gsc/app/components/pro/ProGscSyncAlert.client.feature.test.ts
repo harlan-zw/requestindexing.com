@@ -8,9 +8,10 @@ vi.mock('#layers/pro-saas/app/composables/useSite', () => ({ useSite: () => ({ s
 const { default: Alert } = await import('./ProGscSyncAlert.vue')
 let app: ReturnType<typeof createApp> | undefined
 
-function mount(hasError: boolean, hasSyncError: boolean) {
+function mount(hasError: boolean, hasSyncError: boolean, data: Record<string, unknown> = { lastError: 'Provider rejected collection', daysSynced: 30 }) {
+  vi.stubGlobal('useRoute', () => ({ fullPath: '/pro/dashboard/sites/local/indexing' }))
   vi.stubGlobal('useProGscStatus', () => ({
-    data: ref({ lastError: 'Provider rejected collection' }),
+    data: ref(data),
     refresh: state.refresh,
     fetchStatus: ref('success'),
     isNotConnected: ref(false),
@@ -23,7 +24,7 @@ function mount(hasError: boolean, hasSyncError: boolean) {
   document.body.appendChild(host)
   app = createApp(Alert, { siteId: 'local' })
   app.component('ProAlert', defineComponent({ props: ['title', 'description'], setup: (props, { slots }) => () => h('section', [h('h2', props.title), h('p', props.description), slots.default?.(), slots.action?.()]) }))
-  app.component('UButton', defineComponent({ setup: (_props, { slots }) => () => h('button', slots.default?.()) }))
+  app.component('UButton', defineComponent({ props: ['to'], setup: (props, { slots }) => () => props.to ? h('a', { href: props.to }, slots.default?.()) : h('button', slots.default?.()) }))
   app.mount(host)
   return host
 }
@@ -55,4 +56,18 @@ it('surfaces collection failure with a status refresh, without claiming a restar
   await nextTick()
   expect(state.refresh).toHaveBeenCalledOnce()
   expect(state.recover).not.toHaveBeenCalled()
+})
+
+// The 2026-12 gscdump comparison: a Site whose first sync failed showed the
+// engine code, or nothing on its page.
+it('says the first sync could not finish, with no engine code, and offers Reconnect Google', async () => {
+  const host = mount(false, true, { syncStatus: 'error', lastError: 'registered-host-onboarding-failed', daysSynced: 0 })
+  expect(host.querySelector('h2')?.textContent).toBe('The first sync could not finish')
+  expect(host.textContent).toContain('Refresh status to check for changes. If the sync still fails, reconnect Google.')
+  expect(host.textContent).not.toContain('registered-host-onboarding-failed')
+  const reconnect = [...host.querySelectorAll('a')].find(link => link.textContent === 'Reconnect Google')
+  expect(reconnect?.getAttribute('href')).toBe('/auth/integrations/gsc/connect?returnTo=%2Fpro%2Fdashboard%2Fsites%2Flocal%2Findexing')
+  host.querySelector('button')!.click()
+  await nextTick()
+  expect(state.refresh).toHaveBeenCalledOnce()
 })
