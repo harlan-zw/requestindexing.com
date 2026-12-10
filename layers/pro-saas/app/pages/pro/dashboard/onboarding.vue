@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AgentSetupRoute } from '#layers/pro-gsc/shared/agent-setup'
+import type { OnboardingAnswersState } from '#layers/pro-saas/shared/onboarding-answers'
 import ProShellOnboardingFrame from '@nuxtseo/pro-shell/app/components/ProShellOnboardingFrame.vue'
 import { useProShellCopy } from '@nuxtseo/pro-shell/app/composables/useProShellCopy'
 import { useProShellOnboardingFlow, useProShellOnboardingSteps } from '@nuxtseo/pro-shell/app/composables/useProShellOnboarding'
@@ -80,7 +81,7 @@ const sitesBlocked = ref(false)
 
 const finishing = ref(false)
 
-async function finish(options: { skipSites?: boolean, setupAgent?: AgentSetupRoute } = {}) {
+async function finish(options: { skipSites?: boolean, setupAgent?: AgentSetupRoute, to?: string } = {}) {
   if (finishing.value)
     return
   finishing.value = true
@@ -92,7 +93,7 @@ async function finish(options: { skipSites?: boolean, setupAgent?: AgentSetupRou
     await refreshSession()
     await navigateTo(options.setupAgent
       ? { path: PRO_SHELL_ROUTES.developers, query: { agent: options.setupAgent } }
-      : DASHBOARD_ROUTE)
+      : options.to ?? DASHBOARD_ROUTE)
   }
   catch (err: unknown) {
     // The server says why, for example that Google must be connected first.
@@ -117,6 +118,16 @@ const currentStep = computed(() => parseOnboardingStep(flow.current.value?.id) ?
 // Agent setup has its own exit, Skip agent setup, so the exit question
 // shows on the web steps only.
 const feedbackStep = computed(() => currentStep.value === 'agent' || currentStep.value === 'help' ? null : currentStep.value)
+
+// The About you answers shape the last step's handoff. About you saves each
+// answer by POST and leaves this read as it was, so arriving on the last step
+// reads the answers again. A direct load reads them once, at setup.
+const answersRead = useFetch<OnboardingAnswersState>('/api/pro/onboarding/answers', { server: false, lazy: true })
+const onboardingAnswers = computed(() => answersRead.data.value?._tag === 'Open' ? answersRead.data.value.answers : null)
+watch(currentStep, (step) => {
+  if (step === 'sync')
+    void answersRead.refresh()
+})
 
 // Agent setup keeps the chosen agent in `?agent=`. Step moves keep every
 // other query key, and the Google return carries it, so Back reopens Agent
@@ -290,7 +301,17 @@ useSeoMeta({ title: 'Set up Request Indexing' })
     <template #step-sync>
       <div v-if="hasSites" class="space-y-5">
         <UiAuthHeading size="md" :title="FIRST_REPORT_COPY.heading" />
-        <ProSetupFirstSiteReport />
+        <ProSetupFirstSiteReport v-slot="{ siteId: reportSiteId, host: reportHost }">
+          <!-- A next step finishes setup and opens its screen. -->
+          <ProAboutYouHandoff
+            :answers="onboardingAnswers"
+            :site-id="reportSiteId"
+            :host="reportHost"
+            :agent="chosenAgent?.route ?? null"
+            :busy="finishing"
+            @open="finish({ to: $event.to })"
+          />
+        </ProSetupFirstSiteReport>
         <UiButton
           v-if="chosenAgent"
           purpose="secondary"

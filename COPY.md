@@ -944,6 +944,34 @@ The goals question and its options are Request Indexing's own, in `layers/pro-sa
 | Admin explanation | Self-reported answers from the optional About you card. Unanswered questions are not counted. |
 | Admin free text | Anything else |
 
+## About you handoff
+
+The last setup step turns the About you answers into next steps for the Site in the First Site report, as gscdump.com does (harlan-zw/gscdump.com#1766).
+It shows only when the reader answered About you. `layers/pro-saas/app/utils/about-you-handoff.ts` holds the strings and the rules.
+Each goal opens one screen for that Site. A next step finishes setup, then opens its screen.
+Get new pages indexed reuses the IndexNow Setup offer, and Watch indexing across many sites reuses Connect another Site, verbatim.
+A reader with 6 to 20 or 21+ sites also gets Connect another Site. A host that cannot serve a key file gets no IndexNow step.
+A reader who chose an agent also gets up to three questions for it. A reader new to SEO gets plain words instead of Google's terms.
+Every question ends with the saved-verdicts sentence, so a question pasted alone spends no URL Inspection.
+Request Indexing has no MCP server of its own: the agent reads gscdump's, set up by Agent setup.
+
+| Asset | String |
+| --- | --- |
+| Heading | Next steps for {host} |
+| Detail | We chose these from your About you answers. |
+| Why not indexed step | See why pages are not indexed · Read the reason Google gives for each page that is not indexed. · Open Indexing |
+| Launch step | Find the pages Google does not index · Recovery groups the pages Google does not index, so you can decide which to keep. · Open Recovery |
+| New pages step | the IndexNow Setup offer, verbatim: Send pages with IndexNow · its body · Set up IndexNow |
+| Many sites step | the Connect another Site Setup offer, verbatim |
+| Questions heading | Ask {agent} about {host}. `{agent}` is Claude, ChatGPT, Gemini, or "your coding agent" |
+| Questions detail | After you set up {agent}, paste a question into the same chat. |
+| Question, not indexed | Which pages on {host} are not indexed, and what reason does Google give for each? · plain: Which pages on {host} are missing from Google, and what reason does Google give? |
+| Question, new pages | Which pages on {host} are discovered or crawled but not indexed yet? · plain: Which pages on {host} has Google found but not added yet? |
+| Question, launch | Which pages on {host} redirect, return an error, or have another canonical in Google's verdicts? · plain: Which pages on {host} does Google say are moved or broken? |
+| Question, many sites | Which of my Sites has the most pages that are not indexed? · plain: Which of my Sites has the most pages missing from Google? |
+| Saved-verdicts sentence | Use saved URL Inspection verdicts only. |
+| Copy action | Copy question / Question copied |
+
 ## Dashboard shell assets
 
 The dashboard frame, the command palette, the sidebar back link, the Fleet Sites list, the setup offers, Invite member, Send feedback and the onboarding frame come from `@nuxtseo/pro-shell`. Its defaults are canonical in nuxtseo.com's COPY.md (Dashboard CTA assets). This table lists only the strings Request Indexing changes or adds. `layers/pro-saas/app/pro-shell.ts` sets `proShell.copy` and `layers/pro-saas/app/layouts/pro-dashboard.vue` supplies the feedback drawer footer. Change a row here first. A string the table does not list is the shell default.

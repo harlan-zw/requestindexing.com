@@ -37,11 +37,18 @@ vi.mock('~~/layers/core/app/utils/app-fetch', () => ({
 }))
 
 const session = ref({ hasSites: true, gscdumpConnected: true })
+// The About you answers, as `/api/pro/onboarding/answers` serves them while setup is open.
+const answersState = ref<Record<string, unknown>>({ _tag: 'Open', answers: { intents: [] } })
+const refreshAnswers = vi.fn()
+const navigateTo = vi.fn()
 Object.assign(globalThis, {
   onMounted,
   onScopeDispose,
   watch,
-  useFetch: () => ({ data: ref({ _tag: 'Missing' }) }),
+  navigateTo,
+  useFetch: (url: string) => url === '/api/pro/onboarding/answers'
+    ? { data: answersState, refresh: refreshAnswers }
+    : { data: ref({ _tag: 'Missing' }) },
   definePageMeta: () => {},
   useRoute: () => route,
   useToast: () => ({ add: vi.fn() }),
@@ -53,6 +60,7 @@ Object.assign(globalThis, {
 const { default: Onboarding } = await import('./onboarding.vue')
 const { default: ProOnboardingAgentStep } = await import('../../../components/pro/ProOnboardingAgentStep.vue')
 const { default: ProGscConsentPreview } = await import('../../../components/pro/ProGscConsentPreview.vue')
+const { default: ProAboutYouHandoff } = await import('../../../components/pro/ProAboutYouHandoff.vue')
 const apps: ReturnType<typeof createApp>[] = []
 
 async function mount() {
@@ -69,6 +77,7 @@ async function mount() {
   app.component('UiWizardProgress', defineComponent({ render: () => null }))
   app.component('ProOnboardingAgentStep', ProOnboardingAgentStep)
   app.component('ProGscConsentPreview', ProGscConsentPreview)
+  app.component('ProAboutYouHandoff', ProAboutYouHandoff)
   // Each action reports its purpose, so a test can count the solid buttons.
   app.component('UiCopyButton', defineComponent({ props: ['label', 'purpose'], setup: props => () => h('button', { 'data-testid': 'copy-setup-prompt', 'data-purpose': props.purpose }, props.label) }))
   app.component('UiButton', defineComponent({ props: ['to', 'label', 'purpose'], setup: (props, { attrs }) => () => props.to ? h('a', { 'href': props.to, 'data-purpose': props.purpose }, props.label) : h('button', { 'type': 'button', 'data-testid': attrs['data-testid'], 'data-purpose': props.purpose, 'onClick': attrs.onClick as () => void }, props.label) }))
@@ -281,4 +290,45 @@ it('records agent_setup_selected with the chosen route when continuing past Agen
   await nextTick()
   expect(appFetchMock).toHaveBeenCalledWith('/api/pro/onboarding/observation', { method: 'POST', body: { type: 'agent_setup_selected', agent: 'claude' } })
   route.query = { step: 'sync' }
+})
+
+it('turns the About you answers into next steps and agent questions under the First Site report', async () => {
+  route.query = { step: 'sync', agent: 'claude' }
+  session.value = { hasSites: true, gscdumpConnected: true }
+  answersState.value = { _tag: 'Open', answers: { seoExperience: 'new', intents: ['new-pages', 'why-not'] } }
+  const host = await mount()
+  const handoff = host.querySelector('[data-testid="about-you-handoff"]')
+  expect(handoff?.querySelector('h2')?.textContent?.trim()).toBe('Next steps for example.com')
+  expect([...handoff!.querySelectorAll('[data-next-step]')].map(step => step.getAttribute('data-next-step'))).toEqual(['new-pages', 'why-not'])
+  const questions = handoff!.querySelector('[data-testid="about-you-questions"]')
+  expect(questions?.textContent).toContain('Ask Claude about example.com')
+  expect(questions?.textContent).toContain('Which pages on example.com are missing from Google')
+  answersState.value = { _tag: 'Open', answers: { intents: [] } }
+  route.query = { step: 'sync' }
+})
+
+it('finishes setup and opens the screen a next step names', async () => {
+  appFetchMock.mockClear()
+  navigateTo.mockClear()
+  route.query = { step: 'sync' }
+  session.value = { hasSites: true, gscdumpConnected: true }
+  answersState.value = { _tag: 'Open', answers: { intents: ['new-pages'] } }
+  const host = await mount()
+  expect(host.querySelector('[data-testid="about-you-questions"]')).toBeNull()
+  const open = [...host.querySelectorAll<HTMLButtonElement>('[data-next-step] button')].find(button => button.textContent === 'Set up IndexNow')!
+  open.click()
+  for (let index = 0; index < 6; index++)
+    await Promise.resolve()
+  expect(appFetchMock).toHaveBeenCalledWith('/api/pro/onboarding/complete', { method: 'POST', body: undefined })
+  expect(navigateTo).toHaveBeenCalledWith('/pro/dashboard/sites/ri_1/indexing/indexnow')
+  answersState.value = { _tag: 'Open', answers: { intents: [] } }
+})
+
+it('shows no handoff when the reader skipped About you', async () => {
+  route.query = { step: 'sync' }
+  session.value = { hasSites: true, gscdumpConnected: true }
+  answersState.value = { _tag: 'Open', answers: { intents: [] } }
+  const host = await mount()
+  expect(host.querySelector('[data-testid="first-site-report"]')).not.toBeNull()
+  expect(host.querySelector('[data-testid="about-you-handoff"]')).toBeNull()
 })
