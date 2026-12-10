@@ -204,6 +204,13 @@
       "when": 1796606560095,
       "tag": "0029_failed_jobs_lookup_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1796606560096,
+      "tag": "0029_users_created_at_index",
+      "breakpoints": true
     }
   ]
 }
