@@ -241,6 +241,8 @@ describe('key file placement', () => {
     ['a file name that is not the key', 'https://studio-example.de/keys/indexnow.txt', 'public/keys/indexnow.txt'],
     ['a query string', `https://studio-example.de/keys/${key}.txt?v=2`, null],
     ['an encoded path separator', 'https://studio-example.de/keys/a%2Fb.txt', null],
+    ['a trailing slash', 'https://studio-example.de/keys/', null],
+    ['an empty folder name', 'https://studio-example.de/keys//key.txt', null],
   ])('maps %s to its public file path', (_, address, path) => {
     expect(indexNowPublicKeyFilePath(address)).toBe(path)
   })

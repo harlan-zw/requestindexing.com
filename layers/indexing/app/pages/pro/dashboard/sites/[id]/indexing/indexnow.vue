@@ -1017,7 +1017,7 @@ function formatDate(value: string) {
             {{ INDEXNOW_WORDPRESS_COPY.lead }}
           </p>
           <p v-else class="mb-4 text-sm text-muted">
-            Host a one-line text file at <span class="font-mono text-default">https://{{ setup.host }}/&lt;key&gt;.txt</span>, then save and verify it here.
+            Host a one-line text file at <span class="font-mono text-default">{{ draft._tag === 'ready' && keyLocation.trim() ? draft.file.address : `https://${setup.host}/<key>.txt` }}</span>, then save and verify it here.
           </p>
           <p v-if="!canWrite" class="mb-4 text-sm text-muted">
             Your Team role allows viewing only.

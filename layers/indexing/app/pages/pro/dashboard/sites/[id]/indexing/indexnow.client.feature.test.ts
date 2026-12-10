@@ -930,6 +930,8 @@ describe('indexNow page', () => {
       expect(host.textContent).toContain(`public/keys/${key}.txt`)
       expect(host.textContent).toContain('Publish the file in that folder so HTTPS returns only the key.')
       expect(host.textContent).not.toContain('at your site root')
+      if (where === 'setup')
+        expect(host.textContent).toContain(`Host a one-line text file at https://studio-example.de/keys/${key}.txt, then save and verify it here.`)
     })
 
     // The key location accepts no query string, so a folder name no static

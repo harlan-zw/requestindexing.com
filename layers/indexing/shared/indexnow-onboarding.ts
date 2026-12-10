@@ -412,8 +412,9 @@ function resolvePublicKeyFilePath(address: string, filename: string | null | und
     return filename && isSafePathSegment(filename) ? `public/${filename}` : null
   if (parsed.search || parsed.hash)
     return null
-  const rawSegments = parsed.pathname.split('/').filter(Boolean)
-  if (!rawSegments.length)
+  // A trailing slash or an empty folder name has no static file to match.
+  const rawSegments = parsed.pathname.split('/').slice(1)
+  if (!rawSegments.length || rawSegments.some(segment => !segment))
     return null
   const decoded: string[] = []
   for (const raw of rawSegments) {
