@@ -4,17 +4,19 @@ import { and, asc, count, desc, eq, inArray, like, or } from 'drizzle-orm'
 import { sites, users } from '../../database/_surface'
 import { defineAdminResource } from '../admin-shell'
 
-interface SiteRow {
-  id: string
-  name: string | null
-  url: string | null
-  userId: string
-  createdAt: Date | null
+const siteSelection = {
+  id: sites.id,
+  property: sites.property,
+  domain: sites.domain,
+  ownerId: sites.ownerId,
+  createdAt: sites.createdAt,
 }
 
+type SiteRow = Pick<typeof sites.$inferSelect, keyof typeof siteSelection>
+
 const sortableMap: Record<string, SQLWrapper> = {
-  name: sites.name,
-  url: sites.url,
+  property: sites.property,
+  domain: sites.domain,
   createdAt: sites.createdAt,
 }
 
@@ -27,12 +29,12 @@ export default defineAdminResource<SiteRow>({
   perPage: 25,
   detailComponent: 'AdminSiteDetail',
   fields: [
-    { type: 'text', key: 'name', label: 'Name', sortable: true, searchable: true },
-    { type: 'url', key: 'url', label: 'URL', sortable: true, searchable: true },
+    { type: 'text', key: 'property', label: 'Property', sortable: true, searchable: true },
+    { type: 'url', key: 'domain', label: 'Domain', sortable: true, searchable: true },
     {
       type: 'belongsTo',
-      key: 'userId',
-      label: 'Owner',
+      key: 'ownerId',
+      label: 'Created by',
       belongsTo: { resource: 'users', labelKey: 'email' },
     },
     { type: 'datetime', key: 'createdAt', label: 'Added', sortable: true },
@@ -76,8 +78,8 @@ export default defineAdminResource<SiteRow>({
     const filters: SQL[] = []
     if (q.search) {
       const searchFilter = or(
-        like(sites.name, `%${q.search}%`),
-        like(sites.url, `%${q.search}%`),
+        like(sites.property, `%${q.search}%`),
+        like(sites.domain, `%${q.search}%`),
       )
       if (searchFilter)
         filters.push(searchFilter)
@@ -88,13 +90,7 @@ export default defineAdminResource<SiteRow>({
     const order = q.sort?.dir === 'asc' ? asc(orderCol ?? sites.createdAt) : desc(orderCol ?? sites.createdAt)
 
     const [rows, totalRows] = await Promise.all([
-      db.select({
-        id: sites.id,
-        name: sites.name,
-        url: sites.url,
-        userId: sites.userId,
-        createdAt: sites.createdAt,
-      })
+      db.select(siteSelection)
         .from(sites)
         .where(whereExpr)
         .orderBy(order)
@@ -104,7 +100,7 @@ export default defineAdminResource<SiteRow>({
     ])
     const total = totalRows[0]?.n ?? 0
 
-    const userIds = [...new Set(rows.map(r => r.userId))]
+    const userIds = [...new Set(rows.map(r => r.ownerId).filter(id => id !== null))]
     let userRels: Record<string, Record<string, unknown>> = {}
     if (userIds.length) {
       const relatedUsers = await db
@@ -115,20 +111,14 @@ export default defineAdminResource<SiteRow>({
     }
 
     return {
-      rows: rows as SiteRow[],
+      rows,
       total: total ?? 0,
       relations: { users: userRels },
     }
   },
   show: async ({ db }, id) => {
-    const [row] = await db.select({
-      id: sites.id,
-      name: sites.name,
-      url: sites.url,
-      userId: sites.userId,
-      createdAt: sites.createdAt,
-    }).from(sites).where(eq(sites.id, id)).limit(1)
-    return (row as SiteRow | undefined) ?? null
+    const [row] = await db.select(siteSelection).from(sites).where(eq(sites.id, id)).limit(1)
+    return row ?? null
   },
   destroy: async ({ db }, id) => {
     await db.delete(sites).where(eq(sites.id, id))
