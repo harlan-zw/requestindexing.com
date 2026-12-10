@@ -523,6 +523,30 @@ describe('connect a Site', () => {
     expect(recommendedForF()).toBe(false)
   })
 
+  it('does not check a pair again once a newer list pushed it past the checked pairs', async () => {
+    const pair = (name: string) => [
+      { siteUrl: `https://${name}/`, permissionLevel: 'siteOwner' },
+      { siteUrl: `https://www.${name}/`, permissionLevel: 'siteOwner' },
+    ]
+    reads.properties.value = { connected: true, properties: ['b', 'c', 'd', 'e', 'f'].flatMap(letter => pair(`${letter}-example.de`)) }
+    const fChecks = Promise.withResolvers<unknown>()
+    post.mockImplementation(async (url: string, opts?: { query?: { host?: string } }) => {
+      if (url === '/api/pro/gsc-host-check' && opts?.query?.host?.endsWith('f-example.de'))
+        return fChecks.promise
+      return { redirect: null }
+    })
+    const checksOfF = () => post.mock.calls.filter(([url, opts]) => url === '/api/pro/gsc-host-check' && (opts as { query: { host: string } }).query.host.endsWith('f-example.de')).length
+
+    mount()
+    await flush()
+    expect(checksOfF()).toBe(2)
+    reads.properties.value = { connected: true, properties: ['a', 'b', 'c', 'd', 'e', 'f'].flatMap(letter => pair(`${letter}-example.de`)) }
+    await flush()
+    fChecks.resolve({ redirect: null, unknown: true })
+    await flush()
+    expect(checksOfF()).toBe(2)
+  })
+
   it('keeps a decided pair check when the same properties are read again', async () => {
     const properties = () => ({
       connected: true,

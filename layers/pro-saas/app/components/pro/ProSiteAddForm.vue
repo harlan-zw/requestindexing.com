@@ -321,7 +321,9 @@ function checkPair(pair: ApexWwwPair, signature: string) {
     const probe = settlePairProbe(pair, checks)
     pairProbes.value = { ...pairProbes.value, [key]: { ...entry, probe } }
     // A newer property list arrived while this check ran and saw nothing.
-    if (probe._tag === 'Failed' && gsc.value !== entry.list)
+    // Check again only while the pair is still one of the checked pairs.
+    const stillChecked = pairs.value.slice(0, PAIR_PROBE_LIMIT).some(candidate => candidate.apex.domain === key && pairSignature(candidate) === signature)
+    if (probe._tag === 'Failed' && gsc.value !== entry.list && stillChecked)
       checkPair(pair, signature)
   })
 }
