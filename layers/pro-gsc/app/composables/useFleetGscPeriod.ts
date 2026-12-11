@@ -23,7 +23,7 @@ export function useFleetGscPeriod(options: UseFleetGscPeriodOptions = {}) {
   })
 
   const store = useProFilterStore()
-  const stableDataState = useState<boolean>('pro-filter:pro:fleet-stable-data', () => store.read('pro:stable-data', DEFAULT_STABLE_DATA))
+  const stableDataState = useState<boolean>('pro-filter:pro:stable-data', () => store.read('pro:stable-data', DEFAULT_STABLE_DATA))
   const stableData = computed({
     get: () => resolveStableData(stableDataState.value),
     set: (value: boolean) => { stableDataState.value = value },

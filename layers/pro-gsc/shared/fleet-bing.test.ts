@@ -155,13 +155,14 @@ describe('fleet-bing', () => {
     expect(resolveFleetBingAnchorDate(sites, collectingIds, settled)).toBe('2026-12-09')
 
     // Anchoring preserves rolling windows AND calendar preset boundaries (`last-month`, `this-month`).
-    const rolling = resolveFleetBingDateRange('28d', '2026-04-12')
+    const apr14 = new Date('2026-04-14T12:00:00Z')
+    const rolling = resolveFleetBingDateRange('28d', '2026-04-12', apr14)
     expect(rolling.start).toBe('2026-03-16')
     expect(rolling.end).toBe('2026-04-12')
-    const lastMonth = resolveFleetBingDateRange('last-month', '2026-04-12')
+    const lastMonth = resolveFleetBingDateRange('last-month', '2026-04-12', apr14)
     expect(lastMonth.start).toBe('2026-03-01')
     expect(lastMonth.end).toBe('2026-03-31')
-    const thisMonth = resolveFleetBingDateRange('this-month', '2026-04-12')
+    const thisMonth = resolveFleetBingDateRange('this-month', '2026-04-12', apr14)
     expect(thisMonth.start).toBe('2026-04-01')
     expect(thisMonth.end).toBe('2026-04-12')
   })
@@ -329,5 +330,57 @@ describe('fleet-bing', () => {
     expect(allAwaiting.readySites).toBe(0)
     expect(allAwaiting.awaitingSites).toBe(1)
     expect(allAwaiting.allFailed).toBe(false)
+  })
+
+  it('resolves calendar presets against the current date while anchoring rolling presets to Bing', () => {
+    const dec1 = new Date('2026-12-01T12:00:00Z')
+    // Bing lags at Nov 29 on Dec 1: last-month must stay November, not shift to October.
+    const lastMonth = resolveFleetBingDateRange('last-month', '2026-11-29', dec1)
+    expect(lastMonth.start).toBe('2026-11-01')
+    expect(lastMonth.end).toBe('2026-11-30')
+
+    const thisMonth = resolveFleetBingDateRange('this-month', '2026-11-29', dec1)
+    expect(thisMonth.start).toBe('2026-12-01')
+
+    const rolling = resolveFleetBingDateRange('28d', '2026-11-29', dec1)
+    expect(rolling.end).toBe('2026-11-29')
+    expect(rolling.days).toBe(28)
+  })
+
+  it('omits totals instead of reporting zero when Bing coverage does not overlap the selected window', () => {
+    const a = makeSite('site_a', 'alpha.example.com')
+    const bingStates = new Map<string, BingSiteStateV1>([
+      ['site_a', makeCollectingState()],
+    ])
+    const payloads = new Map<string, FleetBingTrafficPayload>([
+      ['site_a', {
+        status: 'ready',
+        sync: {
+          _tag: 'ready',
+          observedAt: '2026-12-01T00:00:00Z',
+          providerStartDate: '2026-11-01',
+          providerEndDate: '2026-11-29',
+        },
+        rows: [{ date: '2026-11-29', clicks: 50, impressions: 500 }],
+        fetchedWindows: [{ startDate: '2026-11-01', endDate: '2026-12-01' }],
+        error: null,
+      }],
+    ])
+
+    const rollup = aggregateFleetBingRollup([a], new Set(['site_a']), payloads, {
+      window: { start: '2026-12-01', end: '2026-12-05' },
+      compareWindow: null,
+    })
+    expect(rollup.current).toBeNull()
+    expect(rollup.partialCoverage).toBe(true)
+
+    const rows = buildFleetBingSiteRows([a], bingStates, payloads, {
+      window: { start: '2026-12-01', end: '2026-12-05' },
+      compareWindow: null,
+      fleetTotals: rollup.current,
+    })
+    expect(rows[0]!.status).toBe('ready')
+    expect(rows[0]!.current).toBeNull()
+    expect(rows[0]!.clicksSharePct).toBeNull()
   })
 })

@@ -412,7 +412,9 @@ const clickShareSegments = computed<SegmentedBarItem[]>(() => {
       <UiSummaryStrip
         v-else-if="rollup.partialCoverage && !selectedSiteRow && !isPrimaryLoading"
         status="info"
-        title="Partial Bing coverage. The trend plots only dates shared by every ready linked Site."
+        :title="rollup.current === null
+          ? 'No Bing data recorded for these dates.'
+          : 'Partial Bing coverage. The trend plots only dates shared by every ready linked Site.'"
       />
 
       <UiSummaryStrip
