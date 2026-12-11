@@ -6,12 +6,12 @@ import { CONNECT_SITE_ROUTE } from '#layers/pro-saas/shared/onboarding'
 import { MISSING_SITE_PATH } from '#layers/pro-saas/shared/site-lookup'
 
 definePageMeta({
-  proTab: { feature: 'settings', label: 'Site Settings', icon: 'i-heroicons-cog', order: 90 },
+  proTab: { feature: 'settings', label: 'Site settings', icon: 'i-heroicons-cog', order: 90 },
   title: 'Site settings',
   icon: 'i-heroicons-cog',
 })
 
-const { site, siteId, siteName, gscdumpSiteId } = useSite('Site Settings')
+const { site, siteId, siteName, gscdumpSiteId } = useSite('Site settings')
 
 // The Sitemaps page reads Search Console through gscdump. This panel used to
 // read `sites.sitemaps`, a column nothing writes any more, so a site with a

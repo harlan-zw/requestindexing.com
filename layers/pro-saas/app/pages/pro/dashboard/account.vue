@@ -134,8 +134,8 @@ async function deleteAccount() {
 <template>
   <div class="max-w-3xl space-y-10">
     <section>
-      <ProSectionHeader title="Profile" icon="user" />
-      <ProCard variant="default">
+      <ProSectionHeader title="Profile" />
+      <ProCard>
         <div class="flex items-center gap-4">
           <UAvatar
             :src="avatarUrl"
@@ -167,8 +167,8 @@ async function deleteAccount() {
     </p>
 
     <section>
-      <ProSectionHeader title="Indexing API" icon="lock" />
-      <ProCard variant="default">
+      <ProSectionHeader title="Indexing API" />
+      <ProCard>
         <template v-if="indexingGrantError">
           <p class="mb-3 text-sm text-muted">
             Indexing API access could not load. Retry to read the stored grant.
@@ -225,12 +225,9 @@ async function deleteAccount() {
          card on the page, so a red panel read as the page's main content. The
          action and its confirmation are unchanged; only the weight dropped. -->
     <section class="border-t border-default pt-6">
-      <div class="mb-3 flex items-center gap-2">
-        <ProNavIcon icon="warning" variant="error" />
-        <h2 class="text-[13px] font-semibold tracking-tight">
-          Danger zone
-        </h2>
-      </div>
+      <h2 class="mb-3 text-[13px] font-semibold tracking-tight">
+        Danger zone
+      </h2>
       <p class="text-sm text-muted">
         Permanently delete your account, owned Teams, and Sites.
       </p>

@@ -156,9 +156,5 @@ export default defineNuxtModule({
       name: 'ProSiteFeaturePage',
       filePath: resolver.resolve('../app/components/pro-features/ProSiteFeaturePage.vue'),
     })
-    addComponent({
-      name: 'ProSurfacePlaceholder',
-      filePath: resolver.resolve('../app/components/pro-features/ProSurfacePlaceholder.vue'),
-    })
   },
 })

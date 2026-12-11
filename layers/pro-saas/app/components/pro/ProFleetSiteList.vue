@@ -137,7 +137,7 @@ const gridStyle = computed(() => gridCols ? { gridTemplateColumns: gridCols } : 
     <!-- Table header, desktop only. The card grid has none. -->
     <div
       v-if="!gridLayout && !narrow"
-      class="hidden md:grid gap-3 px-3 py-2.5 border-b border-default text-label"
+      class="hidden md:grid gap-3 px-3 py-2.5 border-b border-default text-xs font-medium text-muted"
       :style="gridStyle"
     >
       <div />

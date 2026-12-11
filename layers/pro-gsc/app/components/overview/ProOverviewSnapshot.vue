@@ -38,7 +38,7 @@ function signed(value: number, digits = 0): string {
 <template>
   <section v-if="slots.length || blocking || refreshFailed" aria-labelledby="overview-snapshot-heading">
     <div class="mb-3 flex min-h-9 flex-wrap items-center justify-between gap-x-3 gap-y-1">
-      <h2 id="overview-snapshot-heading" class="text-label">
+      <h2 id="overview-snapshot-heading" class="text-sm font-medium text-muted">
         Search Console
       </h2>
       <span class="text-xs text-dimmed">Last 28 days, against the 28 days before</span>
@@ -71,7 +71,6 @@ function signed(value: number, digits = 0): string {
             :class="OVERVIEW_SNAPSHOT_META[card.key].to ? 'hover:border-accented' : ''"
           >
             <div class="flex items-center gap-1.5">
-              <UiIcon name="i-simple-icons-google" class="size-3.5 shrink-0 opacity-70" aria-hidden="true" />
               <UiTooltip :text="OVERVIEW_SNAPSHOT_META[card.key].hint" trigger-as="span">
                 <p class="min-w-0 truncate text-xs text-dimmed">
                   {{ OVERVIEW_SNAPSHOT_META[card.key].label }}
@@ -102,7 +101,7 @@ function signed(value: number, digits = 0): string {
                 <!-- Position: down is good. A positive change is a drop. -->
                 <span v-if="card.delta != null" class="text-xs" :class="card.delta < 0 ? 'text-success' : 'text-error'">{{ signed(card.delta, 1) }}</span>
               </p>
-              <UiSparkline v-if="card.spark.length" :data="card.spark" size="sm" color="green" inverted width="100%" :height="32" preserve-aspect-ratio="none" class="mt-3" />
+              <UiSparkline v-if="card.spark.length" :data="card.spark" size="sm" color="position" inverted width="100%" :height="32" preserve-aspect-ratio="none" class="mt-3" />
             </template>
 
             <template v-else-if="card.key === 'indexed'">

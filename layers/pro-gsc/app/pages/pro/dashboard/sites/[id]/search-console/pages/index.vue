@@ -38,7 +38,6 @@ const hasRows = ref(true)
     <ProPageZone tier="primary" first>
       <ProSectionHeader
         title="Pages"
-        icon="i-lucide-file-text"
         tooltip="The pages Google showed in search results, ranked by the metric you picked."
       />
       <ProGscTopEntityTrendPanel

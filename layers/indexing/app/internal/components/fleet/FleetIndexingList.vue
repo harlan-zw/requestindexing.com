@@ -55,9 +55,9 @@ type RateHealth = 'ok' | 'warning' | 'error'
 // `columnLabel` heads the table column. `unitLabel` trails the inline stats on
 // the narrow and card layouts ("63 not indexed", "587 / 831 urls").
 const indexingMetricConfig: Record<IndexingCol, { label: string, columnLabel: string, unitLabel: string, icon: string, description: string, color: string, invertTrend?: boolean }> = {
-  unindexed: { label: 'Not indexed', columnLabel: 'Not indexed', unitLabel: 'not indexed', icon: 'caution', description: 'Inspected URLs Google has not indexed. Sites are ranked by this count, so the most missing pages lead regardless of rate.', color: 'orange' },
-  indexed: { label: 'Indexed URLs', columnLabel: 'Indexed URLs', unitLabel: 'urls', icon: 'link', description: 'Indexed URLs out of all inspected URLs.', color: 'blue' },
-  errors: { label: 'Crawl Errors', columnLabel: 'Crawl errors', unitLabel: 'errors', icon: 'warning', description: 'URLs Google reports as not found, soft 404, or server errors.', color: 'orange', invertTrend: true },
+  unindexed: { label: 'Not indexed', columnLabel: 'Not indexed', unitLabel: 'not indexed', icon: 'caution', description: 'Inspected URLs Google has not indexed. Sites are ranked by this count, so the most missing pages lead regardless of rate.', color: 'neutral' },
+  indexed: { label: 'Indexed URLs', columnLabel: 'Indexed URLs', unitLabel: 'urls', icon: 'link', description: 'Indexed URLs out of all inspected URLs.', color: 'neutral' },
+  errors: { label: 'Crawl errors', columnLabel: 'Crawl errors', unitLabel: 'errors', icon: 'warning', description: 'URLs Google reports as not found, soft 404, or server errors.', color: 'neutral', invertTrend: true },
 }
 
 const rateTextClass = { ok: 'text-default', warning: 'text-warning', error: 'text-error' } as const
@@ -311,7 +311,7 @@ function errorPanelRows(siteId: string): MetricPanelRow[] {
         <UiTooltip v-if="sortable" :title="indexingMetricConfig[col].label" :description="indexingMetricConfig[col].description" side="bottom">
           <button
             type="button"
-            class="inline-flex items-center gap-1 text-label hover:text-default transition-colors cursor-pointer"
+            class="inline-flex items-center gap-1 text-xs font-medium text-muted hover:text-default transition-colors cursor-pointer"
             :aria-label="`Sort by ${indexingMetricConfig[col].label}`"
             @click="onToggleSort(col)"
           >
@@ -464,7 +464,7 @@ function errorPanelRows(siteId: string): MetricPanelRow[] {
               v-if="observed(site.id)"
               :percent="0"
               :sparkline="getIndexedSparkline(site.id)"
-              sparkline-color="blue"
+              sparkline-color="neutral"
               :title="indexingMetricConfig.indexed.label"
               :description="indexingMetricConfig.indexed.description"
               :panel-rows="indexedPanelRows(site.id)"
@@ -488,7 +488,7 @@ function errorPanelRows(siteId: string): MetricPanelRow[] {
               :percent="getErrorBarPercent(site.id)"
               bar-class="bg-warning/10"
               :sparkline="getErrorSparkline(site.id)"
-              sparkline-color="orange"
+              sparkline-color="neutral"
               :title="indexingMetricConfig.errors.label"
               :description="indexingMetricConfig.errors.description"
               :panel-rows="errorPanelRows(site.id)"

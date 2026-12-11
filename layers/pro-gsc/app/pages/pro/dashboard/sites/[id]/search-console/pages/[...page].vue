@@ -81,7 +81,7 @@ const pagesHref = computed(() => `/pro/dashboard/sites/${siteId.value}/search-co
         icon="external"
         size="sm"
       >
-        Visit Page
+        Visit page
       </UiButton>
     </div>
 

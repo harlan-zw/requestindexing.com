@@ -564,7 +564,7 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div class="rounded-xl border border-default bg-elevated overflow-hidden">
                 <div class="px-4 py-2.5 border-b border-default">
-                  <ProSectionHeader title="Top Keywords" class="!mb-0" />
+                  <ProSectionHeader title="Top keywords" class="!mb-0" />
                 </div>
                 <div class="divide-y divide-default">
                   <template v-if="demoKeywords?.rows?.length">
@@ -580,7 +580,7 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
               </div>
               <div class="rounded-xl border border-default bg-elevated overflow-hidden">
                 <div class="px-4 py-2.5 border-b border-default">
-                  <ProSectionHeader title="Top Pages" class="!mb-0" />
+                  <ProSectionHeader title="Top pages" class="!mb-0" />
                 </div>
                 <div class="divide-y divide-default">
                   <template v-if="demoPages?.rows?.length">
@@ -626,7 +626,7 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div class="rounded-xl border border-default bg-elevated overflow-hidden">
               <div class="px-4 py-2.5 border-b border-default">
-                <ProSectionHeader title="Top Keywords" class="!mb-0" />
+                <ProSectionHeader title="Top keywords" class="!mb-0" />
               </div>
               <div class="divide-y divide-default">
                 <template v-if="demoKeywords?.rows?.length">
@@ -642,7 +642,7 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
             </div>
             <div class="rounded-xl border border-default bg-elevated overflow-hidden">
               <div class="px-4 py-2.5 border-b border-default">
-                <ProSectionHeader title="Top Pages" class="!mb-0" />
+                <ProSectionHeader title="Top pages" class="!mb-0" />
               </div>
               <div class="divide-y divide-default">
                 <template v-if="demoPages?.rows?.length">
@@ -706,7 +706,7 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
           <!-- The section title and its list are one artifact, so they sit at
                gap-2. The zone gap separates the lead from the movers below. -->
           <div class="flex flex-col gap-2">
-            <UiSectionHeader :title="rawQueries ? 'Raw queries' : 'Search Queries'" class="!mb-0" />
+            <UiSectionHeader :title="rawQueries ? 'Raw queries' : 'Search queries'" class="!mb-0" />
             <div v-if="!queryActionsSupported" class="text-xs text-muted">
               <p>Query details and trends are unavailable with Google classification. Clear Google classification to view them.</p>
               <UiButton purpose="link" size="xs" @click="selectGoogleBrand('')">

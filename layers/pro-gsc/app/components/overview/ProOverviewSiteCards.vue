@@ -40,7 +40,7 @@ const engineIds = computed(() => new Map(sites.map(site => [site.siteId, site.gs
 
 <template>
   <div>
-    <h2 class="mb-3 px-1 text-label">
+    <h2 class="mb-3 px-1 text-sm font-medium text-muted">
       <NuxtLink
         v-if="sitesTo"
         :to="sitesTo"

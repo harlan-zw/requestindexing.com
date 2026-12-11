@@ -99,7 +99,7 @@ const linked = computed(() => !!gscdumpSiteId.value)
         :error="trafficQuery.error.value"
         :empty="trafficQuery.status.value === 'success' && !traffic"
         empty-icon="search"
-        empty-title="No Bing Search Performance yet"
+        empty-title="No Bing search performance yet"
         empty-message="The first collection runs with the next daily sync."
         @retry="trafficQuery.refresh"
       >

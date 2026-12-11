@@ -80,66 +80,6 @@ export function fmtGscMetric(val: number, metric: string): string {
   return formatNumber(val)
 }
 
-// Chart color constants (replaces 3x duplicated deviceColorMap + countryDonutColors)
-export const gscDeviceColors: Record<string, { bg: string, hex: string }> = {
-  desktop: { bg: 'bg-blue-400', hex: '#60a5fa' },
-  mobile: { bg: 'bg-green-400', hex: '#4ade80' },
-  tablet: { bg: 'bg-amber-400', hex: '#fbbf24' },
-}
-
-export const gscCountryDonutColors = ['#60a5fa', '#4ade80', '#fbbf24', '#f87171', '#22d3ee']
-
-export const gscBrandSplitColors = {
-  brand: { bg: 'bg-amber-500', hex: '#f59e0b' },
-  nonBrand: { bg: 'bg-emerald-500', hex: '#10b981' },
-}
-
-// Top pages stacked area chart colors (6 slots: 5 pages + "other")
-// Uses canonical data viz palette from proDataVizColors.ts
-export const gscTopPagesColors = [
-  { bg: 'bg-blue-500', hex: '#3b82f6' },
-  { bg: 'bg-lime-500', hex: '#84cc16' },
-  { bg: 'bg-emerald-400', hex: '#34d399' },
-  { bg: 'bg-orange-500', hex: '#f97316' },
-  { bg: 'bg-cyan-500', hex: '#06b6d4' },
-  { bg: 'bg-accented', hex: '#94a3b880' }, // "Other"
-]
-
-// Color utilities
-export function getDifficultyColor(d: number | null): string {
-  if (d == null)
-    return 'bg-accented text-muted'
-  if (d <= 30)
-    return 'bg-success/10 text-success'
-  if (d <= 60)
-    return 'bg-warning/10 text-warning'
-  return 'bg-error/10 text-error'
-}
-
-export function getDifficultyInfo(kd: number | null): { label: string, color: string, bg: string, description: string } {
-  if (kd === null)
-    return { label: '—', color: 'text-muted', bg: 'bg-accented', description: 'No difficulty data' }
-  if (kd <= 20)
-    return { label: 'Easy', color: 'text-success', bg: 'bg-success/15', description: 'Low competition – great opportunity' }
-  if (kd <= 40)
-    return { label: 'Low', color: 'text-success', bg: 'bg-success/15', description: 'Achievable with quality content' }
-  if (kd <= 60)
-    return { label: 'Medium', color: 'text-warning', bg: 'bg-warning/15', description: 'Needs strong content + backlinks' }
-  if (kd <= 80)
-    return { label: 'Hard', color: 'text-warning', bg: 'bg-warning/15', description: 'Requires niche authority' }
-  return { label: 'Very Hard', color: 'text-error', bg: 'bg-error/15', description: 'Dominated by major sites' }
-}
-
-export function getDomainRankColor(rank: number | null | undefined): string {
-  if (!rank)
-    return 'text-muted'
-  if (rank >= 70)
-    return 'text-success'
-  if (rank >= 40)
-    return 'text-warning'
-  return 'text-error'
-}
-
 // calcTrendPercent now lives in `pro-saas/shared/period.ts` as part of the isomorphic
 // period seam. Re-exported here so existing imports keep working.
 export { calcTrendPercent } from '#layers/pro-saas/shared/period'

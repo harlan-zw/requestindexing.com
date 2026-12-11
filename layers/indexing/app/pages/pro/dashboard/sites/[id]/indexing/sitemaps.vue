@@ -852,7 +852,7 @@ const isConnected = computed(() => Boolean(gscdumpSiteId.value))
                   aria-labelledby="sitemap-issue-evidence"
                   class="border-t border-default pt-4"
                 >
-                  <h3 id="sitemap-issue-evidence" class="text-label issue-evidence-heading">
+                  <h3 id="sitemap-issue-evidence" class="text-xs font-medium text-muted">
                     Issue evidence
                   </h3>
                   <p class="mt-2 text-sm text-muted">
@@ -899,7 +899,6 @@ const isConnected = computed(() => Boolean(gscdumpSiteId.value))
           <UiDataList
             v-if="!changesError || changesData"
             title="Recent URL changes"
-            icon="history"
             :items="recentChanges"
             :loading="changesLoading"
             empty-icon="history"
@@ -967,14 +966,3 @@ const isConnected = computed(() => Boolean(gscdumpSiteId.value))
     </ProPageZone>
   </div>
 </template>
-
-<style scoped>
-/* `@nuxtseo/design-system`'s unlayered `.dashboard-theme :where(h1..h6)` sets
-   negative `--tracking-snug`, overriding layered `.text-label` tracking and
-   collapsing uppercase words together ("ISSUEEVIDENCE"). Restore label tracking
-   and add clear word spacing on this heading. */
-.issue-evidence-heading {
-  letter-spacing: var(--ui-label-tracking, 0.05em);
-  word-spacing: 0.15em;
-}
-</style>

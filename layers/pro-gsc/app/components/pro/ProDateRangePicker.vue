@@ -274,7 +274,7 @@ function selectPeriod(p: Period) {
                   <UiIcon name="clock" class="size-3" aria-hidden="true" />
                   <span>Next update in {{ countdown }}</span>
                   <UiTooltip
-                    title="Next Data Update"
+                    title="Next data update"
                     description="Time until next midnight PST, when Google Search Console publishes new data."
                     side="right"
                     size="md"

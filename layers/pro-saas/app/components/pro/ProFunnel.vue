@@ -145,7 +145,7 @@ function stageAriaLabel(band: typeof bands.value[number]): string {
     <!-- Header -->
     <div v-if="title || primary || delta" class="flex items-start justify-between gap-4 mb-3">
       <div class="min-w-0">
-        <div v-if="title" class="text-label mb-1">
+        <div v-if="title" class="text-xs font-medium text-muted mb-1">
           {{ title }}
         </div>
         <div v-if="primary" class="text-3xl font-bold text-default leading-none">
@@ -409,8 +409,6 @@ function stageAriaLabel(band: typeof bands.value[number]): string {
 
 .funnel-label {
   font-size: 0.875rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--ui-text-muted);
   line-height: 1;
 }

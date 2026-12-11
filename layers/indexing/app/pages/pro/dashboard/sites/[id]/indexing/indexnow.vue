@@ -1169,7 +1169,7 @@ function formatDate(value: string) {
           </div>
         </UiCard>
 
-        <UiCard title="How it works" size="sm" class="min-w-0" data-testid="indexnow-flow-preview">
+        <UiCard title="What gets sent" size="sm" class="min-w-0" data-testid="indexnow-flow-preview">
           <div class="divide-y divide-default">
             <div class="pb-4" data-testid="indexnow-changed-urls-sample">
               <p class="text-xs font-medium text-muted">
@@ -1189,7 +1189,7 @@ function formatDate(value: string) {
                     <div class="flex min-w-0 flex-1 items-center gap-2">
                       <span class="w-[4.5rem] shrink-0">
                         <UiStatusBadge
-                          :status="item.kind === 'added' ? 'success' : 'neutral'"
+                          status="neutral"
                           :label="item.kind === 'added' ? 'Added' : 'Removed'"
                         />
                       </span>
@@ -1292,7 +1292,7 @@ function formatDate(value: string) {
 
         <div v-else class="flex min-w-0 flex-wrap items-center justify-between gap-3">
           <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <UiStatusBadge status="success" label="Key verified" readable />
+            <UiStatusBadge status="neutral" label="Key verified" readable />
             <a v-if="storedAddress" :href="storedAddress" target="_blank" rel="noopener noreferrer" class="min-w-0 break-all font-mono text-sm text-muted underline underline-offset-2">
               {{ storedAddress }}
             </a>

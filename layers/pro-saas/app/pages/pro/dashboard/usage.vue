@@ -37,8 +37,8 @@ const pending = computed(() => !data.value && status.value !== 'error')
 <template>
   <div class="max-w-3xl space-y-10">
     <section>
-      <ProSectionHeader :title="FREE_ALLOWANCE_HEADING" icon="gauge" />
-      <ProCard variant="default">
+      <ProSectionHeader :title="FREE_ALLOWANCE_HEADING" />
+      <ProCard>
         <div v-if="pending" class="flex items-center justify-center py-8" aria-live="polite">
           <UIcon name="i-heroicons-arrow-path" class="size-5 animate-spin text-muted" />
           <span class="sr-only">Loading your Free allowance</span>

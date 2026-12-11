@@ -57,7 +57,6 @@ const scatterRows = computed(() => countryRows.value.map(r => ({
     <ProPageZone tier="primary" first>
       <ProSectionHeader
         title="Country opportunity"
-        icon="i-lucide-globe"
         tooltip="Reach against click-through rate, sized by clicks. Lower-right countries get seen but rarely clicked."
       />
       <ProGscCountryOpportunity
@@ -70,7 +69,6 @@ const scatterRows = computed(() => countryRows.value.map(r => ({
     <ProPageZone tier="secondary">
       <ProSectionHeader
         title="Countries"
-        icon="i-lucide-globe"
         tooltip="Where your search traffic comes from, based on the searcher's location."
       />
       <ProTableCountries

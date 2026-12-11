@@ -83,7 +83,6 @@ const hasRows = ref(true)
     <ProPageZone tier="primary" first>
       <ProSectionHeader
         title="Queries"
-        icon="i-lucide-search"
         tooltip="What people searched for before Google showed one of your pages."
       />
       <ProGscTopEntityTrendPanel

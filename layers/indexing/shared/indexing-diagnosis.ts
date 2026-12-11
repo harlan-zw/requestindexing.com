@@ -779,7 +779,7 @@ function actionsFor(
       why: 'Noindex explicitly asks Google not to index a URL, and canonical signals tell Google which duplicate or alternate URL should be indexed.',
       // §1 "duplicate, Google chose different canonical" → wrong fix is content rewrites.
       ...(hasCanonicalEvidence
-        ? { antiAdvice: 'When Google has chosen a different canonical, rewriting the page content will not change its decision — this is a consolidation, not a quality problem. Point every signal (canonical tag, redirects, sitemap, internal links) at one preferred URL.' }
+        ? { antiAdvice: 'Rewriting page content will not change Google\'s canonical choice. This is a URL consolidation issue. Point every signal (canonical tag, redirects, sitemap, and internal links) at one preferred URL.' }
         : {}),
       source: {
         label: hasNoindexEvidence ? 'Google Search Central: Block Search indexing with noindex' : 'Google Search Central: Canonicalization',
@@ -829,7 +829,7 @@ function actionsFor(
         id: 'run-url-level-triage',
         title: 'Collect URL-level evidence for crawled pages',
         detail: `${formatCount(c.crawledNotIndexed)} URLs were crawled but not indexed, but this snapshot has no sampled rows for that bucket. Join affected URLs to live fetch, robots, noindex, canonical selection, sitemap membership, internal links, rendered content, duplicate clusters, and manual/security/removal checks before naming one cause.`,
-        why: 'Crawled-but-not-indexed is a selection outcome, not a single root cause. The next action should close the evidence gap before changing content at scale.',
+        why: 'Crawled-but-not-indexed is a selection outcome with several possible causes. Close the evidence gap before changing content at scale.',
         source: { label: 'Search Console Help: URL Inspection tool', url: 'https://support.google.com/webmasters/answer/9012289' },
       })
     }
@@ -841,7 +841,7 @@ function actionsFor(
         detail: `${crawledUrlEvidence.successfulFetches}/${crawledUrlEvidence.rows} sampled crawled-but-not-indexed URLs fetched successfully, with no sampled fetch, robots, indexing-state, or canonical blockers. ${linkDetail ?? 'Inspect rendered HTML, compare duplicates and canonicals, strengthen internal links, improve unique value, consolidate near-duplicates, or noindex pages that should not rank.'} Request indexing after meaningful changes.`,
         why: 'Google crawled these URLs but did not keep them in the index; when access and indexability blockers are ruled out, quality, duplication, usefulness, or site trust become the likely remaining causes.',
         // §1 "crawled_not_indexed" → wrong fix is "add internal links / resubmit".
-        antiAdvice: 'Adding internal links, resubmitting the URL, or pinging IndexNow will not move this — discovery signals change whether Google finds a URL, not whether it keeps a crawled one. Fix the page value or consolidate duplicates first.',
+        antiAdvice: 'Adding internal links, resubmitting the URL, or sending it to IndexNow will not change this outcome. Discovery signals help Google find a URL, while indexing depends on whether Google keeps a crawled page. Improve the page value or consolidate duplicates first.',
         source: { label: 'Google Search Central: Creating helpful content', url: 'https://developers.google.com/search/docs/fundamentals/creating-helpful-content' },
       })
     }
@@ -970,7 +970,7 @@ export function diagnoseIndexing(input: IndexingDiagnosisInput): IndexingDiagnos
     counts.veryStaleCrawl > 0 ? `${formatCount(counts.veryStaleCrawl)} URLs have not been re-crawled by Google in 60+ days (crawl-demand decay).` : null,
     // Discovery sub-diagnosis: well-linked-but-unknown means the lever is crawl demand,
     // not internal linking (the URLs already have a crawl path Google is not using).
-    discoveryCrawlDemandGated ? `Most sampled unknown URLs already have crawl-detected inbound internal links, so Google has a path to them and is declining to crawl — the gap is crawl demand, not internal linking.` : null,
+    discoveryCrawlDemandGated ? 'Most sampled unknown URLs already have crawl-detected inbound internal links, so Google has a path to them and declines to crawl. The bottleneck is crawl demand.' : null,
     specificReasonEvidence(counts) === 0 && counts.genericNotIndexed > 0 ? `${formatCount(counts.genericNotIndexed)} URLs are in Google's broad not-indexed bucket without a narrower reason in this snapshot.` : null,
     ...urlEvidence.evidence,
   ].filter(Boolean) as string[]
@@ -1175,18 +1175,18 @@ export function buildQualitySelfAudit(evidence?: QualitySelfAuditEvidence): Qual
 function buildQualitySelfAuditBase(): QualitySelfAudit {
   return {
     intro:
-      'Google crawled these pages and chose not to keep them. That is a quality and selection call, not a technical block, and Google does not tell you the reason — it is the one cause we cannot prove from our side. Audit your own pages against the levers Google\'s guidance names below; the pages that clear this bar are what convince Google the site is worth more crawling, so the URLs it has not fetched yet start getting crawled too.',
+      'Google crawled these pages and chose to leave them out of the index. This reflects a quality and selection decision that Google does not explain, and we cannot prove it from our side. Audit your pages against the levers from Google\'s guidance below. Pages that clear this bar show Google the site merits more crawling, which helps unfetched URLs get crawled too.',
     items: [
       {
         id: 'scaled-content',
-        check: 'Were these pages generated or assembled at scale mainly to rank for search, rather than for a reader who chose to land on them? Google\'s scaled-content-abuse policy targets mass-produced pages whether a human, a template, or an AI wrote them — authorship is not the test, the "made primarily for ranking" intent is.',
+        check: 'Were these pages generated or assembled at scale mainly to rank in search, rather than for readers who chose to visit them? Google\'s scaled-content-abuse policy targets mass-produced pages regardless of whether a human, a template, or an AI wrote them. Google evaluates whether pages were made primarily for ranking.',
         why: 'Scaled content abuse is a named spam policy; pages produced at scale primarily for search are devalued or left out of the index regardless of how they were written.',
         source: { label: 'Google Search Central: Spam policies (scaled content abuse)', url: SPAM_POLICIES },
       },
       {
         id: 'thin-relative-to-length',
         check: 'Of the words the page renders, how much is genuinely unique to this page versus shared navigation, footer, sidebar, repeated calls-to-action, and boilerplate? A page can show a high word count and still carry very little content a reader could not get on any other page of the site.',
-        why: 'Helpfulness is judged on the unique value a page adds, not its raw length; a long page that is mostly chrome and restated boilerplate reads as low value.',
+        why: 'Helpfulness depends on the unique value a page adds rather than its raw length. A long page that is mostly chrome and restated boilerplate reads as low value.',
         source: { label: 'Google Search Central: Creating helpful content (self-assessment)', url: HELPFUL_CONTENT },
       },
       {
@@ -1197,13 +1197,13 @@ function buildQualitySelfAuditBase(): QualitySelfAudit {
       },
       {
         id: 'experience-eeat',
-        check: 'Does each page show real first-hand experience — a named author with relevant expertise, original screenshots or data, specifics only someone who used the thing would know — or is it generic synthesis that could have been written without ever touching the product?',
+        check: 'Does each page show real first-hand experience (a named author with relevant expertise, original screenshots or data, and specifics only a real user would know), or is it generic synthesis written without using the product?',
         why: 'Google\'s helpful-content self-assessment weighs experience, expertise, and original first-hand insight; generic synthesis with no demonstrated experience is exactly what its quality systems demote.',
         source: { label: 'Google Search Central: Creating helpful content (E-E-A-T self-assessment)', url: HELPFUL_CONTENT },
       },
       {
         id: 'intent-differentiation',
-        check: 'Does the page match what someone searching this topic actually wants better than the pages that already rank — and is it differentiated from the very source it talks about? A comparison or feature page that mostly restates a competitor\'s own marketing gives a searcher no reason to keep it over the original.',
+        check: 'Does the page serve searchers better than pages that already rank, and does it add value beyond the source it discusses? A comparison or feature page that mostly restates a competitor\'s marketing gives searchers no reason to choose it over the original.',
         why: 'Google selects the page that best serves the query intent; a page that is neither more useful than the incumbents nor differentiated from its subject has no selection case to make.',
         source: { label: 'Google Search Central: Creating helpful content (people-first content)', url: HELPFUL_CONTENT },
       },
@@ -1242,18 +1242,18 @@ export function applyRecoverabilityPrognosis(
   const recommendedActions = diagnosis.recommendedActions.map((action) => {
     let detail = stripRequestIndexing(action.detail)
     if (prognosis.coreUpdateGated && action.id === 'improve-or-consolidate-content') {
-      detail = `${detail} Re-inclusion of a quality-rejected set typically follows a broad Google core update, so expect partial recovery over months, not days — do not resubmit to force it.`
+      detail = `${detail} Re-inclusion of a quality-rejected set typically follows a broad Google core update. Expect partial recovery over months, and avoid resubmitting to force it.`
     }
     // Discovery-dominant but quality-gated: the discovery work is real, but say plainly
     // that a co-present quality verdict caps site-wide crawl demand, so discovery alone
     // won't fully recover indexing (the T1.4 anti-advice for this combined bucket).
     if (prognosis.coreUpdateGated && action.id === 'improve-discovery' && diagnosis.counts.crawledNotIndexed > 0) {
-      detail = `${detail} Note: Google already crawled ${formatCount(diagnosis.counts.crawledNotIndexed)} pages and left them unindexed — a quality/selection verdict that caps how much of this site Google will crawl. Making the unknown URLs discoverable helps, but the site-wide crawl demand will not lift until the crawled-not-indexed pages clear Google's quality bar, which typically follows a core update.`
+      detail = `${detail} Google already crawled ${formatCount(diagnosis.counts.crawledNotIndexed)} pages and left them unindexed. That quality and selection verdict caps how much of this site Google will crawl. Making unknown URLs discoverable helps, but site-wide crawl demand will lift only after the crawled-not-indexed pages clear Google's quality bar, which typically follows a core update.`
     }
     // Well-linked-but-unknown (no crawled-not-indexed signal): the URLs already have a
     // crawl path, so "add more internal links" is the wrong lever — the gap is crawl demand.
     else if (prognosis.coreUpdateGated && action.id === 'improve-discovery' && diagnosis.discoveryCrawlDemandGated) {
-      detail = `${detail} Note: these URLs already have crawl-detected internal links, so Google has a path and is choosing not to crawl them — the lever is crawl demand (the site proving it is worth more crawling), not more internal links. That typically lifts over a core update, not on resubmission.`
+      detail = `${detail} These URLs already have crawl-detected internal links, so Google has a path and chooses not to crawl them. Improving crawl demand by proving the site merits more crawling is the main lever. Recovery typically follows a core update rather than resubmission.`
     }
     return detail === action.detail ? action : { ...action, detail }
   })
