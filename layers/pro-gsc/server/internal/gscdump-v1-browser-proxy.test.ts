@@ -99,6 +99,16 @@ describe('resolveGscdumpV1ProxyOperation', () => {
     expect(operation && selectGscdumpV1ProxyTarget(operation, 'u_me')).toMatchObject({ _tag: 'site', siteId: 's_site-1' })
   })
 
+  it('reads generative AI performance through the same Site ownership check', () => {
+    const operation = resolveGscdumpV1ProxyOperation('GET', 'partner', 'sites/s_site-1/generative-ai')
+    expect(operation && selectGscdumpV1ProxyTarget(operation, 'u_me')).toEqual({
+      _tag: 'site',
+      siteId: 's_site-1',
+      requiresWrite: false,
+      path: 'sites/s_site-1/generative-ai',
+    })
+  })
+
   // Creating a Google Submission and handing over a grant take the partner
   // key, so the browser never reaches them with its own user key.
   it.each([

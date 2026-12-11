@@ -224,8 +224,12 @@ export function useGscdumpClient(options: GscdumpClientOptions = {}) {
     waitForUserReady,
     // gscdump answers from its stored copy of the Google list. `refresh` makes
     // it read Google live, for a property the user verified a moment ago.
+    // Platform profiles support performance reporting only. A Site needs a
+    // website property for inspection, sitemaps, and submissions.
     getAvailableSites: (userId: string, options: { refresh?: boolean } = {}) =>
-      client.listAvailableSites({ params: { userId }, query: options.refresh ? { refresh: true } : {} }, deadline()).then(response => response.data).catch(rethrowV1AsH3),
+      client.listAvailableSites({ params: { userId }, query: options.refresh ? { refresh: true } : {} }, deadline())
+        .then(({ data }) => ({ ...data, sites: data.sites.filter(property => !property.siteUrl.startsWith('sc-creator-profile:')) }))
+        .catch(rethrowV1AsH3),
 
     getUserEntitlements: (userId: string): Promise<PartnerUserEntitlementsV1> =>
       client.getUserEntitlements({ params: { userId } }, deadline()).then(response => response.data).catch(rethrowV1AsH3),

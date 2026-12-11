@@ -1,9 +1,7 @@
 /**
- * Read one route parameter back as the string the link encoded.
- *
- * A catch-all segment (`[...page]`) arrives as an array when the value carried
- * raw slashes and as a string when the link percent-encoded it. Both spellings
- * mean the same URL, so join first and decode once.
+ * Read the page URL carried by a catch-all route. Vue Router already decodes
+ * route parameters. A URL or absolute path may still have its own escapes,
+ * which must survive an exact Google Search Console filter.
  *
  * A malformed percent sequence throws inside `decodeURIComponent`. Return the
  * raw value in that case: a link that cannot be decoded is still better read
@@ -13,6 +11,8 @@ export function decodeRouteParam(value: string | string[] | undefined): string |
   const raw = Array.isArray(value) ? value.join('/') : value
   if (!raw)
     return null
+  if (raw.startsWith('/') || /^https?:\/\//i.test(raw))
+    return raw
   try {
     return decodeURIComponent(raw)
   }

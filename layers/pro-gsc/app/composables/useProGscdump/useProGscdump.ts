@@ -75,6 +75,10 @@ export function useProGscdump() {
     return runV1<GscdumpV1OperationResponse<'partner.sites.analytics.coverage.get'>['data']>(() => createV1Client().getSiteAnalyticsCoverage(input), silent)
   }
 
+  function getSiteGenerativeAiReport(input: GscdumpV1OperationInput<'partner.sites.generative_ai.get'>, execute?: GscdumpV1ExecuteOptions) {
+    return runV1<GscdumpV1OperationResponse<'partner.sites.generative_ai.get'>['data']>(() => createV1Client().getSiteGenerativeAiReport(input, execute), true)
+  }
+
   function getSiteIndexing(input: GscdumpV1OperationInput<'partner.sites.indexing.get'>, silent = false) {
     return runV1<GscdumpIndexingResponse>(() => createV1Client().getSiteIndexing(input), silent)
   }
@@ -257,6 +261,7 @@ export function useProGscdump() {
     listUserBingSites,
     submitSiteBingSitemap,
     getSiteAnalyticsCoverage,
+    getSiteGenerativeAiReport,
     getSiteIndexing,
     getSiteIndexingDiagnostics,
     getSiteSitemapChanges,

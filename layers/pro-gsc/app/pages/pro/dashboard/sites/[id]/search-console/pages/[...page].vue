@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
 import ProCardGsc from '#layers/pro-gsc/app/components/pro/ProCardGsc.vue'
+import ProGscGenerativeAiEvidence from '#layers/pro-gsc/app/components/pro/ProGscGenerativeAiEvidence.vue'
 import ProGscReadError from '#layers/pro-gsc/app/components/pro/ProGscReadError.vue'
 import ProGscSurfaceBar from '#layers/pro-gsc/app/components/pro/ProGscSurfaceBar.vue'
 import { useProGscdumpDates } from '#layers/pro-gsc/app/composables/useProGscdump'
@@ -36,7 +37,7 @@ const pageFullUrl = computed(() => {
 
 useSeoMeta({ title: () => pagePath.value || 'Page' })
 
-const { period, columns, stableData, compareMode, zoomTo, resetZoom } = useProGscFilters()
+const { period, columns, stableData, compareMode, searchType, zoomTo, resetZoom } = useProGscFilters()
 
 function onZoom(range: { start: string, end: string } | null) {
   if (range)
@@ -124,6 +125,16 @@ const pagesHref = computed(() => `/pro/dashboard/sites/${siteId.value}/search-co
         @zoom="onZoom"
       />
     </ProPageZone>
+
+    <ProGscGenerativeAiEvidence
+      v-if="gscdumpSiteId && pageUrl"
+      :site-id="siteId"
+      :gscdump-site-id="gscdumpSiteId"
+      :page-url="pageFullUrl"
+      :period="period"
+      :stable-data="stableData"
+      :search-type="searchType"
+    />
 
     <ProPageZone tier="secondary">
       <ProSectionHeader title="Keywords ranking for this page" />

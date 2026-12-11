@@ -171,14 +171,14 @@ catalogs:
       specifier: ^5.20260929.1
       version: 5.20260929.1
     '@gscdump/contracts':
-      specifier: 8.1.0
-      version: 8.1.0
+      specifier: 8.2.0
+      version: 8.2.0
     '@gscdump/engine':
-      specifier: 8.1.0
-      version: 8.1.0
+      specifier: 8.2.0
+      version: 8.2.0
     '@gscdump/sdk':
-      specifier: 8.1.0
-      version: 8.1.0
+      specifier: 8.2.0
+      version: 8.2.0
     '@harlan-zw/comark-content':
       specifier: 0.2.3
       version: 0.2.3
@@ -342,8 +342,8 @@ catalogs:
       specifier: ^1.8.0
       version: 1.8.0
     gscdump:
-      specifier: 8.1.0
-      version: 8.1.0
+      specifier: 8.2.0
+      version: 8.2.0
     h3:
       specifier: 2.0.8
       version: 2.0.8
@@ -466,13 +466,13 @@ importers:
     dependencies:
       '@gscdump/contracts':
         specifier: 'catalog:'
-        version: 8.1.0
+        version: 8.2.0
       '@gscdump/engine':
         specifier: 'catalog:'
-        version: 8.1.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
+        version: 8.2.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
       '@gscdump/sdk':
         specifier: 'catalog:'
-        version: 8.1.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))
+        version: 8.2.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))
       '@harlan-zw/comark-content':
         specifier: 'catalog:'
         version: 0.2.3(@nuxt/schema@4.7.0)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nuxt@4.7.0(c50c26a31fdda6585c32b4360e5c2c99))(oxc-parser@0.151.0)(rolldown@1.2.19)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.2.19)(rollup@4.62.4)(vite@8.3.8(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(vue@3.5.46(typescript@6.0.3))
@@ -544,10 +544,10 @@ importers:
         version: 0.1.39(9b1e1975c754d604bacb7820709262f7)
       '@nuxtseo/pro-indexing':
         specifier: 'catalog:'
-        version: 0.1.39(a4801a6b9a21fa56db3211ee8cd30050)
+        version: 0.1.39(e0b6b5eb4b7c14252683d5fab52cdeba)
       '@nuxtseo/pro-search':
         specifier: 'catalog:'
-        version: 0.1.39(@gscdump/contracts@8.1.0)(@gscdump/sdk@8.1.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3)))(@nuxtseo/design-system@0.1.39(9b1e1975c754d604bacb7820709262f7))(@vueuse/core@15.0.0(vue@3.5.46(typescript@6.0.3)))(nuxt@4.7.0(c50c26a31fdda6585c32b4360e5c2c99))(supports-color@10.2.2)(vue@3.5.46(typescript@6.0.3))
+        version: 0.1.39(@gscdump/contracts@8.2.0)(@gscdump/sdk@8.2.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3)))(@nuxtseo/design-system@0.1.39(9b1e1975c754d604bacb7820709262f7))(@vueuse/core@15.0.0(vue@3.5.46(typescript@6.0.3)))(nuxt@4.7.0(c50c26a31fdda6585c32b4360e5c2c99))(supports-color@10.2.2)(vue@3.5.46(typescript@6.0.3))
       '@nuxtseo/pro-shell':
         specifier: 'catalog:'
         version: 0.1.39(167ca22849334dd15fbc41a4ec0ab593)
@@ -595,7 +595,7 @@ importers:
         version: 16.2.4
       gscdump:
         specifier: 'catalog:'
-        version: 8.1.0
+        version: 8.2.0
       h3:
         specifier: 'catalog:'
         version: 2.0.8(crossws@0.4.17(srvx@0.12.5))(ocache@0.3.2)
@@ -2038,20 +2038,20 @@ packages:
   '@floating-ui/vue@1.1.11':
     resolution: {integrity: sha512-HzHKCNVxnGS35r9fCHBc3+uCnjw9IWIlCPL683cGgM9Kgj2BiAl8x1mS7vtvP6F9S/e/q4O6MApwSHj8hNLGfw==}
 
-  '@gscdump/analysis@8.1.0':
-    resolution: {integrity: sha512-QqYQApDZiAzq1XGFy+xhJ5eTNkbKtjoYqpVPYVfPk3ZIo8vunRqWs4IrRdIbt07w28dNpXC1obPdxZQ3xqWw7w==}
+  '@gscdump/analysis@8.2.0':
+    resolution: {integrity: sha512-ubIJqqWiO2WXSwDkVszS5vW7GAfo5QkXeHJ/J6+J40zWNtb21xjwkE8IDTUEnJaf+rDieuj+60yxG6B0W0yAnQ==}
     engines: {node: '>=22.13.0'}
 
-  '@gscdump/contracts@8.1.0':
-    resolution: {integrity: sha512-spawFgD9zcY1RwCGpgRdwNrElEpPu/znzJlRtQmHJcxRfKp1A6qMidQl3XjwmGo0NNCgilt4BvSZ5QESh/+hgg==}
+  '@gscdump/contracts@8.2.0':
+    resolution: {integrity: sha512-3VEyazVlRuGw9ScyrKMosKCHQZBpPBNsQAj5DqqJGFs1JiiueQSleeEDquaHx6FdTaaA2C6MonihwOePgjnF1A==}
     engines: {node: '>=22.13.0'}
 
-  '@gscdump/engine-gsc-api@8.1.0':
-    resolution: {integrity: sha512-LINBta392H2ZkjvE60bsr+aMIucE9N/JUHwbvSQTD4j/wa85cSBETKikOuW3KI5x5un3PAM1trBj8EYYU1zyFA==}
+  '@gscdump/engine-gsc-api@8.2.0':
+    resolution: {integrity: sha512-qlaY1HkrYlW4u4Ndya4GilzDAG9MQxzcXNTP1u5qeCb9ed1m4ZXNxV510ITN3bNZKVzEMDqWSPWXqh32q4VZfQ==}
     engines: {node: '>=22.13.0'}
 
-  '@gscdump/engine@8.1.0':
-    resolution: {integrity: sha512-IaosSS+mWiAXomJ47tH8Kj0W1MKLK+5HKt25e3fN8a5SPshsEo0YVvCowZFMNimrUEihW5nZ1+tam7zsE+zJBg==}
+  '@gscdump/engine@8.2.0':
+    resolution: {integrity: sha512-6fSImQOeYJszONfZ2UeQJ5iYlzxqh9AM9wdFMK7t1LyNIXb+GowNwJ0CuuyffyD41rtYuYQtY/m51yzzmtFrJQ==}
     engines: {node: '>=22.13.0'}
     peerDependencies:
       '@duckdb/node-api': '*'
@@ -2059,12 +2059,12 @@ packages:
       '@duckdb/node-api':
         optional: true
 
-  '@gscdump/lakehouse@8.1.0':
-    resolution: {integrity: sha512-meoYE4bN9ZOvsaD0OtRKnOj7vl4VKmHYuIDT5fSVwnm8NDsHLAnRa0+dFmHcOngCL5x3gsDt6N64BU5jCFLa6A==}
+  '@gscdump/lakehouse@8.2.0':
+    resolution: {integrity: sha512-YRHB/4/sX1Ot2iI8LlqjWF/FidKah+eJsRSWyDGV0ep3wmlGHZhEiWqbc5gpgH4vWrj0PLqvEQ39ZIm1t7SHFg==}
     engines: {node: '>=22.13.0'}
 
-  '@gscdump/sdk@8.1.0':
-    resolution: {integrity: sha512-MmGmmFTqfFeu7LSFDG3FMR3eirlTQFan0LgfMjTUQX/CWmlFG3QHk9CC5bg/z7Dr/GWZDCyfMGR7vaMk6QR3Cg==}
+  '@gscdump/sdk@8.2.0':
+    resolution: {integrity: sha512-pbMrx7eceG2SFUhRWUFsOKJ7D2sAwDKxFQPjjvASDtVwqJJdeyh+JDz4RhgIamgLwluvPJF+l+QceAoqOSlVwQ==}
     engines: {node: '>=22.13.0'}
 
   '@harlan-zw/comark-content@0.2.3':
@@ -7002,8 +7002,8 @@ packages:
   graceful-fs@4.2.11:
     resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
 
-  gscdump@8.1.0:
-    resolution: {integrity: sha512-8qU/8yVGxXUo3EO6/0rD/XA/M8tk6Zt1aMWdYSfbMVZDxrkq3fsSfz45FulcrFO/lKP9O9cZH0XdI72tXzeZ0A==}
+  gscdump@8.2.0:
+    resolution: {integrity: sha512-WUSJAN0kAfj0q1oBSnuX/DtBJxbfgxsVW0/nzmWNuF4w+7oUiBJeWOKGjasX0i+XVIYsibMcNKOAqtMOB/JICw==}
     engines: {node: '>=22.13.0'}
 
   gzip-size@7.0.0:
@@ -11020,11 +11020,11 @@ snapshots:
       - '@vue/composition-api'
       - vue
 
-  '@gscdump/analysis@8.1.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))':
+  '@gscdump/analysis@8.2.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))':
     dependencies:
-      '@gscdump/engine': 8.1.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
-      '@gscdump/engine-gsc-api': 8.1.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
-      gscdump: 8.1.0
+      '@gscdump/engine': 8.2.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
+      '@gscdump/engine-gsc-api': 8.2.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
+      gscdump: 8.2.0
       pluralize: 8.0.0
     transitivePeerDependencies:
       - '@aws-sdk/client-rds-data'
@@ -11076,14 +11076,14 @@ snapshots:
       - valibot
       - zod
 
-  '@gscdump/contracts@8.1.0':
+  '@gscdump/contracts@8.2.0':
     dependencies:
       zod: 4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231)
 
-  '@gscdump/engine-gsc-api@8.1.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))':
+  '@gscdump/engine-gsc-api@8.2.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))':
     dependencies:
-      '@gscdump/engine': 8.1.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
-      gscdump: 8.1.0
+      '@gscdump/engine': 8.2.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
+      gscdump: 8.2.0
     transitivePeerDependencies:
       - '@aws-sdk/client-rds-data'
       - '@cloudflare/workers-types'
@@ -11134,12 +11134,12 @@ snapshots:
       - valibot
       - zod
 
-  '@gscdump/engine@8.1.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))':
+  '@gscdump/engine@8.2.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))':
     dependencies:
-      '@gscdump/contracts': 8.1.0
-      '@gscdump/lakehouse': 8.1.0
+      '@gscdump/contracts': 8.2.0
+      '@gscdump/lakehouse': 8.2.0
       drizzle-orm: 1.0.0-rc.4(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
-      gscdump: 8.1.0
+      gscdump: 8.2.0
       pathe: 2.0.3
       proper-lockfile: 4.1.2
     transitivePeerDependencies:
@@ -11191,13 +11191,13 @@ snapshots:
       - valibot
       - zod
 
-  '@gscdump/lakehouse@8.1.0': {}
+  '@gscdump/lakehouse@8.2.0': {}
 
-  '@gscdump/sdk@8.1.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))':
+  '@gscdump/sdk@8.2.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))':
     dependencies:
-      '@gscdump/analysis': 8.1.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
-      '@gscdump/contracts': 8.1.0
-      gscdump: 8.1.0
+      '@gscdump/analysis': 8.2.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
+      '@gscdump/contracts': 8.2.0
+      gscdump: 8.2.0
       ofetch: 1.5.1
       zod: 4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231)
     transitivePeerDependencies:
@@ -13501,27 +13501,27 @@ snapshots:
       - vite
       - webpack
 
-  '@nuxtseo/pro-indexing@0.1.39(a4801a6b9a21fa56db3211ee8cd30050)':
+  '@nuxtseo/pro-indexing@0.1.39(e0b6b5eb4b7c14252683d5fab52cdeba)':
     dependencies:
-      '@gscdump/contracts': 8.1.0
-      '@gscdump/sdk': 8.1.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))
+      '@gscdump/contracts': 8.2.0
+      '@gscdump/sdk': 8.2.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))
       '@nuxt/ui': 4.11.2(patch_hash=5a11ca11a1099df7ea632a9cc9a9b98403b32a0480cdc429df8796f2d6cf6d0b)(@internationalized/date@3.12.4)(@oxc-project/types@0.151.0)(@tiptap/extensions@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))(change-case@5.4.4)(confbox@0.3.1)(db0@0.3.4(drizzle-orm@0.45.3(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)))(dotenv@17.4.2)(embla-carousel@8.6.0)(esbuild@0.28.1)(giget@3.3.1)(ioredis@5.11.1(supports-color@10.2.2))(jiti@2.7.0)(lightningcss@1.33.0)(oxc-parser@0.151.0)(rolldown@1.2.19)(rollup@4.62.4)(tailwindcss@4.3.3)(typescript@6.0.3)(valibot@1.5.0(typescript@6.0.3))(vite@8.3.8(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1))(vue-router@5.5.1(@vue/compiler-sfc@3.5.46)(esbuild@0.28.1)(rolldown@1.2.19)(rollup@4.62.4)(vite@8.3.8(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1))(vue@3.5.46(typescript@6.0.3)))(vue@3.5.46(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
       '@nuxtseo/design-system': 0.1.39(9b1e1975c754d604bacb7820709262f7)
       '@nuxtseo/pro-shell': 0.1.39(167ca22849334dd15fbc41a4ec0ab593)
       '@unovis/ts': 1.7.0(supports-color@10.2.2)
       '@unovis/vue': 1.7.0(@unovis/ts@1.7.0(supports-color@10.2.2))(vue@3.5.46(typescript@6.0.3))
       '@vueuse/core': 15.0.0(vue@3.5.46(typescript@6.0.3))
-      gscdump: 8.1.0
+      gscdump: 8.2.0
       nuxt: 4.7.0(c50c26a31fdda6585c32b4360e5c2c99)
       typescript: 6.0.3
       vue: 3.5.46(typescript@6.0.3)
     transitivePeerDependencies:
       - supports-color
 
-  '@nuxtseo/pro-search@0.1.39(@gscdump/contracts@8.1.0)(@gscdump/sdk@8.1.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3)))(@nuxtseo/design-system@0.1.39(9b1e1975c754d604bacb7820709262f7))(@vueuse/core@15.0.0(vue@3.5.46(typescript@6.0.3)))(nuxt@4.7.0(c50c26a31fdda6585c32b4360e5c2c99))(supports-color@10.2.2)(vue@3.5.46(typescript@6.0.3))':
+  '@nuxtseo/pro-search@0.1.39(@gscdump/contracts@8.2.0)(@gscdump/sdk@8.2.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3)))(@nuxtseo/design-system@0.1.39(9b1e1975c754d604bacb7820709262f7))(@vueuse/core@15.0.0(vue@3.5.46(typescript@6.0.3)))(nuxt@4.7.0(c50c26a31fdda6585c32b4360e5c2c99))(supports-color@10.2.2)(vue@3.5.46(typescript@6.0.3))':
     dependencies:
-      '@gscdump/contracts': 8.1.0
-      '@gscdump/sdk': 8.1.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))
+      '@gscdump/contracts': 8.2.0
+      '@gscdump/sdk': 8.2.0(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))
       '@nuxtseo/design-system': 0.1.39(9b1e1975c754d604bacb7820709262f7)
       '@unovis/ts': 1.7.0(supports-color@10.2.2)
       '@unovis/vue': 1.7.0(@unovis/ts@1.7.0(supports-color@10.2.2))(vue@3.5.46(typescript@6.0.3))
@@ -17323,9 +17323,9 @@ snapshots:
 
   graceful-fs@4.2.11: {}
 
-  gscdump@8.1.0:
+  gscdump@8.2.0:
     dependencies:
-      '@gscdump/contracts': 8.1.0
+      '@gscdump/contracts': 8.2.0
       ofetch: 1.5.1
 
   gzip-size@7.0.0:
