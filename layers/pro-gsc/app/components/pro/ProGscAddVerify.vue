@@ -295,7 +295,7 @@ function reset() {
 
           <form v-else-if="step._tag === 'Choose'" class="space-y-4" @submit.prevent="getRecord">
             <UFormField :label="ADD_VERIFY_ADDRESS_LABEL">
-              <UInput
+              <UiInput
                 v-model="address"
                 placeholder="example.com"
                 autocapitalize="off"

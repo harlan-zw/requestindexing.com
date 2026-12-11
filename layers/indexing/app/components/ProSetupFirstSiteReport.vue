@@ -31,7 +31,7 @@ const siteOptions = computed(() => sites.value.map(site => ({ value: site.siteId
       <div class="flex min-h-12 items-center gap-2.5 border-b border-default px-4 py-1.5 dark:border-accented">
         <UiFavicon :domain="siteHost(selectedSite)" :size="16" decorative class="shrink-0 rounded-sm" />
         <div v-if="sites.length > 1" class="min-w-0 flex-1">
-          <USelect
+          <UiSelect
             v-model="selectedSiteId"
             :items="siteOptions"
             :aria-label="copy.site"

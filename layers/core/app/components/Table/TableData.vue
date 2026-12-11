@@ -157,7 +157,7 @@ const tableUi = {
       <div class="flex justify-between">
         <slot name="header" />
         <div v-if="searchable" class="flex items-center gap-5 mb-2">
-          <UInput
+          <UiInput
             v-model="q"
             class="w-[300px]"
             placeholder="Search..."
@@ -173,7 +173,7 @@ const tableUi = {
                 @click="clearSearch"
               />
             </template>
-          </UInput>
+          </UiInput>
         </div>
         <div v-if="filters.length > 1" class="flex items-center gap-3 mb-3">
           <UBadge

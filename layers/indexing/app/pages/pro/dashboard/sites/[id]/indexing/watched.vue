@@ -126,7 +126,7 @@ async function change(kind: 'add' | 'remove') {
           <h2 class="text-base font-strong text-default">
             Watched URLs
           </h2>
-          <UPopover>
+          <UiPopover>
             <UButton
               icon="i-lucide-circle-help"
               variant="ghost"
@@ -135,12 +135,12 @@ async function change(kind: 'add' | 'remove') {
               class="min-h-11 min-w-11 justify-center sm:min-h-8 sm:min-w-8"
               aria-label="How Watched URLs work"
             />
-            <template #content>
+            <template #panel>
               <div class="max-w-xs p-3 text-sm text-muted">
                 Keep scheduled URL Inspection evidence for pages you choose. This does not request indexing.
               </div>
             </template>
-          </UPopover>
+          </UiPopover>
         </div>
         <!-- A held Site has no registered host identity, so this read fails
              behind the scope check. The lifecycle hold names the reason. -->

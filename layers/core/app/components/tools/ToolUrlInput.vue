@@ -39,7 +39,7 @@ function handleSubmit() {
       {{ label }}
     </label>
     <div class="flex flex-col gap-3 sm:flex-row">
-      <UInput
+      <UiInput
         :id="inputId"
         v-model="model"
         name="url"

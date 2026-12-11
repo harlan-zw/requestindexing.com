@@ -195,9 +195,9 @@ onMounted(() => {
           <p class="text-sm text-muted mb-3">
             Read what each Search Console reason means and the first fix to try before requesting a recrawl.
           </p>
-          <UButton to="/why-is-my-page-not-indexed" size="sm" variant="outline" color="neutral">
+          <UiButton to="/why-is-my-page-not-indexed" size="sm" purpose="secondary">
             Read the reasons
-          </UButton>
+          </UiButton>
         </UiCard>
         <UiCard variant="default">
           <h3 class="font-semibold text-highlighted mb-1">
@@ -206,9 +206,9 @@ onMounted(() => {
           <p class="text-sm text-muted mb-3">
             Google recommends URL Inspection for a few URLs and a sitemap for many. The Indexing API covers job posting and livestream pages only.
           </p>
-          <UButton to="/request-indexing-google-search-console" size="sm" variant="outline" color="neutral">
+          <UiButton to="/request-indexing-google-search-console" size="sm" purpose="secondary">
             Read the URL Inspection steps
-          </UButton>
+          </UiButton>
         </UiCard>
       </div>
 
