@@ -4,7 +4,6 @@ import { extractDomain, trackToolFathomEvent, useLoadingMessages, useToolSeo } f
 import { parseRateLimitError } from '~~/layers/core/app/composables/useRateLimitError'
 import { useToolHistory } from '~~/layers/core/app/composables/useToolHistory'
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
-import { BULK_CHECK_URL_LIMIT } from '#shared/bulk-check'
 
 const faqs = [
   {
@@ -116,7 +115,7 @@ onMounted(() => {
     <ToolsToolHero
       title="Google Index"
       accent="Checker"
-      description="Is your page in Google? Enter a URL to see whether it appears in search results."
+      description="Check whether a URL appears in Google search results."
     />
 
     <ToolsToolInputGlow :loading="loading">
@@ -141,31 +140,25 @@ onMounted(() => {
     <!-- Result -->
     <div v-if="result">
       <div
-        class="rounded-xl border p-6 mb-6"
-        :class="result.indexed
-          ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
-          : 'bg-red-50/70 dark:bg-red-950/30 border-red-300 dark:border-red-800'"
+        class="rounded-xl bg-elevated border p-6 mb-6"
+        :class="result.indexed ? 'border-success/40' : 'border-error/40'"
       >
         <div class="flex items-start gap-4">
           <div
             class="p-2.5 rounded-xl shrink-0"
-            :class="result.indexed
-              ? 'bg-emerald-100 dark:bg-emerald-900/50'
-              : 'bg-red-100 dark:bg-red-900/50'"
+            :class="result.indexed ? 'bg-success/10' : 'bg-error/10'"
           >
             <UIcon
               :name="result.indexed ? 'i-heroicons-check-circle' : 'i-heroicons-x-circle'"
               class="size-7"
-              :class="result.indexed ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'"
+              :class="result.indexed ? 'text-success' : 'text-error'"
             />
           </div>
           <div class="flex-1 min-w-0">
             <div class="flex flex-wrap items-center gap-2 mb-1">
               <h2
                 class="font-title text-2xl font-bold"
-                :class="result.indexed
-                  ? 'text-emerald-800 dark:text-emerald-300'
-                  : 'text-red-800 dark:text-red-300'"
+                :class="result.indexed ? 'text-success' : 'text-error'"
               >
                 {{ result.indexed ? 'Indexed' : 'Not Indexed' }}
               </h2>
@@ -194,109 +187,45 @@ onMounted(() => {
       <ToolsToolInspectionCta :url="result.url" class="mb-6" />
 
       <!-- Next steps -->
-      <div class="grid sm:grid-cols-2 gap-4">
-        <template v-if="!result.indexed">
-          <UiCard variant="default">
-            <div class="flex items-start gap-3">
-              <UIcon name="i-heroicons-question-mark-circle" class="size-5 text-primary shrink-0 mt-0.5" />
-              <div>
-                <h3 class="font-semibold text-highlighted mb-1">
-                  Find out why Google left it out
-                </h3>
-                <p class="text-sm text-muted mb-3">
-                  Read what each Search Console reason means and the first fix to try before requesting a recrawl.
-                </p>
-                <UButton to="/why-is-my-page-not-indexed" size="sm" variant="outline" color="neutral">
-                  Read the reasons
-                </UButton>
-              </div>
+      <div v-if="!result.indexed" class="grid sm:grid-cols-2 gap-4">
+        <UiCard variant="default">
+          <div class="flex items-start gap-3">
+            <UIcon name="i-heroicons-question-mark-circle" class="size-5 text-primary shrink-0 mt-0.5" />
+            <div>
+              <h3 class="font-semibold text-highlighted mb-1">
+                Find out why Google left it out
+              </h3>
+              <p class="text-sm text-muted mb-3">
+                Read what each Search Console reason means and the first fix to try before requesting a recrawl.
+              </p>
+              <UButton to="/why-is-my-page-not-indexed" size="sm" variant="outline" color="neutral">
+                Read the reasons
+              </UButton>
             </div>
-          </UiCard>
-          <UiCard variant="default">
-            <div class="flex items-start gap-3">
-              <UIcon name="i-heroicons-book-open" class="size-5 text-blue-500 shrink-0 mt-0.5" />
-              <div>
-                <h3 class="font-semibold text-highlighted mb-1">
-                  Request indexing in Search Console
-                </h3>
-                <p class="text-sm text-muted mb-3">
-                  Google recommends URL Inspection for a few URLs and a sitemap for many. The Indexing API covers job posting and livestream pages only.
-                </p>
-                <UButton to="/request-indexing-google-search-console" size="sm" variant="outline" color="neutral">
-                  Read the URL Inspection steps
-                </UButton>
-              </div>
+          </div>
+        </UiCard>
+        <UiCard variant="default">
+          <div class="flex items-start gap-3">
+            <UIcon name="i-heroicons-book-open" class="size-5 text-primary shrink-0 mt-0.5" />
+            <div>
+              <h3 class="font-semibold text-highlighted mb-1">
+                Request indexing in Search Console
+              </h3>
+              <p class="text-sm text-muted mb-3">
+                Google recommends URL Inspection for a few URLs and a sitemap for many. The Indexing API covers job posting and livestream pages only.
+              </p>
+              <UButton to="/request-indexing-google-search-console" size="sm" variant="outline" color="neutral">
+                Read the URL Inspection steps
+              </UButton>
             </div>
-          </UiCard>
-        </template>
-        <template v-else>
-          <UiCard variant="default">
-            <div class="flex items-start gap-3">
-              <UIcon name="i-heroicons-queue-list" class="size-5 text-primary shrink-0 mt-0.5" />
-              <div>
-                <h3 class="font-semibold text-highlighted mb-1">
-                  Check more URLs
-                </h3>
-                <p class="text-sm text-muted mb-3">
-                  Check up to {{ BULK_CHECK_URL_LIMIT }} URLs, or the first {{ BULK_CHECK_URL_LIMIT }} in a sitemap, with the bulk checker.
-                </p>
-                <UButton to="/tools/bulk-indexing-checker" size="sm" variant="outline" color="neutral">
-                  Open bulk checker
-                </UButton>
-              </div>
-            </div>
-          </UiCard>
-          <UiCard variant="default">
-            <div class="flex items-start gap-3">
-              <UIcon name="i-heroicons-document-chart-bar" class="size-5 text-primary shrink-0 mt-0.5" />
-              <div>
-                <h3 class="font-semibold text-highlighted mb-1">
-                  Check the whole domain
-                </h3>
-                <p class="text-sm text-muted mb-3">
-                  See estimated indexed pages and recommendations for {{ checkedDomain || 'this domain' }}.
-                </p>
-                <UButton
-                  :to="checkedDomain ? { path: '/tools/site-indexing-report', query: { domain: checkedDomain } } : '/tools/site-indexing-report'"
-                  size="sm"
-                  variant="outline"
-                  color="neutral"
-                >
-                  Run site report
-                </UButton>
-              </div>
-            </div>
-          </UiCard>
-        </template>
+          </div>
+        </UiCard>
       </div>
 
       <ToolsToolFeedback
         tool-id="google-indexing-checker"
         :context="{ indexed: result.indexed, cached: Boolean(result.cached) }"
       />
-    </div>
-
-    <!-- Educational Content -->
-    <div class="mt-12">
-      <div class="p-6 rounded-xl bg-elevated border border-default">
-        <h2 class="font-title text-lg font-semibold text-highlighted mb-3">
-          The indexing pipeline
-        </h2>
-        <ol class="list-decimal list-inside space-y-1.5 text-sm text-muted">
-          <li><strong>Discovery:</strong> Google finds your URL through a sitemap or links</li>
-          <li><strong>Crawl:</strong> Googlebot visits and renders your page</li>
-          <li><strong>Indexing:</strong> Google decides whether to add the page to its index</li>
-        </ol>
-        <p class="text-sm text-muted mt-4">
-          Not indexed? Read <NuxtLink to="/why-is-my-page-not-indexed" class="font-semibold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary/60 transition-colors">
-            why a page is not indexed
-          </NuxtLink> or <NuxtLink to="/request-indexing-google-search-console" class="font-semibold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary/60 transition-colors">
-            request indexing in Google Search Console
-          </NuxtLink> for an ordinary page. For a job posting or livestream page, the <NuxtLink to="/google-indexing-api" class="font-semibold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary/60 transition-colors">
-            Indexing API guide
-          </NuxtLink> explains what a notification can and cannot tell you.
-        </p>
-      </div>
     </div>
 
     <ToolsToolFaq :faqs="faqs" />

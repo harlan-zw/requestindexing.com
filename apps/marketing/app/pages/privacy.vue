@@ -8,7 +8,7 @@ useSeoMeta({
 <template>
   <UContainer>
     <UPage>
-      <UPageHeader title="Privacy Policy" description="How Request Indexing collects, stores, and deletes your account and site data." />
+      <UPageHeader title="Privacy Policy" />
       <UPageBody class="prose">
         <h2>What we collect</h2>
         <p>When you sign in with Google or GitHub, Request Indexing stores your name, email address, avatar URL, and provider account ID. If you connect a Site or answer the optional About you card, we store your Team, Site list, and optional onboarding answers.</p>

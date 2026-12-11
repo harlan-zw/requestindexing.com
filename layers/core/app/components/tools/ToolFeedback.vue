@@ -59,14 +59,11 @@ async function onSubmit(event: FormSubmitEvent<CommentFeedbackSchemaOutput>) {
 
 <template>
   <UiCard v-if="!hidden" class="mt-6">
-    <div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
+    <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
       <div class="min-w-0">
         <div class="text-sm font-medium text-highlighted">
           Was this result helpful?
         </div>
-        <p class="text-xs text-muted mt-0.5">
-          Your feedback goes straight to the maintainers.
-        </p>
       </div>
 
       <div class="col-span-2 row-start-2 flex flex-wrap items-center gap-2 sm:col-span-1 sm:col-start-2 sm:row-start-1">

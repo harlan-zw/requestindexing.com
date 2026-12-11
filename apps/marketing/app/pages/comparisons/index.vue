@@ -31,7 +31,6 @@ useSchemaOrg([
 <template>
   <div>
     <UPageSection
-      headline="Comparisons"
       description="Compare Indexly and SEO Gets with Request Indexing. Find a replacement workflow for the closed Tag Parrot service."
       :ui="{ container: 'max-w-7xl', title: 'font-title' }"
     >
@@ -53,11 +52,6 @@ useSchemaOrg([
           variant="outline"
         />
       </UPageGrid>
-      <p class="text-toned max-w-3xl">
-        Whichever tool you pick, Google's scope for the Indexing API stays the same: job posting and livestream pages. For an ordinary page, read <NuxtLink to="/indexing-api-for-blog-posts" class="font-semibold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary/60 transition-colors">
-          which Google interface to use for a blog post
-        </NuxtLink> before you compare tools.
-      </p>
     </UPageSection>
   </div>
 </template>

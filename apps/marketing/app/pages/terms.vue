@@ -8,7 +8,7 @@ useSeoMeta({
 <template>
   <UContainer>
     <UPage>
-      <UPageHeader title="Terms of Service" description="Terms for using Request Indexing and its free indexing checkers." />
+      <UPageHeader title="Terms of Service" />
       <UPageBody class="prose">
         <h2>Agreement to terms</h2>
         <p>By using Request Indexing, you agree to these terms and to <a href="https://developers.google.com/terms" rel="noopener" target="_blank">Google's API Terms of Service</a> where they apply.</p>

@@ -35,11 +35,6 @@ const faqItems = [
     icon: 'i-heroicons-banknotes',
     content: 'Start free, within your Free allowance. No card needed.',
   },
-  {
-    label: 'Can I see the code?',
-    icon: 'i-heroicons-code-bracket',
-    content: 'Yes. The whole project is on GitHub under the MIT license. Read it, fork it, or build your own version.',
-  },
 ]
 
 useSchemaOrg([
@@ -77,64 +72,85 @@ const mockChanges = [
   { url: '/guides/sitemaps', from: 'Discovered - currently not indexed', to: 'Crawled - currently not indexed', indexed: false },
 ]
 
-const stopStages = ['Inspected', 'Crawled', 'Indexable', 'Indexed']
-
-// The five reasons and first fixes from onboarding email 02.
-const stopReasons = [
-  { reason: 'Google does not know the URL.', fix: 'Add it to your sitemap. Link to it from a page Google already indexed.' },
-  { reason: 'Google knows the URL but has not crawled it.', fix: 'Link to it from your indexed pages. Cut thin URLs, such as empty tag pages.' },
-  { reason: 'Google could not fetch the URL.', fix: 'Check robots.txt, server errors, logins, and redirects.' },
-  { reason: 'A signal tells Google to skip the URL.', fix: 'Look for a noindex tag. Make sure the canonical points to the page itself.' },
-  { reason: 'Google crawled the page and chose not to index it.', fix: 'Compare it with similar pages on your Site. Improve it, or merge it into the stronger page.' },
+const stopFunnel = [
+  {
+    step: '01',
+    stage: 'Inspected',
+    barWidth: '100%',
+    reason: 'URL is unknown or not crawled yet.',
+    fix: 'Add it to your sitemap, link from indexed pages, and cut thin URLs.',
+  },
+  {
+    step: '02',
+    stage: 'Crawled',
+    barWidth: '78%',
+    reason: 'Google could not fetch the URL.',
+    fix: 'Check robots.txt, server errors, logins, and redirects.',
+  },
+  {
+    step: '03',
+    stage: 'Indexable',
+    barWidth: '62%',
+    reason: 'A signal tells Google to skip the URL.',
+    fix: 'Remove noindex tags and point the canonical to the page itself.',
+  },
+  {
+    step: '04',
+    stage: 'Indexed',
+    barWidth: '48%',
+    reason: 'Google crawled the page and chose not to index it.',
+    fix: 'Improve the page, or merge it into a stronger page on your Site.',
+  },
 ]
 
 const features = [
   {
     title: 'Send pages with IndexNow',
-    description: 'IndexNow notifies Bing and other participating search engines about any page type. Google is not one of them. Once your key is verified, Request Indexing sends new and changed sitemap URLs for you.',
+    description: 'Notify Bing and other participating search engines about any page type, excluding Google.',
     icon: 'i-heroicons-paper-airplane',
   },
   {
     title: 'Every sitemap URL, with its reason',
-    description: 'Request Indexing inspects the URLs in your sitemaps with URL Inspection, within your Free allowance. Each URL shows Google\'s verdict and reason.',
+    description: 'Inspect your sitemap URLs with URL Inspection to see Google\'s verdict and reason within your Free allowance.',
     icon: 'i-heroicons-document-magnifying-glass',
   },
   {
     title: 'What changed',
-    description: 'Coverage over time, and the URLs whose verdict changed in the last 28 days.',
+    description: 'Track coverage over time and URLs whose Google verdict changed in the last 28 days.',
     icon: 'i-heroicons-arrows-right-left',
   },
   {
     title: 'Watched URLs',
-    description: 'Keep scheduled URL Inspection evidence for pages you choose. This does not request indexing.',
+    description: 'Record scheduled URL Inspection checks for chosen pages without requesting indexing.',
     icon: 'i-heroicons-eye',
   },
   {
     title: 'Sitemaps',
-    description: 'What you declared, what Google discovered, and what drifted between the two.',
+    description: 'Compare the URLs you declared against what Google discovered and catch drift.',
     icon: 'i-heroicons-map',
   },
 ]
 
-const walkthroughSteps = [
+const walkthroughSteps: Array<{
+  num: string
+  eyebrow: string
+  title: string
+  description: string
+  bullets?: string[]
+}> = [
   {
     num: '01',
     eyebrow: 'Connect',
     title: 'Sign in with your Google account',
-    description: 'One OAuth sign-in. We read your Search Console data. The only changes we make there are a sitemap submission and a property you add and verify.',
-    bullets: [
-      'Read-only Search Console access during setup',
-      'Remove access any time in your Google Account',
-      'Indexing API uses a separate Google grant when needed',
-    ],
+    description: 'Sign in once with read-only Search Console access. Google\'s Indexing API uses a separate grant only when you enable it.',
   },
   {
     num: '02',
     eyebrow: 'Sync',
     title: 'Connect your Sites',
-    description: 'Choose verified Search Console properties to connect as Sites, with each Site\'s indexing rate and Search Console metrics in one list.',
+    description: 'Choose verified Search Console properties to connect as Sites in one list.',
     bullets: [
-      'Totals across every Site you connect, within your Free allowance',
+      'Totals across every Site within your Free allowance',
       'Filter by domain, path, or status',
     ],
   },
@@ -144,18 +160,15 @@ const walkthroughSteps = [
     title: 'Send new and changed pages with IndexNow',
     description: 'Publish your IndexNow key file and verify the key. Automatic sending then sends new and changed sitemap URLs after each sitemap update.',
     bullets: [
-      'Bing and other participating search engines. Google is not one of them.',
-      'Any page type on your site.',
-      'A receipt records the notification outcome.',
-      'For job posting and livestream pages only, you can also submit to Google\'s Indexing API.',
+      'A receipt records each notification outcome',
+      'Job posting and livestream pages can also submit to Google\'s Indexing API',
     ],
   },
   {
     num: '04',
     eyebrow: 'Track',
     title: 'See what Google decided',
-    description: 'Your dashboard shows the index status Google reports for each URL, read through gscdump. No more refreshing Search Console.',
-    bullets: ['Status per URL', 'Coverage over time', 'Indexed, not indexed, and the reason Google gives'],
+    description: 'Your dashboard reads Google\'s URL Inspection verdicts through gscdump, so you stop refreshing Search Console.',
   },
 ]
 
@@ -228,14 +241,14 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
             <div class="text-pretty mx-auto max-w-[50rem] xl:col-span-7 xl:ml-0 mb-10 xl:mb-0 flex flex-col justify-center">
               <div class="inline-flex items-center gap-2 rounded-full bg-primary/10 text-primary px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.15em] mb-6 mx-auto lg:mx-0 self-center lg:self-start">
                 <span class="size-1.5 rounded-full bg-primary animate-pulse" />
-                Start free &middot; Open source
+                Start free
               </div>
               <h1 class="font-title font-bold leading-[0.98] tracking-[-0.045em] text-default text-center text-6xl sm:text-7xl lg:text-left lg:text-[5rem] xl:text-[6rem] mb-6">
                 Get your pages <span class="italic text-primary">indexed</span>.
                 <HeroSvg />
               </h1>
               <p class="text-toned max-w-2xl text-center text-lg sm:text-xl lg:text-left mb-4 leading-relaxed">
-                Send new and changed pages to Bing and other search engines with IndexNow, automatically once your key is verified. For Google, see which pages it indexed, and the reason it gives for the rest.
+                Send new and changed pages to Bing and other search engines with IndexNow. For Google, see which pages it indexed, and the reason it gives for the rest.
               </p>
               <p class="text-default max-w-2xl text-center text-base sm:text-lg lg:text-left mb-10 leading-relaxed font-medium">
                 Nobody can force Google to index a page. Request Indexing shows what Google decided, and why.
@@ -272,7 +285,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
                       </UBadge>
                     </div>
                     <div class="flex items-center gap-1.5">
-                      <span class="size-2 rounded-full bg-primary-400" />
+                      <span class="size-2 rounded-full bg-primary" />
                       <span class="text-xs text-muted">Example</span>
                     </div>
                   </div>
@@ -287,7 +300,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
                       <UIcon
                         :name="item.verdict === 'pass' ? 'i-heroicons-check-circle' : 'i-heroicons-exclamation-circle'"
                         class="size-4 shrink-0 mt-0.5"
-                        :class="item.verdict === 'pass' ? 'text-primary' : 'text-amber-400'"
+                        :class="item.verdict === 'pass' ? 'text-primary' : 'text-warning'"
                       />
                       <div class="min-w-0 flex-1">
                         <div class="truncate text-toned font-mono text-xs">
@@ -317,9 +330,6 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
       <section class="max-w-7xl mx-auto px-6 lg:px-8 py-16 sm:py-24">
         <div class="grid lg:grid-cols-12 gap-8 lg:gap-16 items-start">
           <div class="lg:col-span-5">
-            <span class="text-xs text-primary font-semibold uppercase tracking-[0.2em] mb-5 block">
-              Where Google's own button is
-            </span>
             <h2 class="font-title text-3xl sm:text-4xl lg:text-5xl font-semibold text-default tracking-[-0.035em] leading-[1.05]">
               Google's Request indexing button is in Search Console.
             </h2>
@@ -342,51 +352,54 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
       <!-- Why pages stop -->
       <section class="max-w-7xl mx-auto px-6 lg:px-8 py-16 sm:py-24 border-t border-default">
         <div class="max-w-3xl mb-10">
-          <span class="text-xs text-primary font-semibold uppercase tracking-[0.2em] mb-5 block">
-            Why pages stop
-          </span>
           <h2 class="font-title text-4xl sm:text-5xl font-semibold text-default tracking-[-0.035em] leading-[1.05]">
             Find the stage where your pages stop.
           </h2>
-          <p class="text-toned text-lg mt-6 leading-relaxed">
-            The Why pages stop card follows your inspected URLs through four stages. Start at the biggest drop.
+          <p class="text-toned text-lg mt-4 leading-relaxed">
+            Follow your inspected URLs through four stages and start at the biggest drop.
           </p>
         </div>
 
-        <ol class="flex flex-wrap items-center gap-2 mb-10" aria-label="Indexing stages">
-          <li v-for="(stage, i) in stopStages" :key="stage" class="flex items-center gap-2">
-            <span class="inline-flex items-center gap-2 rounded-full border border-default bg-elevated px-3 py-1.5 text-sm font-medium text-default">
-              <span class="font-mono text-xs text-muted">{{ i + 1 }}</span>
-              {{ stage }}
-            </span>
-            <UIcon v-if="i < stopStages.length - 1" name="i-heroicons-arrow-right" class="size-4 text-muted shrink-0" />
-          </li>
-        </ol>
-
         <div class="rounded-2xl border border-default bg-elevated overflow-hidden">
-          <table class="w-full text-left">
-            <thead class="hidden sm:table-header-group bg-muted border-b border-default">
-              <tr>
-                <th scope="col" class="px-6 py-3 text-xs font-semibold uppercase tracking-[0.15em] text-muted w-2/5">
-                  Reason
-                </th>
-                <th scope="col" class="px-6 py-3 text-xs font-semibold uppercase tracking-[0.15em] text-muted">
-                  First fix
-                </th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-default">
-              <tr v-for="row in stopReasons" :key="row.reason" class="block sm:table-row">
-                <th scope="row" class="block sm:table-cell px-5 sm:px-6 pt-4 sm:py-4 text-default font-semibold align-top">
-                  {{ row.reason }}
-                </th>
-                <td class="block sm:table-cell px-5 sm:px-6 pt-1 pb-4 sm:py-4 text-toned align-top">
-                  <span class="sm:hidden text-xs font-semibold uppercase tracking-[0.15em] text-muted block mb-1">First fix</span>
-                  {{ row.fix }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+          <div class="hidden md:grid md:grid-cols-12 gap-6 px-6 py-3 bg-muted border-b border-default text-xs font-semibold uppercase tracking-[0.15em] text-muted">
+            <div class="md:col-span-3">
+              Stage
+            </div>
+            <div class="md:col-span-4">
+              Where pages stop
+            </div>
+            <div class="md:col-span-5">
+              First fix
+            </div>
+          </div>
+          <ol class="divide-y divide-default" aria-label="Indexing stages">
+            <li
+              v-for="(item, i) in stopFunnel"
+              :key="item.stage"
+              class="grid md:grid-cols-12 gap-3 md:gap-6 px-5 sm:px-6 py-4 sm:py-5 items-center"
+            >
+              <div class="md:col-span-3">
+                <div class="flex items-center gap-2.5 mb-2">
+                  <span class="font-mono text-xs text-muted tabular-nums">{{ item.step }}</span>
+                  <span class="font-semibold text-default">{{ item.stage }}</span>
+                </div>
+                <div class="h-1.5 rounded-full bg-accented overflow-hidden" aria-hidden="true">
+                  <div
+                    class="h-full rounded-full"
+                    :class="i === stopFunnel.length - 1 ? 'bg-primary' : 'bg-primary/60'"
+                    :style="{ width: item.barWidth }"
+                  />
+                </div>
+              </div>
+              <div class="md:col-span-4 text-sm font-medium text-default">
+                {{ item.reason }}
+              </div>
+              <div class="md:col-span-5 text-sm text-toned">
+                <span class="md:hidden text-xs font-semibold uppercase tracking-[0.15em] text-muted block mb-1">First fix</span>
+                {{ item.fix }}
+              </div>
+            </li>
+          </ol>
         </div>
 
         <div class="mt-8">
@@ -434,7 +447,6 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
       <UPageSection
         headline="How it works"
         title="From Search Console to Google's answer in four steps"
-        description="Connect Google once. After your IndexNow key is verified, Request Indexing sends new and changed sitemap URLs with IndexNow. It shows what Google reports for each URL."
         :ui="{ container: 'max-w-7xl', title: 'font-title' }"
       >
         <div class="mt-12 lg:mt-16 grid gap-14 lg:gap-24">
@@ -450,10 +462,10 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
                 <h3 class="font-title text-2xl sm:text-3xl font-semibold text-default mb-3 tracking-[-0.02em] leading-[1.15]">
                   {{ step.title }}
                 </h3>
-                <p class="text-toned leading-relaxed mb-6">
+                <p class="text-toned leading-relaxed" :class="step.bullets?.length ? 'mb-6' : ''">
                   {{ step.description }}
                 </p>
-                <ul class="space-y-2.5 text-sm text-muted">
+                <ul v-if="step.bullets?.length" class="space-y-2.5 text-sm text-muted">
                   <li v-for="bullet in step.bullets" :key="bullet" class="flex items-start gap-2.5">
                     <UIcon name="i-heroicons-check" class="size-4 text-primary mt-0.5 shrink-0" />
                     <span>{{ bullet }}</span>
@@ -465,14 +477,14 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
                 <div v-if="i === 0" class="rounded-xl border border-default bg-elevated shadow-lg overflow-hidden">
                   <div class="flex items-center gap-2 px-5 py-3 border-b border-default bg-muted">
                     <div class="flex gap-1.5">
-                      <span class="size-2.5 rounded-full bg-red-400" />
-                      <span class="size-2.5 rounded-full bg-amber-400" />
-                      <span class="size-2.5 rounded-full bg-primary/70" />
+                      <span class="size-2.5 rounded-full bg-accented" />
+                      <span class="size-2.5 rounded-full bg-accented" />
+                      <span class="size-2.5 rounded-full bg-accented" />
                     </div>
                     <span class="text-xs text-muted font-mono ml-2 truncate">accounts.google.com</span>
                   </div>
                   <div class="p-7 sm:p-10 text-center">
-                    <UIcon name="i-simple-icons-google" class="size-8 mx-auto mb-4 text-blue-500" />
+                    <UIcon name="i-simple-icons-google" class="size-8 mx-auto mb-4 text-primary" />
                     <p class="text-default font-semibold mb-1">
                       Choose an account
                     </p>
@@ -564,7 +576,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
                       <UIcon
                         :name="change.indexed ? 'i-heroicons-check-circle' : 'i-heroicons-exclamation-circle'"
                         class="size-4 shrink-0 mt-0.5"
-                        :class="change.indexed ? 'text-primary' : 'text-amber-400'"
+                        :class="change.indexed ? 'text-primary' : 'text-warning'"
                       />
                       <div class="flex-1 min-w-0">
                         <div class="text-default font-mono text-xs truncate font-medium">
@@ -595,7 +607,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
       <UPageSection
         headline="Free tools"
         title="Check indexing without signing up"
-        description="Three single-purpose tools for a quick answer. No account and no email."
+        description="Quick estimates from Google search results."
         :ui="{ container: 'max-w-7xl', title: 'font-title' }"
       >
         <UPageGrid>
@@ -622,9 +634,6 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
       <section class="max-w-7xl mx-auto px-6 lg:px-8 py-16 sm:py-24">
         <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6 mb-12 lg:mb-16">
           <div class="max-w-2xl">
-            <span class="text-xs text-primary font-semibold uppercase tracking-[0.2em] mb-5 block">
-              Learn
-            </span>
             <h2 class="font-title text-4xl sm:text-5xl font-semibold text-default tracking-[-0.035em] leading-[1.05]">
               Learn how to ask Google, and how to read its answer.
             </h2>
@@ -684,12 +693,6 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
             </div>
           </NuxtLink>
         </div>
-
-        <p class="text-toned mt-8 max-w-2xl">
-          Weighing another tool? Read <NuxtLink to="/comparisons" :class="linkClass">
-            how Request Indexing compares with Indexly and SEO Gets
-          </NuxtLink> or what replaces the closed Tag Parrot.
-        </p>
       </section>
 
       <!-- Trust -->
@@ -741,7 +744,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
                 Delete any time
               </div>
               <p class="text-muted text-sm leading-relaxed">
-                Deleting your account removes every Team you own and all Sites and data in them. You also lose access to Teams you joined. Google can keep the access you gave Request Indexing. Remove it in your <NuxtLink to="https://myaccount.google.com/connections" target="_blank" :class="linkClass">
+                Deleting your account removes your Teams, Sites, and data here; remove Google access in your <NuxtLink to="https://myaccount.google.com/connections" target="_blank" :class="linkClass">
                   {{ 'Google Account' }}
                 </NuxtLink>.
               </p>
@@ -762,7 +765,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
       <UPageSection :ui="{ container: 'max-w-4xl' }">
         <UPageCTA
           title="Find out which of your pages Google has indexed"
-          description="Free and open source."
+          description="Connect Google Search Console to see Google's verdict for your sitemap URLs."
           variant="subtle"
           :links="[
             { label: 'Get started free', to: '/pro/onboarding', color: 'primary', size: 'xl', trailingIcon: 'i-heroicons-arrow-right' },

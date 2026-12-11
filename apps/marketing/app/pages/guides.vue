@@ -59,7 +59,6 @@ const iconMap: Record<string, string> = {
 <template>
   <div>
     <UPageSection
-      headline="Guides"
       description="Check why pages are not indexed, request indexing in Search Console, set up IndexNow, and use the Google Indexing API where supported."
       :ui="{ container: 'max-w-7xl', title: 'font-title' }"
     >
@@ -87,13 +86,6 @@ const iconMap: Record<string, string> = {
           </template>
         </UPageCard>
       </UPageGrid>
-      <p class="text-toned max-w-3xl">
-        Want to know first whether a page is indexed? The <NuxtLink to="/tools" class="font-semibold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary/60 transition-colors">
-          free indexing checkers
-        </NuxtLink> answer that without an account. Choosing a tool? Read <NuxtLink to="/comparisons" class="font-semibold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary/60 transition-colors">
-          how Request Indexing compares with Indexly and SEO Gets
-        </NuxtLink> before you pick one.
-      </p>
     </UPageSection>
   </div>
 </template>

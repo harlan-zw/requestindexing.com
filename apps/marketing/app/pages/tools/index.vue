@@ -148,7 +148,7 @@ const tools = FREE_TOOLS
     <UPageSection :ui="{ container: 'max-w-4xl' }">
       <UPageCTA
         title="Find out which of your pages Google has indexed"
-        description="See Google's verdict and reason for the URLs in your sitemaps, within your Free allowance. Send new and changed pages to Bing and other search engines with IndexNow. Free and open source."
+        description="Connect Google Search Console to see Google's verdict and reason for every sitemap URL."
         variant="subtle"
         :links="[
           { label: 'Get started free', to: '/pro/onboarding', color: 'primary', size: 'xl', trailingIcon: 'i-heroicons-arrow-right' },
