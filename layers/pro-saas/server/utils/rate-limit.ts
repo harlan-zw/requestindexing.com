@@ -176,20 +176,6 @@ export async function checkProFeedbackRateLimit(event: H3Event, userId: number) 
       })
     }
   }
-
-  const hourBucket = new Date().toISOString().slice(0, 13)
-  const hourKey = `ratelimit:feedback:pro:${key}:${hourBucket}`
-  const storage = appStorage()
-  const used = (await storage.getItem<number>(hourKey).catch(() => null)) || 0
-
-  if (used >= PRO_FEEDBACK_HOURLY_LIMIT) {
-    throw createError({
-      statusCode: 429,
-      message: 'Hourly feedback limit reached. Wait an hour before trying again.',
-    })
-  }
-
-  await storage.setItem(hourKey, used + 1, { ttl: 3600 }).catch(err => logWarn('kv.best_effort_write_failed', err, { fn: 'proFeedbackRateLimit.increment', hourKey }))
 }
 
 export async function checkProToolRateLimit(

@@ -375,7 +375,7 @@ const columns: TableColumn<Row>[] = [
           <!-- Captured diagnostics -->
           <div
             v-if="editingDiagnostics.rows.length || editingDiagnostics.clientErrors.length"
-            class="rounded-lg border border-default bg-elevated/50 px-3 py-2.5 space-y-2"
+            class="rounded-lg border border-default bg-elevated px-3 py-2.5 space-y-2"
           >
             <p class="text-xs font-medium text-muted">
               Diagnostics

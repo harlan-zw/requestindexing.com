@@ -189,12 +189,18 @@ it('returns only the account submissions with public resolutions and hides inter
   }
 })
 
-it('rate-limits dashboard feedback per user after 10 submissions in an hour', async () => {
+it('rate-limits dashboard feedback atomically per user after 10 submissions in an hour', async () => {
   sqlite.prepare('INSERT INTO users (user_id, public_id, name, email, avatar, last_login, sub, current_team_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(8, 'user-8', 'Other', '8@example.test', '', Date.now(), 'sub-8', 1)
-  for (let i = 0; i < 10; i++)
+  for (let i = 0; i < 9; i++)
     expect(await send({ path: '/pro/dashboard', sentiment: 'happy', comment: `Note ${i}` })).toEqual({ _tag: 'Recorded' })
 
-  await expect(send({ path: '/pro/dashboard', sentiment: 'happy', comment: 'Note 11' })).rejects.toMatchObject({ statusCode: 429 })
+  const concurrent = await Promise.allSettled([
+    send({ path: '/pro/dashboard', sentiment: 'happy', comment: 'Concurrent 10a' }),
+    send({ path: '/pro/dashboard', sentiment: 'happy', comment: 'Concurrent 10b' }),
+    send({ path: '/pro/dashboard', sentiment: 'happy', comment: 'Concurrent 10c' }),
+  ])
+  expect(concurrent.filter(r => r.status === 'fulfilled')).toHaveLength(1)
+  expect(concurrent.filter(r => r.status === 'rejected')).toHaveLength(2)
   expect(rows()).toHaveLength(10)
 
   // Another user keeps their own hourly quota.
