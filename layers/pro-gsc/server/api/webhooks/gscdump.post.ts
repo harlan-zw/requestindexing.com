@@ -22,7 +22,7 @@ import type { CanonicalWebhookEnvelope } from '@gscdump/contracts'
 import type { H3Event } from 'h3'
 import type { DeliveryClaims } from '#layers/pro-gsc/server/utils/gscdump-webhook-receiver'
 import { WEBHOOK_SIGNATURE_HEADER } from '@gscdump/sdk/webhook'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull, lte, or } from 'drizzle-orm'
 import { sendEmail } from '~~/layers/core/server/utils/email'
 import { logWarn } from '~~/shared/logging'
 import { dispatchEvent } from '#domain-events/server'
@@ -171,11 +171,19 @@ async function applyDelivery(event: H3Event, envelope: CanonicalWebhookEnvelope)
   // state immediately, without waiting for the reconcile to finish its
   // authoritative lifecycle re-read. Recovered from the hand-rolled receiver
   // this route replaced, whose own event names never matched a real delivery.
+  //
+  // gscdump stamps `occurredAt` once and resends it on every retry. A delivery
+  // older than the last one applied is skipped, so a late retry cannot undo a
+  // newer status. A delivery with the same time still applies.
   const patch = envelope.siteId && linkedSiteIds.length ? syncStatusPatch(envelope, Date.now()) : null
   if (patch && envelope.siteId) {
+    const eventAt = Date.parse(envelope.occurredAt)
     await db.update(sites)
-      .set(patch)
-      .where(eq(sites.gscdumpSiteId, envelope.siteId))
+      .set({ ...patch, gscdumpStatusEventAt: eventAt })
+      .where(and(
+        eq(sites.gscdumpSiteId, envelope.siteId),
+        or(isNull(sites.gscdumpStatusEventAt), lte(sites.gscdumpStatusEventAt, eventAt)),
+      ))
   }
 
   // gscdump skips its first inspection email for a partner's Site and sends
