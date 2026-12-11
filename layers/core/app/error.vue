@@ -126,9 +126,9 @@ const scrollBody = { padding: 0, margin: 0 } as const
               <p class="mb-6 text-muted">
                 {{ copy.message }}
               </p>
-              <UButton @click="clearError({ redirect: primaryAction.to })">
+              <UiButton purpose="cta" intensity="subtle" @click="clearError({ redirect: primaryAction.to })">
                 {{ primaryAction.label }}
-              </UButton>
+              </UiButton>
             </div>
           </main>
 

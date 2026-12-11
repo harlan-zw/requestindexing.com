@@ -16,10 +16,12 @@ function mountToolFeedback(initialToolId: FreeToolId) {
   }))
   app.component('UiCard', defineComponent({ setup: (_, { slots }) => () => h('section', slots.default?.()) }))
   app.component('UiIcon', defineComponent({ render: () => null }))
-  app.component('UButton', defineComponent({
+  const button = defineComponent({
     props: ['ariaLabel'],
     setup: (props, { attrs, slots }) => () => h('button', { ...attrs, 'aria-label': props.ariaLabel ?? attrs['aria-label'] }, slots.default?.()),
-  }))
+  })
+  app.component('UButton', button)
+  app.component('UiButton', button)
   app.component('UForm', defineComponent({ setup: (_, { slots }) => () => h('form', slots.default?.()) }))
   app.component('UFormField', defineComponent({ setup: (_, { slots }) => () => h('div', slots.default?.()) }))
   app.component('UTextarea', defineComponent({ render: () => h('textarea') }))

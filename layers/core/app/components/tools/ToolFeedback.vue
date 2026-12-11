@@ -122,9 +122,11 @@ async function onSubmit(event: FormSubmitEvent<CommentFeedbackSchemaOutput>) {
           <UTextarea v-model="state.comment" placeholder="Tell us what was missing or confusing…" class="w-full" :rows="2" :maxlength="2000" />
         </UFormField>
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <UButton type="submit" size="xs" color="primary" :loading="commentStatus === 'loading'" class="min-h-11 w-full justify-center sm:min-h-0 sm:w-auto">
-            {{ commentStatus === 'loading' ? 'Sending…' : 'Send feedback' }}
-          </UButton>
+          <div class="w-full sm:w-fit">
+            <UiButton type="submit" size="xs" purpose="cta" intensity="subtle" block :loading="commentStatus === 'loading'" class="min-h-11 justify-center sm:min-h-0">
+              {{ commentStatus === 'loading' ? 'Sending…' : 'Send feedback' }}
+            </UiButton>
+          </div>
           <UButton type="button" size="xs" color="neutral" variant="ghost" class="min-h-11 w-full justify-center sm:min-h-0 sm:w-auto" @click="commentStatus = 'submitted'">
             Skip
           </UButton>

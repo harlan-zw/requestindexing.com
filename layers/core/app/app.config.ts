@@ -30,6 +30,7 @@ export default {
   },
 
   designSystem: {
+    button: { ctaColor: 'primary' } as const,
     // `UiAtmosphere` behind the setup and empty-state surfaces draws its grain
     // and masks its bloom. The layer draws neither unless a site asks.
     atmosphere: { grain: true, bloomMask: true },

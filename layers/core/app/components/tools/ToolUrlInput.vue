@@ -51,16 +51,20 @@ function handleSubmit() {
         icon="link"
         :disabled="loading"
       />
-      <UButton
-        type="submit"
-        size="xl"
-        color="primary"
-        :loading="loading"
-        :disabled="!model.trim() || loading"
-        class="min-h-11 w-full justify-center sm:w-auto"
-      >
-        {{ loading ? loadingText : buttonText }}
-      </UButton>
+      <div class="w-full sm:w-fit sm:shrink-0">
+        <UiButton
+          type="submit"
+          size="xl"
+          purpose="cta"
+          intensity="subtle"
+          block
+          :loading="loading"
+          :disabled="!model.trim() || loading"
+          class="min-h-11 justify-center"
+        >
+          {{ loading ? loadingText : buttonText }}
+        </UiButton>
+      </div>
     </div>
 
     <div v-if="history.length > 0 && !loading" class="flex flex-wrap items-center gap-1.5 pt-1">

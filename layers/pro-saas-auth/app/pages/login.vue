@@ -118,7 +118,7 @@ function rememberProvider(provider: AuthProviderId) {
 interface ProviderButton {
   id: AuthProviderId
   label: string
-  icon: string
+  icon: `i-${string}`
   enabled: boolean
 }
 
@@ -167,11 +167,11 @@ useSeoMeta({
 
     <!-- Conflict variant: lead with the original provider's CTA. -->
     <template v-if="errorVariant === 'conflict' && conflictProvider">
-      <UButton
+      <UiButton
         :to="buildHref(conflictProvider)"
         external
-        color="primary"
-        variant="solid"
+        purpose="cta"
+        intensity="subtle"
         size="lg"
         :icon="conflictProvider === 'google' ? 'i-simple-icons-google' : 'i-simple-icons-github'"
         block
@@ -179,7 +179,7 @@ useSeoMeta({
         @click="rememberProvider(conflictProvider)"
       >
         Continue with {{ conflictProvider === 'google' ? 'Google' : 'GitHub' }}
-      </UButton>
+      </UiButton>
       <ULink
         :to="{ query: {} }"
         class="block text-xs text-muted hover:text-highlighted transition-colors text-center mt-3"
@@ -190,13 +190,13 @@ useSeoMeta({
 
     <!-- No account: offer create flow with both providers. -->
     <template v-else-if="errorVariant === 'no_account'">
-      <UButton
+      <UiButton
         v-for="(p, idx) in providerButtons"
         :key="p.id"
         :to="buildHref(p.id, 'pro-free')"
         external
-        :color="idx === 0 ? 'primary' : 'neutral'"
-        :variant="idx === 0 ? 'solid' : 'subtle'"
+        :purpose="idx === 0 ? 'cta' : 'secondary'"
+        intensity="subtle"
         size="lg"
         :icon="p.icon"
         block
@@ -204,7 +204,7 @@ useSeoMeta({
         @click="rememberProvider(p.id)"
       >
         Create with {{ p.id === 'google' ? 'Google' : 'GitHub' }}
-      </UButton>
+      </UiButton>
     </template>
 
     <!-- Default: provider buttons reordered by last-used. -->
@@ -215,19 +215,19 @@ useSeoMeta({
           :key="p.id"
           class="relative"
         >
-          <UButton
+          <UiButton
             :data-testid="`${p.id}-signin-btn`"
             :to="buildHref(p.id)"
             external
-            :color="idx === 0 ? 'primary' : 'neutral'"
-            :variant="idx === 0 ? 'solid' : 'subtle'"
+            :purpose="idx === 0 ? 'cta' : 'secondary'"
+            intensity="subtle"
             size="lg"
             :icon="p.icon"
             block
             @click="rememberProvider(p.id)"
           >
             {{ p.label }}
-          </UButton>
+          </UiButton>
           <UBadge
             v-if="idx === 0 && lastProvider === p.id && providerButtons.length > 1"
             color="neutral"

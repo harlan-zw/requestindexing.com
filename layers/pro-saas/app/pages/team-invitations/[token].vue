@@ -115,10 +115,10 @@ function decline() {
         <h1 class="text-lg font-medium text-default">
           Invitation already accepted
         </h1>
-        <UButton
+        <UiButton
           class="mt-6"
           to="/pro/dashboard"
-          color="primary"
+          purpose="cta" intensity="subtle"
           label="Go to team"
         />
       </div>
@@ -158,13 +158,13 @@ function decline() {
           <p class="text-sm text-muted">
             Sign in with {{ inv.email }} to join the team.
           </p>
-          <UButton :to="signInPath" color="primary" label="Sign in" />
+          <UiButton :to="signInPath" purpose="cta" intensity="subtle" label="Sign in" />
         </div>
 
         <!-- T3.1 valid + matching -->
         <div v-else class="flex justify-end gap-2 mt-6">
           <UButton variant="ghost" color="neutral" label="Decline" @click="decline" />
-          <UButton color="primary" label="Accept invitation" :loading="accepting" @click="accept" />
+          <UiButton purpose="cta" intensity="subtle" label="Accept invitation" :loading="accepting" @click="accept" />
         </div>
       </div>
     </ProCard>
