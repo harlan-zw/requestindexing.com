@@ -2,10 +2,10 @@
 import type { GscdumpV1OperationResponse } from '@gscdump/sdk/v1'
 import type { IndexingSite } from '@nuxtseo/pro-indexing/shared/source'
 import IndexingSubmissionsCard from '@nuxtseo/pro-indexing/app/components/IndexingSubmissionsCard.vue'
-import { detectPreviewSiteSignals } from '@nuxtseo/pro-shell/shared/preview-site'
 import { useIndexNowConnection, useSubmissionWindowRefresh } from '#layers/indexing/app/composables/useSiteSubmissions'
 import IndexNowAutomaticSending from '#layers/indexing/app/internal/components/indexing/IndexNowAutomaticSending.vue'
 import { resolveSitemapEmptyState } from '#layers/indexing/app/utils/sitemap-empty-state'
+import { assessSubmissionPreviewRisk } from '#layers/indexing/shared/submission-preview-risk'
 import { SUBMISSIONS_COPY } from '#layers/indexing/shared/submissions-copy'
 import { expandProSiteRoute, proSiteFeatureManifest } from '#layers/pro-features/shared/manifest'
 import { useProGscdumpSitemapSubmission } from '#layers/pro-gsc/app/composables/useProGscdump'
@@ -21,6 +21,7 @@ definePageMeta({
 // two channel pages below hold the actions. Each URL's own timeline is on the
 // URLs page, in the URL's detail.
 const { siteId, siteName, gscdumpSiteId, site } = useSite('Submissions')
+const teamSiteUrls = useTeamSiteUrls(() => site.value?.teamId)
 const engineId = computed(() => gscdumpSiteId.value ?? undefined)
 const { isAdmin } = useCaller()
 const teamPolicy = useTeamPolicy(() => site.value?.teamId)
@@ -28,7 +29,7 @@ const canWrite = computed(() => isAdmin.value || teamPolicy.can('write-data'))
 
 const isPreviewSite = computed(() => {
   const url = site.value?.url || (siteName.value && siteName.value !== 'Site' ? `https://${siteName.value}/` : '')
-  return Boolean(url && detectPreviewSiteSignals({ url }).classification === 'likely_preview')
+  return Boolean(url && assessSubmissionPreviewRisk(url, teamSiteUrls.value).risky)
 })
 
 const indexingSite = computed<IndexingSite | null>(() => siteId.value

@@ -184,6 +184,7 @@ describe('isPreviewMirrorHost', () => {
   ])('reads a lone %s as the production site', (host) => {
     expect(isPreviewMirrorHost(host, [host])).toBe(false)
     expect(isPreviewMirrorHost(host, [host, 'other-example.github.io'])).toBe(false)
+    expect(isPreviewMirrorHost(host, [host, 'studio-example.bolt.host'])).toBe(false)
   })
 
   it('reads a free host as a mirror when the account also lists a custom domain', () => {
@@ -206,6 +207,25 @@ describe('preview badges in the property list', () => {
     expect(state).toEqual({
       _tag: 'Properties',
       properties: [{ siteUrl: 'https://studio-example.github.io/', domain: 'studio-example.github.io', verified: true, preview: false }],
+    })
+  })
+
+  // A second free host is not a custom domain, so neither reads as a mirror.
+  it('lists two free-host properties as production sites', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [
+        { siteUrl: 'https://studio-example.github.io/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://studio-example.pages.dev/', permissionLevel: 'siteOwner' },
+      ],
+    }))
+
+    expect(state).toEqual({
+      _tag: 'Properties',
+      properties: [
+        { siteUrl: 'https://studio-example.github.io/', domain: 'studio-example.github.io', verified: true, preview: false },
+        { siteUrl: 'https://studio-example.pages.dev/', domain: 'studio-example.pages.dev', verified: true, preview: false },
+      ],
     })
   })
 

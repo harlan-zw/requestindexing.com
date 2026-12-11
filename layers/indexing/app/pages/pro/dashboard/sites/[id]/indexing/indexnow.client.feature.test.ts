@@ -28,6 +28,7 @@ const parsedConnection = computed({
 })
 const engineSiteId = ref('s_engine')
 const hold = ref<SiteHoldReason | null>(null)
+const teamSiteUrls = ref<string[] | null>([])
 const connectionError = ref<unknown>(null)
 const receiptError = ref<unknown>(null)
 const readStatus = ref('success')
@@ -70,6 +71,7 @@ vi.mock('#layers/pro-gsc/app/composables/useProGscdump/_internal', () => ({
 Object.assign(globalThis, {
   definePageMeta: () => {},
   useSite: () => ({ siteId: ref('kv1109'), gscdumpSiteId: engineSiteId, site: ref({ teamId: 1 }), hold }),
+  useTeamSiteUrls: () => teamSiteUrls,
   useTeamPolicy: () => ({ can: () => fixture.canWrite }),
   useCaller: () => ({ isAdmin: ref(false) }),
   $fetch: vi.fn(async (url: string) => {
@@ -194,6 +196,7 @@ beforeEach(() => {
   localStorage.clear()
   engineSiteId.value = 's_engine'
   hold.value = null
+  teamSiteUrls.value = []
   vi.clearAllMocks()
   fixture.canWrite = true
   fixture.hostHint = null
@@ -494,6 +497,34 @@ describe('indexNow page', () => {
     expect(automaticSwitch(host).disabled).toBe(false)
   })
 
+  it('submits from a lone free-host Site without a preview confirmation', async () => {
+    connectionData.value = { _tag: 'connected', host: 'demo-app.github.io', keyLocation: 'https://demo-app.github.io/abc12345.txt', verifiedAt: '2026-09-30T12:00:00.000Z' }
+    const host = mount()
+    await fill(host.querySelector('textarea')!, 'https://demo-app.github.io/new')
+    expect(host.querySelector('[data-testid="indexnow-preview-risk"]')).toBeNull()
+    expect(button(host, 'Submit URLs').disabled).toBe(false)
+  })
+
+  it('asks for confirmation on a free-host mirror of a custom domain in the Team', async () => {
+    teamSiteUrls.value = ['sc-domain:demo-app.com', 'https://demo-app.github.io/']
+    connectionData.value = { _tag: 'connected', host: 'demo-app.github.io', keyLocation: 'https://demo-app.github.io/abc12345.txt', verifiedAt: '2026-09-30T12:00:00.000Z' }
+    const host = mount()
+    await fill(host.querySelector('textarea')!, 'https://demo-app.github.io/new')
+    expect(host.querySelector('[data-testid="indexnow-preview-risk"]')).not.toBeNull()
+    expect(button(host, 'Submit URLs').disabled).toBe(true)
+    expect(automaticSwitch(host).disabled).toBe(true)
+  })
+
+  it('asks for confirmation on a free host while the owning Team roster is unknown', async () => {
+    teamSiteUrls.value = null
+    connectionData.value = { _tag: 'connected', host: 'demo-app.github.io', keyLocation: 'https://demo-app.github.io/abc12345.txt', verifiedAt: '2026-09-30T12:00:00.000Z' }
+    const host = mount()
+    await fill(host.querySelector('textarea')!, 'https://demo-app.github.io/new')
+    expect(host.querySelector('[data-testid="indexnow-preview-risk"]')).not.toBeNull()
+    expect(button(host, 'Submit URLs').disabled).toBe(true)
+    expect(automaticSwitch(host).disabled).toBe(true)
+  })
+
   it('keeps automatic sending off on key verify for a staging host, while still allowing turning it off when already on', async () => {
     connectionData.value = { _tag: 'verification-required', host: 'staging.example.com', keyLocation: 'https://staging.example.com/abc12345.txt', reason: null }
     fixture.verify.mockResolvedValueOnce({ _tag: 'connected', host: 'staging.example.com', keyLocation: 'https://staging.example.com/abc12345.txt', verifiedAt: '2026-09-30T12:00:00.000Z' })
@@ -676,7 +707,9 @@ describe('indexNow page', () => {
     connectionData.value = { _tag: 'disconnected', host: 'demo-app.lovable.app' }
     const lovableHost = mount()
     await nextTick()
-    const key = lovableHost.querySelector('input')!.value
+    // A Lovable draft is a preview host, so the confirmation checkbox comes first.
+    expect(lovableHost.querySelector('[data-testid="indexnow-preview-risk"]')).not.toBeNull()
+    const key = lovableHost.querySelector<HTMLInputElement>('input:not([type="checkbox"])')!.value
     const chatPrompt = lovableHost.querySelector('[data-testid="indexnow-chat-builder-prompt"]')?.textContent ?? ''
     expect(chatPrompt).toContain(`public/${key}.txt`)
     expect(chatPrompt.toLowerCase()).not.toContain('curl')

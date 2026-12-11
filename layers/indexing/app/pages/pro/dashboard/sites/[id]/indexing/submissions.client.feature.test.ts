@@ -98,6 +98,7 @@ Object.assign(globalThis, {
   definePageMeta: () => {},
   useSite: () => ({ siteId: ref('kv1109'), siteName: ref('example.com'), gscdumpSiteId: ref('s_engine'), site: ref({ teamId: 1, url: 'https://example.com/' }) }),
   useTeamPolicy: () => ({ can: () => true }),
+  useTeamSiteUrls: () => ref([]),
   useCaller: () => ({ isAdmin: ref(false) }),
 })
 

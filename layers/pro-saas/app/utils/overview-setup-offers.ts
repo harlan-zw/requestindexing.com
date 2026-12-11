@@ -148,7 +148,6 @@ function siteOffers(input: {
       ...input.copy.indexNow,
       action: { _tag: 'Link', to: route('indexing.indexnow') },
       marks: [{ _tag: 'Icon', icon: 'i-lucide-send' }],
-      accent: 'var(--color-orange-500)',
       priority: 2,
       completion: indexNowCompletion,
     },
@@ -158,7 +157,6 @@ function siteOffers(input: {
       ...input.copy.watchedUrls,
       action: { _tag: 'Link', to: route('indexing.watched') },
       marks: [{ _tag: 'Icon', icon: 'i-lucide-clock' }],
-      accent: 'var(--color-violet-500)',
       priority: 5,
       completion: input.completion.watchedUrls,
     },
@@ -184,7 +182,6 @@ export function buildBetaFeedbackOffer(input: {
     cta: input.cta,
     action: { _tag: 'Run', pending: false },
     marks: [{ _tag: 'Icon', icon: 'message' }],
-    accent: 'var(--ui-bg-accented)',
     // Sits after actionable setup offers (IndexNow 2, Bing 3, Watched URLs 5, Connect another Site 13).
     priority: 20,
     completion: SETUP_PENDING,

@@ -7,13 +7,13 @@ import type { IndexingGrantRefusal, SubmissionAttempt } from '#layers/indexing/a
 import type { SiteIndexingGrant } from '#layers/indexing/shared/contracts/indexing-grant'
 import type { GscdumpIndexingUrl } from '#layers/pro-gsc/shared/gscdump-api'
 import { GOOGLE_SUBMISSION_SITE_DAILY_LIMIT } from '@gscdump/contracts/v1'
-import { assessIndexingSubmissionPreviewRisk } from '@nuxtseo/pro-shell/shared/preview-site'
 import { nanoid } from 'nanoid'
 import { h } from 'vue'
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
 import { UiStatusBadge, UiUrlLabel } from '#components'
 import { attemptAfterReceipt, describeReceipt, describeSubmissionRefusal, readIndexingGrantRefusal, readSubmissionRefusal, resolveSubmitAction, submissionAttemptFor } from '#layers/indexing/app/utils/indexing-grant'
 import { INDEXING_API_UNAVAILABLE } from '#layers/indexing/shared/indexing-copy'
+import { assessSubmissionPreviewRisk } from '#layers/indexing/shared/submission-preview-risk'
 import { GOOGLE_RECEIPT_LABELS, SUBMISSIONS_COPY } from '#layers/indexing/shared/submissions-copy'
 import { expandProSiteRoute, proSiteFeatureManifest } from '#layers/pro-features/shared/manifest'
 import { useProGscdumpIndexingUrls } from '#layers/pro-gsc/app/composables/useProGscdump'
@@ -30,6 +30,7 @@ definePageMeta({
 // gscdump holds the grant, applies the limits and keeps the receipts
 // (gscdump.com ADR-0016); this page explains them.
 const { siteId, siteName, gscdumpSiteId, site } = useSite('Submit to Google')
+const teamSiteUrls = useTeamSiteUrls(() => site.value?.teamId)
 const { isAdmin } = useCaller()
 const teamPolicy = useTeamPolicy(() => site.value?.teamId)
 const canWrite = computed(() => isAdmin.value || teamPolicy.can('write-data'))
@@ -80,7 +81,7 @@ const intentConfirmed = ref(false)
 const previewConfirmed = ref(false)
 const previewRisk = computed(() => {
   const targetUrl = url.value.trim() || site.value?.url || (siteName.value && siteName.value !== 'Site' ? `https://${siteName.value}/` : '')
-  return targetUrl ? assessIndexingSubmissionPreviewRisk({ url: targetUrl }) : null
+  return targetUrl ? assessSubmissionPreviewRisk(targetUrl, teamSiteUrls.value) : null
 })
 watch(siteId, () => {
   previewConfirmed.value = false
