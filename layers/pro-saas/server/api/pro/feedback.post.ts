@@ -6,6 +6,7 @@ import { assertGscdumpBrowserUnsafeMethodOrigin } from '#layers/pro-gsc/server/u
 import { recordDashboardFeedback, toDashboardFeedbackRow } from '#layers/pro-saas/server/utils/dashboard-feedback'
 import { sendFeedbackReceivedEmail } from '#layers/pro-saas/server/utils/feedback-received-email'
 import { defineProApiHandler } from '#layers/pro-saas/server/utils/handler'
+import { checkProFeedbackRateLimit, PRO_FEEDBACK_HOURLY_LIMIT } from '#layers/pro-saas/server/utils/rate-limit'
 
 // The dashboard's Send feedback drawer posts here. The body is the shell's
 // wire contract, parsed once by the handler; a malformed report is a 400 and
@@ -14,7 +15,18 @@ import { defineProApiHandler } from '#layers/pro-saas/server/utils/handler'
 // fails the user's submission.
 export default defineProApiHandler({ team: true, body: feedbackSubmitSchema }, async ({ event, db, caller, team, body }): Promise<DashboardFeedbackWrite> => {
   assertGscdumpBrowserUnsafeMethodOrigin(event)
-  const record = await recordDashboardFeedback(db, toDashboardFeedbackRow(body, { userId: caller.user.id, teamId: team.team.teamId }))
+  await checkProFeedbackRateLimit(event, caller.user.id)
+  const record = await recordDashboardFeedback(
+    db,
+    toDashboardFeedbackRow(body, { userId: caller.user.id, teamId: team.team.teamId }),
+    { hourlyLimit: import.meta.dev ? undefined : PRO_FEEDBACK_HOURLY_LIMIT },
+  )
+  if (record._tag === 'RateLimited') {
+    throw createError({
+      statusCode: 429,
+      message: 'Hourly feedback limit reached. Wait an hour before trying again.',
+    })
+  }
   if (record._tag !== 'Recorded')
     return record
 

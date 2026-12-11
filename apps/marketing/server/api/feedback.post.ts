@@ -1,10 +1,10 @@
-import { CommentFeedbackSchema } from '@nuxtseo/design-system/shared/contracts/feedback'
 import { parseURL } from 'ufo'
 import { checkAnonymousFeedbackRateLimit } from '#layers/pro-saas/server/utils/rate-limit'
+import { PublicCommentFeedbackSchema } from '../utils/public-feedback'
 
 export default defineEventHandler(async (event) => {
   await checkAnonymousFeedbackRateLimit(event, 'comment')
-  const body = await readValidatedBody(event, CommentFeedbackSchema.parse)
+  const body = await readValidatedBody(event, PublicCommentFeedbackSchema.parse)
   const { comment, context, toolId } = body
   const referrerPath = parseURL(getHeader(event, 'referer') || '/').pathname || '/'
   const path = toolId ? `/tools/${toolId}` : referrerPath

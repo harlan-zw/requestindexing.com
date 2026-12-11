@@ -2,8 +2,10 @@
 import type { TableColumn } from '@nuxt/ui'
 import type { FeedbackResolutionStatus, FeedbackStatus } from '#layers/pro-saas/shared/feedback'
 import { shouldDefaultNotifyReporter } from '@nuxtseo/pro-shell/shared/feedback'
+import { watchDebounced } from '@vueuse/core'
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
 import { FEEDBACK_STATUSES, resolveFeedbackStatus } from '#layers/pro-saas/shared/feedback'
+import { extractFeedbackDiagnostics, readFeedbackSource } from '../../../shared/feedback-diagnostics'
 
 // Feedback reports from the Send feedback drawer, read through the
 // `pro-feedback` admin resource. The `admin` layout refuses a non-admin, and
@@ -38,6 +40,7 @@ interface FeedbackListing {
 const PER_PAGE = 25
 const page = ref(1)
 const statusFilter = ref<string>('open')
+const search = ref('')
 const listing = ref<FeedbackListing | null>(null)
 const failure = ref<string | null>(null)
 
@@ -56,6 +59,7 @@ const draft = reactive({
 
 const statusFilterItems = [
   { label: 'Needs review', value: 'open' },
+  { label: 'Fixed, not replied', value: 'fixed_unreplied' },
   { label: 'All statuses', value: 'all' },
   ...FEEDBACK_STATUSES.map(value => ({ label: value, value })),
 ]
@@ -89,6 +93,7 @@ const editingReporterEmail = computed(() => {
     return null
   return listing.value?.relations?.users?.[String(userId)]?.email ?? null
 })
+const editingDiagnostics = computed(() => extractFeedbackDiagnostics(editing.value?.metadata))
 const canNotifyReporter = computed(() => Boolean(editingReporterEmail.value) && (draft.status === 'fixed' || draft.status === 'replied'))
 
 watch([() => draft.status, () => draft.resolutionNote, editingReporterEmail], () => {
@@ -115,6 +120,9 @@ async function load() {
   const query: Record<string, string | number> = { page: page.value, perPage: PER_PAGE }
   if (statusFilter.value !== 'all')
     query['filter[status]'] = statusFilter.value
+  const trimmedSearch = search.value.trim()
+  if (trimmedSearch)
+    query.search = trimmedSearch
   listing.value = await getAppFetch()<FeedbackListing>('/api/admin/resources/pro-feedback', { query })
     .catch((error: unknown) => {
       failure.value = error instanceof Error ? error.message : 'Feedback reports could not load.'
@@ -129,6 +137,12 @@ watch(statusFilter, () => {
   else
     void load()
 })
+watchDebounced(search, () => {
+  if (page.value !== 1)
+    page.value = 1
+  else
+    void load()
+}, { debounce: 250 })
 
 const statusItems = FEEDBACK_STATUSES.map(value => ({ label: value, value }))
 
@@ -216,11 +230,25 @@ function onSaveShortcut(e: KeyboardEvent) {
   }
 }
 
+function intentBadgeColor(intent: string): 'error' | 'info' | 'warning' | 'neutral' {
+  switch (intent) {
+    case 'bug':
+      return 'error'
+    case 'improvement':
+      return 'info'
+    case 'question':
+      return 'warning'
+    default:
+      return 'neutral'
+  }
+}
+
 interface Row {
   id: number
   submitted: string
   sentiment: string
   intent: string
+  source: string
   status: FeedbackStatus
   comment: string
   resolutionNote: string
@@ -241,6 +269,7 @@ const rows = computed<Row[]>(() => (listing.value?.rows ?? []).map((report) => {
     submitted: report.createdAt ? new Date(report.createdAt).toLocaleString() : '',
     sentiment: metadataText(report, 'sentiment') || report.thumb || '',
     intent: metadataText(report, 'intent'),
+    source: readFeedbackSource(report.metadata),
     status: report.status ?? 'new',
     comment: report.comment ?? '',
     resolutionNote: report.resolutionNote ?? '',
@@ -255,6 +284,7 @@ const columns: TableColumn<Row>[] = [
   { accessorKey: 'user', header: 'User' },
   { accessorKey: 'status', header: 'Status' },
   { accessorKey: 'intent', header: 'Intent' },
+  { accessorKey: 'source', header: 'Source' },
   { accessorKey: 'sentiment', header: 'Sentiment' },
   { accessorKey: 'comment', header: 'Comment' },
   { accessorKey: 'path', header: 'Path' },
@@ -273,13 +303,20 @@ const columns: TableColumn<Row>[] = [
           Reports from the Send feedback drawer, newest first.
         </p>
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <UInput
+          v-model="search"
+          icon="i-lucide-search"
+          placeholder="Search comment, path, or note"
+          aria-label="Search feedback"
+          class="w-60"
+        />
         <USelect
           v-model="statusFilter"
           :items="statusFilterItems"
           value-key="value"
           aria-label="Filter by status"
-          class="min-w-40"
+          class="min-w-44"
         />
         <UButton variant="outline" color="neutral" size="sm" class="min-h-11 sm:min-h-0" @click="load()">
           Refresh
@@ -292,6 +329,16 @@ const columns: TableColumn<Row>[] = [
       <template #status-cell="{ row }">
         <UBadge variant="subtle" :color="statusBadgeColor(row.original.status)">
           {{ row.original.status }}
+        </UBadge>
+      </template>
+      <template #intent-cell="{ row }">
+        <UBadge v-if="row.original.intent" variant="subtle" :color="intentBadgeColor(row.original.intent)">
+          {{ row.original.intent }}
+        </UBadge>
+      </template>
+      <template #source-cell="{ row }">
+        <UBadge v-if="row.original.source" variant="subtle" color="neutral">
+          {{ row.original.source }}
         </UBadge>
       </template>
       <template #comment-cell="{ row }">
@@ -323,6 +370,32 @@ const columns: TableColumn<Row>[] = [
             <p class="text-xs font-mono text-muted truncate" :title="editing.path">
               {{ editing.path }}
             </p>
+          </div>
+
+          <!-- Captured diagnostics -->
+          <div
+            v-if="editingDiagnostics.rows.length || editingDiagnostics.clientErrors.length"
+            class="rounded-lg border border-default bg-elevated px-3 py-2.5 space-y-2"
+          >
+            <p class="text-xs font-medium text-muted">
+              Diagnostics
+            </p>
+            <dl v-if="editingDiagnostics.rows.length" class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+              <div v-for="row in editingDiagnostics.rows" :key="row.key" class="flex items-baseline gap-2 min-w-0">
+                <dt class="shrink-0 text-muted">
+                  {{ row.label }}
+                </dt>
+                <dd class="min-w-0 truncate font-mono text-default" :title="row.title ?? row.value">
+                  {{ row.value }}
+                </dd>
+              </div>
+            </dl>
+            <div v-if="editingDiagnostics.clientErrors.length" class="space-y-1 pt-1 border-t border-default/60">
+              <p class="text-xs text-muted">
+                Client errors ({{ editingDiagnostics.clientErrors.length }})
+              </p>
+              <pre class="max-h-36 overflow-auto rounded bg-muted/60 p-2 text-xs font-mono text-default whitespace-pre-wrap break-all">{{ editingDiagnostics.clientErrors.join('\n') }}</pre>
+            </div>
           </div>
 
           <!-- Reporter-facing -->
