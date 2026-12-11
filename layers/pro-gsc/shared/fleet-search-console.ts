@@ -754,6 +754,7 @@ export interface FleetTrendCompareAlignment {
  * Align SearchConsoleTrend's comparison overlay to the exact API comparison window.
  * Fixed-span windows (including 364-day year-over-year windows from `@gscdump/sdk`)
  * use fixed-offset alignment so every plotted day matches the requested prior day.
+ * Year comparisons with different window lengths match calendar dates.
  */
 export function resolveFleetTrendCompareAlignment(
   compareMode: CompareMode,
@@ -775,5 +776,5 @@ export function resolveFleetTrendCompareAlignment(
   if (startOffsetDays === endOffsetDays)
     return { compareMode: 'previous', compareOffsetDays: startOffsetDays }
 
-  return { compareMode, compareOffsetDays: startOffsetDays }
+  return { compareMode, compareOffsetDays: compareMode === 'year' ? undefined : startOffsetDays }
 }
