@@ -1,5 +1,6 @@
 import type { H3Event } from 'h3'
 import { resolveCloudflareBindings } from '@harlan-zw/nuxt-cloudflare/bindings'
+import { createError } from 'h3'
 import { logWarn } from '~~/shared/logging'
 // `appStorage` historically pointed at `useStorage('cache')` in nuxtseo.com.
 // We use the Nitro built-in directly to avoid a host-level shim.
@@ -58,6 +59,7 @@ export function getRemainingRequests(count: number | null, tier: Tier): number {
 
 const FREE_TOOL_DAILY_LIMIT = 50
 const FEEDBACK_DAILY_LIMIT = 20
+export const PRO_FEEDBACK_HOURLY_LIMIT = 10
 
 export async function checkFreeToolRateLimit(event: H3Event, opts?: { cost?: number, skipMinuteLimit?: boolean }) {
   // Skip rate limiting in development
@@ -156,6 +158,38 @@ export async function checkAnonymousFeedbackRateLimit(event: H3Event, kind: 'thu
   }
 
   await storage.setItem(dayKey, used + 1, { ttl: 86400 }).catch(err => logWarn('kv.best_effort_write_failed', err, { fn: 'feedbackRateLimit.increment', dayKey }))
+}
+
+export async function checkProFeedbackRateLimit(event: H3Event, userId: number) {
+  if (import.meta.dev)
+    return
+
+  const key = `user:${userId}`
+  const cf = resolveCloudflareBindings<Record<string, RateLimiter>>(event)
+  const limiter = cf?.RL_PRO_FREE
+  if (limiter) {
+    const { success } = await limiter.limit({ key: `feedback:${key}` })
+    if (!success) {
+      throw createError({
+        statusCode: 429,
+        message: 'Too many feedback submissions. Wait a minute before trying again.',
+      })
+    }
+  }
+
+  const hourBucket = new Date().toISOString().slice(0, 13)
+  const hourKey = `ratelimit:feedback:pro:${key}:${hourBucket}`
+  const storage = appStorage()
+  const used = (await storage.getItem<number>(hourKey).catch(() => null)) || 0
+
+  if (used >= PRO_FEEDBACK_HOURLY_LIMIT) {
+    throw createError({
+      statusCode: 429,
+      message: 'Hourly feedback limit reached. Wait an hour before trying again.',
+    })
+  }
+
+  await storage.setItem(hourKey, used + 1, { ttl: 3600 }).catch(err => logWarn('kv.best_effort_write_failed', err, { fn: 'proFeedbackRateLimit.increment', hourKey }))
 }
 
 export async function checkProToolRateLimit(

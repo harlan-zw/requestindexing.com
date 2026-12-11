@@ -19,11 +19,12 @@ let sqlite: ReturnType<typeof migratedDatabase>
 let db: ReturnType<typeof proDatabase>
 let pendingWaitUntil: Promise<unknown>[]
 let observedQueries: string[]
-async function send(body: unknown, email: string | null = '7@example.test') {
+let kvStore: Map<string, unknown>
+async function send(body: unknown, email: string | null = '7@example.test', userId = 7) {
   return (feedback as unknown as (context: Context) => Promise<unknown>)({
     event: { waitUntil: (work: Promise<unknown>) => { pendingWaitUntil.push(work) } } as unknown as H3Event,
     db: db as unknown as ReturnType<typeof useDrizzle>,
-    caller: { user: { id: 7, email } },
+    caller: { user: { id: userId, email } },
     team: { team: { teamId: 1 } },
     body,
   })
@@ -35,6 +36,11 @@ function rows() {
 beforeEach(() => {
   sqlite = migratedDatabase()
   observedQueries = []
+  kvStore = new Map()
+  vi.stubGlobal('useStorage', () => ({
+    getItem: async (key: string) => kvStore.get(key) ?? null,
+    setItem: async (key: string, value: unknown) => { kvStore.set(key, value) },
+  }))
   db = proDatabase(sqlite, (statements) => {
     observedQueries.push(...statements.map(statement => statement.sql))
   })
@@ -45,6 +51,7 @@ beforeEach(() => {
 })
 afterEach(async () => {
   await Promise.allSettled(pendingWaitUntil)
+  vi.unstubAllGlobals()
   sqlite.close()
 })
 
@@ -180,4 +187,54 @@ it('returns only the account submissions with public resolutions and hides inter
     expect(item).not.toHaveProperty('triageNote')
     expect(item).not.toHaveProperty('fixRef')
   }
+})
+
+it('rate-limits dashboard feedback per user after 10 submissions in an hour', async () => {
+  sqlite.prepare('INSERT INTO users (user_id, public_id, name, email, avatar, last_login, sub, current_team_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(8, 'user-8', 'Other', '8@example.test', '', Date.now(), 'sub-8', 1)
+  for (let i = 0; i < 10; i++)
+    expect(await send({ path: '/pro/dashboard', sentiment: 'happy', comment: `Note ${i}` })).toEqual({ _tag: 'Recorded' })
+
+  await expect(send({ path: '/pro/dashboard', sentiment: 'happy', comment: 'Note 11' })).rejects.toMatchObject({ statusCode: 429 })
+  expect(rows()).toHaveLength(10)
+
+  // Another user keeps their own hourly quota.
+  expect(await send({ path: '/pro/dashboard', sentiment: 'love', comment: 'User 8 note' }, '8@example.test', 8)).toEqual({ _tag: 'Recorded' })
+  expect(rows()).toHaveLength(11)
+})
+
+it('filters open triage queue without anonymous thumbs, supports fixed_unreplied, and returns consistent id on feedback.show', async () => {
+  const ts = Math.floor(Date.parse('2026-11-28T00:00:00Z') / 1000)
+  const insert = sqlite.prepare('INSERT INTO feedback (path, thumb, comment, metadata, user_id, status, created_at, fixed_at, replied_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+  insert.run('/tools/google-indexing-checker', 'up', null, JSON.stringify({ source: 'tool-feedback', toolId: 'google-indexing-checker' }), null, 'new', ts, null, null)
+  insert.run('/blog/post', 'down', null, JSON.stringify({ source: 'site-feedback' }), null, 'new', ts, null, null)
+  insert.run('/tools/google-indexing-checker', null, 'Broken link', JSON.stringify({ source: 'tool-feedback', toolId: 'google-indexing-checker' }), null, 'new', ts + 1, null, null)
+  insert.run('/pro/dashboard/account/delete', 'down', null, JSON.stringify({ type: 'account_delete', reasons: ['price'] }), null, 'new', ts + 2, null, null)
+  insert.run('/pro/dashboard', 'up', 'Signed-in report', JSON.stringify({ source: 'dashboard-drawer' }), 7, 'triaged', ts + 3, null, null)
+  insert.run('/pro/dashboard', 'down', 'Fixed without reply', JSON.stringify({ source: 'dashboard-drawer' }), 7, 'fixed', ts + 4, ts + 5, null)
+  insert.run('/pro/dashboard', 'down', 'Fixed and replied', JSON.stringify({ source: 'dashboard-drawer' }), 7, 'fixed', ts + 5, ts + 6, ts + 7)
+  insert.run('/pro/dashboard', 'up', 'Closed note', JSON.stringify({ source: 'dashboard-drawer' }), 7, 'closed', ts + 6, null, null)
+
+  const ctx = { db: db as never } as never
+
+  const openListing = await proFeedbackResource.index!(ctx, { filters: { status: 'open' } } as never)
+  expect(openListing.total).toBe(3)
+  expect(openListing.rows.map(r => r.path)).toEqual([
+    '/pro/dashboard',
+    '/pro/dashboard/account/delete',
+    '/tools/google-indexing-checker',
+  ])
+
+  const fixedUnreplied = await proFeedbackResource.index!(ctx, { filters: { status: 'fixed_unreplied' } } as never)
+  expect(fixedUnreplied.total).toBe(1)
+  expect(fixedUnreplied.rows[0]?.comment).toBe('Fixed without reply')
+
+  const searchListing = await proFeedbackResource.index!(ctx, { search: 'Broken link' } as never)
+  expect(searchListing.total).toBe(1)
+  expect(searchListing.rows[0]?.comment).toBe('Broken link')
+
+  const signedInId = openListing.rows[0]!.id
+  const shown = await feedbackResource.show!(ctx, String(signedInId))
+  expect(shown).toMatchObject({ id: signedInId, comment: 'Signed-in report', userId: 7 })
+  expect(shown).not.toHaveProperty('feedbackId')
+  expect(await feedbackResource.show!(ctx, '999999')).toBeNull()
 })

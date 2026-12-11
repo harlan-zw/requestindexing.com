@@ -6,6 +6,7 @@ import { assertGscdumpBrowserUnsafeMethodOrigin } from '#layers/pro-gsc/server/u
 import { recordDashboardFeedback, toDashboardFeedbackRow } from '#layers/pro-saas/server/utils/dashboard-feedback'
 import { sendFeedbackReceivedEmail } from '#layers/pro-saas/server/utils/feedback-received-email'
 import { defineProApiHandler } from '#layers/pro-saas/server/utils/handler'
+import { checkProFeedbackRateLimit } from '#layers/pro-saas/server/utils/rate-limit'
 
 // The dashboard's Send feedback drawer posts here. The body is the shell's
 // wire contract, parsed once by the handler; a malformed report is a 400 and
@@ -14,6 +15,7 @@ import { defineProApiHandler } from '#layers/pro-saas/server/utils/handler'
 // fails the user's submission.
 export default defineProApiHandler({ team: true, body: feedbackSubmitSchema }, async ({ event, db, caller, team, body }): Promise<DashboardFeedbackWrite> => {
   assertGscdumpBrowserUnsafeMethodOrigin(event)
+  await checkProFeedbackRateLimit(event, caller.user.id)
   const record = await recordDashboardFeedback(db, toDashboardFeedbackRow(body, { userId: caller.user.id, teamId: team.team.teamId }))
   if (record._tag !== 'Recorded')
     return record

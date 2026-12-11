@@ -1,7 +1,7 @@
 import type { SQL, SQLWrapper } from 'drizzle-orm'
 import type { FeedbackStatus } from '../../../shared/feedback'
 import type { AdminCtx, AdminListQuery } from '../admin-shell'
-import { and, asc, count, desc, eq, inArray, like, or } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, isNull, like, or, sql } from 'drizzle-orm'
 import { getUserDisplayMetaMap } from '../../../../pro-saas-auth/server/utils/auth/identity'
 import { FEEDBACK_STATUSES } from '../../../shared/feedback'
 import { feedback } from '../../database/_surface'
@@ -118,10 +118,17 @@ export default defineAdminResource<ProFeedbackRow>({
         filters.push(searchFilter)
     }
     const statusFilter = typeof q.filters?.status === 'string' ? q.filters.status : undefined
-    if (statusFilter === 'open')
-      filters.push(inArray(feedback.status, ['new', 'triaged', 'fixing', 'fixed']))
-    else if (statusFilter && statusFilter !== 'all' && FEEDBACK_STATUS_SET.has(statusFilter))
+    if (statusFilter === 'open') {
+      filters.push(inArray(feedback.status, ['new', 'triaged', 'fixing']))
+      filters.push(sql`NOT (${feedback.comment} IS NULL AND ${feedback.userId} IS NULL AND COALESCE(json_extract(${feedback.metadata}, '$.source'), '') IN ('tool-feedback', 'site-feedback'))`)
+    }
+    else if (statusFilter === 'fixed_unreplied') {
+      filters.push(eq(feedback.status, 'fixed'))
+      filters.push(isNull(feedback.repliedAt))
+    }
+    else if (statusFilter && statusFilter !== 'all' && FEEDBACK_STATUS_SET.has(statusFilter)) {
       filters.push(eq(feedback.status, statusFilter as FeedbackStatus))
+    }
     const whereExpr = filters.length ? and(...filters) : undefined
 
     const orderCol = q.sort ? sortableMap[q.sort.key] : feedback.createdAt
