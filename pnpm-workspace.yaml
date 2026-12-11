@@ -176,7 +176,7 @@ catalog:
   '@nuxtjs/seo': 6.1.0
   '@nuxtseo/design-system': ^0.1.39
   '@nuxtseo/pro-indexing': ^0.1.39
-  '@nuxtseo/pro-search': 0.1.39
+  '@nuxtseo/pro-search': ^0.1.39
   '@nuxtseo/pro-shell': ^0.1.39
   '@sentry/cloudflare': ^11.20.0
   '@sentry/nuxt': ^11.20.0

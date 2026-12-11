@@ -267,7 +267,7 @@ catalogs:
       specifier: ^0.1.39
       version: 0.1.39
     '@nuxtseo/pro-search':
-      specifier: 0.1.39
+      specifier: ^0.1.39
       version: 0.1.39
     '@nuxtseo/pro-shell':
       specifier: ^0.1.39
