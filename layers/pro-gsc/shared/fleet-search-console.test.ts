@@ -1,5 +1,6 @@
 import type { FleetGscSiteDataInput, FleetGscSiteInput } from './fleet-search-console'
 import type { FleetDimensionSiteInput, FleetDimensionSitePayload } from './fleet-search-console-dimensions'
+import { resolveCompareAligner } from '@nuxtseo/pro-search/shared/compare-align'
 import { describe, expect, it } from 'vitest'
 import {
   aggregateFleetDailySeries,
@@ -124,16 +125,20 @@ describe('fleet-search-console', () => {
     )).toEqual({ compareMode: 'previous', compareOffsetDays: 364 })
 
     expect(resolveFleetTrendCompareAlignment(
-      'year',
-      { start: '2024-02-01', end: '2024-03-31' },
-      { start: '2023-02-01', end: '2023-03-31' },
-    )).toEqual({ compareMode: 'year', compareOffsetDays: 365 })
-
-    expect(resolveFleetTrendCompareAlignment(
       'none',
       { start: '2026-11-12', end: '2026-12-09' },
       { start: '2026-10-15', end: '2026-11-11' },
     )).toEqual({ compareMode: 'none', compareOffsetDays: undefined })
+  })
+
+  it('matches calendar dates across a leap day when year comparison lengths differ', () => {
+    const { compareMode, compareOffsetDays } = resolveFleetTrendCompareAlignment(
+      'year',
+      { start: '2024-02-01', end: '2024-03-31' },
+      { start: '2023-02-01', end: '2023-03-31' },
+    )
+
+    expect(resolveCompareAligner(compareMode, compareOffsetDays ?? null)?.('2024-03-01')).toBe('2023-03-01')
   })
 
   it('sanitizes malformed period and compare mode query params back to defaults', () => {
