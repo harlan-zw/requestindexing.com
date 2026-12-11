@@ -30,15 +30,16 @@ useSchemaOrg([
 
 <template>
   <div>
-    <UPageSection
+    <UPageHero
+      as="section"
+      title="Compare Request Indexing with other tools"
       description="Compare Indexly and SEO Gets with Request Indexing. Find a replacement workflow for the closed Tag Parrot service."
-      :ui="{ container: 'max-w-7xl', title: 'font-title' }"
+      :ui="{
+        container: 'max-w-7xl py-16 sm:py-24 lg:py-32 gap-8 sm:gap-16',
+        title: 'font-title text-3xl sm:text-4xl lg:text-5xl',
+        description: 'text-base sm:text-lg',
+      }"
     >
-      <template #title>
-        <h1 class="font-title">
-          Compare Request Indexing with other tools
-        </h1>
-      </template>
       <UPageGrid>
         <UPageCard
           v-for="comparison in comparisons"
@@ -51,6 +52,6 @@ useSchemaOrg([
           variant="outline"
         />
       </UPageGrid>
-    </UPageSection>
+    </UPageHero>
   </div>
 </template>
