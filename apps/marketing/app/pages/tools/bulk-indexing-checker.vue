@@ -81,8 +81,8 @@ function rowStatus(row: BulkCheckRow): RowStatus {
 }
 
 const STATUS_ICON: Record<RowStatus, { name: string, class: string }> = {
-  'indexed': { name: 'i-heroicons-check-circle', class: 'text-emerald-600 dark:text-emerald-400' },
-  'not-indexed': { name: 'i-heroicons-x-circle', class: 'text-red-600 dark:text-red-400' },
+  'indexed': { name: 'i-heroicons-check-circle', class: 'text-success' },
+  'not-indexed': { name: 'i-heroicons-x-circle', class: 'text-error' },
   'not-checked': { name: 'i-heroicons-minus-circle', class: 'text-dimmed' },
 }
 
@@ -313,7 +313,7 @@ onMounted(() => {
       </p>
 
       <!-- Summary Cards -->
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+      <div class="grid grid-cols-3 gap-3 mb-6">
         <div class="p-4 rounded-xl bg-elevated border border-default text-center">
           <div class="text-2xl font-bold text-highlighted tabular-nums">
             {{ result.summary.total }}
@@ -322,28 +322,20 @@ onMounted(() => {
             Total URLs
           </div>
         </div>
-        <div class="p-4 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-center">
-          <div class="text-2xl font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+        <div class="p-4 rounded-xl bg-elevated border border-default text-center">
+          <div class="text-2xl font-bold text-success tabular-nums">
             {{ result.summary.indexed }}
           </div>
           <div class="text-xs text-muted mt-0.5">
             Indexed
           </div>
         </div>
-        <div class="p-4 rounded-xl bg-red-50/70 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-center">
-          <div class="text-2xl font-bold text-red-700 dark:text-red-400 tabular-nums">
+        <div class="p-4 rounded-xl bg-elevated border border-default text-center">
+          <div class="text-2xl font-bold text-error tabular-nums">
             {{ result.summary.notIndexed }}
           </div>
           <div class="text-xs text-muted mt-0.5">
             Not Indexed
-          </div>
-        </div>
-        <div class="p-4 rounded-xl bg-elevated border border-default text-center">
-          <div class="text-2xl font-bold text-highlighted tabular-nums">
-            {{ checkedCount > 0 ? `${result.summary.indexRate}%` : '–' }}
-          </div>
-          <div class="text-xs text-muted mt-0.5">
-            Estimated index rate
           </div>
         </div>
       </div>
@@ -354,9 +346,9 @@ onMounted(() => {
           <span class="text-sm font-medium text-highlighted">Estimated index rate</span>
           <span class="text-sm text-muted tabular-nums">{{ result.summary.indexRate }}% indexed</span>
         </div>
-        <div class="h-2.5 rounded-full overflow-hidden flex bg-red-200 dark:bg-red-900/40">
+        <div class="h-2.5 rounded-full overflow-hidden flex bg-accented">
           <div
-            class="bg-emerald-500 rounded-full transition-all duration-500"
+            class="bg-success rounded-full transition-all duration-500"
             :style="{ width: `${result.summary.indexRate}%` }"
           />
         </div>
@@ -421,27 +413,15 @@ onMounted(() => {
       <ToolsToolInspectionCta class="mb-6" />
 
       <!-- Next steps when pages are missing -->
-      <UiCard v-if="result.summary.notIndexed > 0" variant="default">
-        <div class="flex items-start gap-3">
-          <UIcon name="i-heroicons-question-mark-circle" class="size-5 text-primary shrink-0 mt-0.5" />
-          <div>
-            <h3 class="font-semibold text-highlighted mb-1">
-              {{ notIndexedHeading }}
-            </h3>
-            <p class="text-sm text-muted mb-3">
-              For ordinary pages, check the reason in Search Console and submit a sitemap. For job posting or livestream pages, send notifications through Google's Indexing API.
-            </p>
-            <div class="flex flex-wrap gap-2">
-              <UButton to="/why-is-my-page-not-indexed" size="sm" variant="outline" color="neutral">
-                Read indexing reasons
-              </UButton>
-              <UButton to="/bulk-submit-urls-google-indexing-api" size="sm" variant="ghost" color="neutral">
-                Bulk Indexing API guide
-              </UButton>
-            </div>
-          </div>
-        </div>
-      </UiCard>
+      <div v-if="result.summary.notIndexed > 0" class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
+        <span class="font-medium text-highlighted">{{ notIndexedHeading }}:</span>
+        <NuxtLink to="/why-is-my-page-not-indexed" class="font-medium text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary/60 transition-colors">
+          Read indexing reasons
+        </NuxtLink>
+        <NuxtLink to="/bulk-submit-urls-google-indexing-api" class="font-medium text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary/60 transition-colors">
+          Bulk Indexing API guide
+        </NuxtLink>
+      </div>
 
       <ToolsToolFeedback
         tool-id="bulk-indexing-checker"

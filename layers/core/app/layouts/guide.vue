@@ -47,8 +47,8 @@ const breadcrumbs = useBreadcrumbItems({
   <div>
     <UMain class="relative mb-20 px-5">
       <!-- Ambient glow -->
-      <div class="absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-green-500/[0.07] to-transparent pointer-events-none" />
-      <div class="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] max-w-full h-px bg-gradient-to-r from-transparent via-green-500/40 to-transparent" />
+      <div class="absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-primary/[0.07] to-transparent pointer-events-none" />
+      <div class="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] max-w-full h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent" />
 
       <div class="max-w-[1400px] mx-auto lg:pt-5 relative">
         <UPage :ui="{ left: 'lg:col-span-3 xl:col-span-2', center: 'col-span-5 lg:col-span-7 xl:col-span-8' }">
@@ -57,7 +57,7 @@ const breadcrumbs = useBreadcrumbItems({
               <div class="flex flex-col pt-4">
                 <!-- Header -->
                 <div class="flex items-center gap-2 mb-4 px-1">
-                  <UIcon name="i-heroicons-book-open" class="size-4 text-green-500" />
+                  <UIcon name="i-heroicons-book-open" class="size-4 text-primary" />
                   <span class="text-sm font-semibold text-[var(--ui-text-highlighted)]">Indexing Guides</span>
                 </div>
 
@@ -70,14 +70,14 @@ const breadcrumbs = useBreadcrumbItems({
                     class="group relative flex items-center gap-2.5 px-3 py-1.5 rounded-md transition-all duration-150"
                     :class="[
                       isActive(item.path)
-                        ? 'bg-green-500/10 text-green-600 dark:text-green-400 font-medium'
+                        ? 'bg-primary/10 text-primary font-medium'
                         : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text-highlighted)] hover:bg-[var(--ui-bg-elevated)]/50',
                     ]"
                   >
                     <UIcon
                       :name="item.icon || 'i-heroicons-document-text'"
                       class="size-3.5 flex-shrink-0 transition-colors"
-                      :class="isActive(item.path) ? 'text-green-500' : 'text-[var(--ui-text-dimmed)] group-hover:text-green-500/70'"
+                      :class="isActive(item.path) ? 'text-primary' : 'text-[var(--ui-text-dimmed)] group-hover:text-primary/70'"
                     />
                     <span class="text-[13px]">{{ item.title }}</span>
                   </NuxtLink>

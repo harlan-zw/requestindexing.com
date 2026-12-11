@@ -123,11 +123,11 @@ onMounted(() => {
   }
 })
 
-// PRODUCT-08: score starts at 50 and only adds, so it is always emerald (>= 80) or amber (50..79).
-const healthColor = computed<'emerald' | 'amber'>(() => {
+// PRODUCT-08: score starts at 50 and only adds, so it is always success (>= 80) or warning (50..79).
+const healthColor = computed<'success' | 'warning'>(() => {
   if (result.value && result.value.healthScore >= 80)
-    return 'emerald'
-  return 'amber'
+    return 'success'
+  return 'warning'
 })
 
 const recommendationIcon = {
@@ -137,9 +137,9 @@ const recommendationIcon = {
 } as const
 
 const recommendationColor = {
-  critical: 'text-red-600 dark:text-red-400',
-  warning: 'text-amber-600 dark:text-amber-400',
-  info: 'text-blue-500',
+  critical: 'text-error',
+  warning: 'text-warning',
+  info: 'text-muted',
 } as const
 </script>
 
@@ -186,16 +186,12 @@ const recommendationColor = {
       <!-- Health Score + Key Metrics -->
       <div class="grid sm:grid-cols-4 gap-3 mb-6">
         <div
-          class="p-5 rounded-xl border flex flex-col items-center justify-center text-center"
-          :class="healthColor === 'emerald'
-            ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
-            : 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800'"
+          class="p-5 rounded-xl bg-elevated border flex flex-col items-center justify-center text-center"
+          :class="healthColor === 'success' ? 'border-success/40' : 'border-warning/40'"
         >
           <div
             class="text-4xl font-bold tabular-nums mb-1"
-            :class="healthColor === 'emerald'
-              ? 'text-emerald-700 dark:text-emerald-400'
-              : 'text-amber-700 dark:text-amber-400'"
+            :class="healthColor === 'success' ? 'text-success' : 'text-warning'"
           >
             {{ result.healthScore }}
           </div>
@@ -294,29 +290,6 @@ const recommendationColor = {
           </div>
         </div>
       </div>
-
-      <!-- Connect offer (COPY.md: Site report connect offer) -->
-      <UiCard variant="default">
-        <div class="flex items-start gap-3">
-          <UIcon name="i-heroicons-bolt" class="size-5 text-primary shrink-0 mt-0.5" />
-          <div>
-            <h3 class="font-semibold text-highlighted mb-1">
-              Improve your indexing
-            </h3>
-            <p class="text-sm text-muted mb-3">
-              Connect Google Search Console to see Google's verdict and reason for the URLs in your sitemaps. Request Indexing also sends new and changed pages to Bing and other search engines with IndexNow.
-            </p>
-            <div class="flex flex-wrap gap-3">
-              <UButton to="/pro/onboarding" color="primary" trailing-icon="i-heroicons-arrow-right">
-                Get started free
-              </UButton>
-              <UButton to="/tools/bulk-indexing-checker" variant="outline" color="neutral">
-                Check individual URLs
-              </UButton>
-            </div>
-          </div>
-        </div>
-      </UiCard>
 
       <ToolsToolFeedback
         tool-id="site-indexing-report"
