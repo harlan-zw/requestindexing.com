@@ -333,6 +333,36 @@ describe('dashboard reads publish independently', () => {
     expect(host.querySelector('[data-onboarding]')).toBeNull()
   })
 
+  // The 2026-12 partner audit: Sites that lost Search Console access gave the
+  // home no reconnect prompt, so their sync stopped unseen.
+  it('names each Site that lost Search Console access above the Site cards', async () => {
+    sites.value = [{ ...site('a'), permissionLost: true, accessLoss: 'permission_lost' }, site('b')]
+    engine.daily.mockResolvedValue(daily(42))
+    engine.indexing.mockResolvedValue(indexing)
+    const host = await mount()
+    const alert = [...host.querySelectorAll('[role="alert"]')].find(node => node.textContent?.includes('lost Search Console access'))
+    expect(alert?.textContent).toContain('1 Site lost Search Console access')
+    expect(alert?.textContent).toContain('a.example')
+    expect(alert?.textContent).not.toContain('b.example')
+    expect(alert?.textContent).toContain('Reconnect Google')
+  })
+
+  it('shows no access prompt when every Site has access', async () => {
+    engine.daily.mockResolvedValue(daily(42))
+    engine.indexing.mockResolvedValue(indexing)
+    const host = await mount()
+    expect(host.textContent).not.toContain('lost Search Console access')
+  })
+
+  it('leaves lost access to the reconnect banner when the whole grant is dead', async () => {
+    sessionState.value = { gscdumpConnected: true, gscdumpAccountStatus: 'reauth_required' }
+    sites.value = [{ ...site('a'), permissionLost: true, accessLoss: 'permission_lost' }]
+    engine.daily.mockResolvedValue(daily(42))
+    engine.indexing.mockResolvedValue(indexing)
+    const host = await mount()
+    expect(host.textContent).not.toContain('lost Search Console access')
+  })
+
   it('keeps the Connect Search Console card for a never-connected account with Sites', async () => {
     sessionState.value = { gscdumpConnected: false, gscdumpAccountStatus: null }
     engine.daily.mockResolvedValue(daily(42))

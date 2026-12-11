@@ -81,15 +81,24 @@ Object.assign(globalThis, {
 const { default: IndexNowPage } = await import('./indexnow.vue')
 const apps: ReturnType<typeof createApp>[] = []
 function configure(app: ReturnType<typeof createApp>) {
-  for (const name of ['ProPageStates', 'ProPageZone', 'UiCard', 'UBadge', 'UiSkeleton']) {
+  for (const name of ['ProPageStates', 'ProPageZone', 'UBadge', 'UiSkeleton']) {
     app.component(name, defineComponent({
       props: ['title'],
       setup: (props, { slots }) => () => h('div', [props.title, slots.default?.()]),
     }))
   }
+  app.component('UiCard', defineComponent({
+    props: ['title'],
+    setup: (props, { slots }) => () => h('div', [props.title, slots.header?.(), slots.default?.()]),
+  }))
+  app.component('UPopover', defineComponent({
+    setup: (_, { slots }) => () => h('div', [slots.default?.(), slots.content?.()]),
+  }))
   app.component('UButton', defineComponent({
-    props: ['to', 'label'],
-    setup: props => () => props.to ? h('a', { href: props.to }, props.label) : h('button', { type: 'button' }, props.label),
+    props: ['disabled', 'type', 'loading', 'to', 'label'],
+    setup: (props, { slots, attrs }) => () => props.to
+      ? h('a', { href: props.to, ...attrs }, slots.default?.() ?? props.label)
+      : h('button', { type: props.type || 'button', disabled: props.disabled, ...attrs }, slots.default?.() ?? props.label),
   }))
   app.component('UiStatusBadge', defineComponent({
     props: ['label', 'status'],
@@ -371,7 +380,7 @@ describe('indexNow page', () => {
     await nextTick()
     expect(errors).toEqual([])
     expect(host.textContent).toContain('No submission receipts yet')
-    expect([...host.querySelectorAll('a')].find(link => link.textContent?.includes('Submit to Google'))?.getAttribute('href')).toBe('/pro/dashboard/sites/kv1109/indexing/submit')
+    expect([...host.querySelectorAll('a')].find(link => link.textContent?.includes('All Submissions'))?.getAttribute('href')).toBe('/pro/dashboard/sites/kv1109/indexing/submissions')
   })
 
   it('requires verification before submission', async () => {
@@ -524,14 +533,13 @@ describe('indexNow page', () => {
   })
 
   // A Site has two ids. The engine id addresses gscdump; only the app id builds a route.
-  it('links back to Submissions and across to Submit to Google by the app Site id', () => {
+  it('links back to Submissions by the app Site id', () => {
     const host = mount()
     const links = [...host.querySelectorAll('a')]
       .filter(link => link.getAttribute('href')?.startsWith('/pro/'))
       .map(link => [link.textContent?.trim(), link.getAttribute('href')])
     expect(links).toEqual([
       ['All Submissions', '/pro/dashboard/sites/kv1109/indexing/submissions'],
-      ['Submit to Google', '/pro/dashboard/sites/kv1109/indexing/submit'],
     ])
   })
 

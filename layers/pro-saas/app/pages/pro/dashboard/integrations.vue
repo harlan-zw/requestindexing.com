@@ -160,11 +160,7 @@ const bingActionLoading = computed(() => !!bingCard.value
 
 <template>
   <div class="max-w-3xl">
-    <p class="text-sm text-muted">
-      Request Indexing reads your search data from these Integrations.
-    </p>
-
-    <section id="search-engines" class="mt-6">
+    <section id="search-engines">
       <UiSectionHeader title="Search engines" />
       <div class="mt-3 divide-y divide-default overflow-hidden rounded-xl border border-default bg-elevated">
         <IntegrationRow
@@ -185,21 +181,16 @@ const bingActionLoading = computed(() => !!bingCard.value
             />
           </template>
 
-          <p class="text-sm text-muted">
-            Impressions, clicks, and average position for every query and page Google serves. This is the
-            data behind Search Performance and Indexing.
-          </p>
           <!-- No property: the same state and the same three actions as
                Connect a Site. Its grant control is the only one in the row,
                so "Reconnect" never sits beside a second label for the same
                round trip (2026-10-01 replay, N9). -->
           <ProNoPropertyNotice
             v-if="gscNoProperty"
-            class="mt-3"
             :email="gscEmail"
             :gsc-return-to="INTEGRATIONS_ROUTE"
           />
-          <p v-else-if="gscState._tag === 'ready' && gscEmail" class="mt-2 text-sm break-words text-muted">
+          <p v-else-if="gscState._tag === 'ready' && gscEmail" class="text-sm break-words text-muted">
             {{ gscEmail }} grants access to your properties.
           </p>
           <UiAlert
@@ -268,11 +259,7 @@ const bingActionLoading = computed(() => !!bingCard.value
             />
           </template>
 
-          <p class="text-sm text-muted">
-            Bing's crawl activity and search performance for each Site. Use it when Google and Bing
-            disagree about your pages.
-          </p>
-          <p v-if="bingState._tag === 'unavailable' || bingState._tag === 'not-offered'" class="mt-2 text-sm text-muted">
+          <p v-if="bingState._tag === 'unavailable' || bingState._tag === 'not-offered'" class="text-sm text-muted">
             Request Indexing cannot link Bing for your account yet.
           </p>
           <ProBingIntegrationCard

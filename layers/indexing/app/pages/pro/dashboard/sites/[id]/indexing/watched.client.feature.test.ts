@@ -54,6 +54,13 @@ async function mount() {
     props: ['disabled', 'type'],
     setup: (props, { slots }) => () => h('button', { type: props.type ?? 'button', disabled: props.disabled }, slots.default?.()),
   }))
+  app.component('UPopover', defineComponent({
+    setup: (_, { slots }) => () => h('div', [slots.default?.(), slots.content?.()]),
+  }))
+  app.component('UButton', defineComponent({
+    props: ['disabled', 'type'],
+    setup: (props, { slots, attrs }) => () => h('button', { type: props.type ?? 'button', disabled: props.disabled, ...attrs }, slots.default?.()),
+  }))
   app.mount(element)
   apps.push(app)
   await nextTick()

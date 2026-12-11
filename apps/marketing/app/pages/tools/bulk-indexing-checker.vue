@@ -449,35 +449,6 @@ onMounted(() => {
       />
     </div>
 
-    <!-- Empty State -->
-    <div v-if="!result && !loading && !error" class="text-center py-10 text-muted">
-      <UIcon name="i-heroicons-queue-list" class="size-10 mx-auto mb-3 opacity-35" />
-      <p class="text-sm">
-        Paste URLs or enter a sitemap to check up to {{ BULK_CHECK_URL_LIMIT }} URLs at once.
-      </p>
-    </div>
-
-    <!-- Reading the result -->
-    <div class="mt-12">
-      <div class="p-6 rounded-xl bg-elevated border border-default">
-        <h2 class="font-title text-lg font-semibold text-highlighted mb-3">
-          Reading your results
-        </h2>
-        <p class="text-sm text-muted mb-3">
-          Indexed means the URL appeared in Google search results when the checker ran. For URLs that did not, the next step depends on the page. For ordinary pages, Google recommends <NuxtLink to="/request-indexing-google-search-console" class="font-semibold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary/60 transition-colors">
-            URL Inspection for a few URLs and a sitemap for many
-          </NuxtLink> through Search Console.
-        </p>
-        <p class="text-sm text-muted">
-          Job posting and livestream URLs can go through the Indexing API instead. The <NuxtLink to="/bulk-submit-urls-google-indexing-api" class="font-semibold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary/60 transition-colors">
-            bulk submission guide
-          </NuxtLink> shows how to send them and keep a result for each URL, and the <NuxtLink to="/google-indexing-api-quota" class="font-semibold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary/60 transition-colors">
-            quota guide
-          </NuxtLink> covers the daily limits.
-        </p>
-      </div>
-    </div>
-
     <ToolsToolFaq :faqs="faqs" />
 
     <ToolsToolRelatedLinks current-tool-id="bulk-indexing-checker" />

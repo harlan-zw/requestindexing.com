@@ -150,9 +150,6 @@ function fmtDate(s: string | null) {
 <template>
   <section class="space-y-3">
     <ProSectionHeader title="Connected accounts" icon="link" />
-    <p class="text-sm text-muted">
-      These sign-in methods open your Request Indexing account.
-    </p>
 
     <div v-if="pending" class="grid min-w-0 gap-3">
       <ProCard v-for="i in 2" :key="i" variant="default" size="sm" class="min-w-0">

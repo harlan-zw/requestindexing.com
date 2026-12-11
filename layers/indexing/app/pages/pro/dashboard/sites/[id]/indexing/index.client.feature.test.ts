@@ -32,6 +32,7 @@ const fixture = vi.hoisted(() => ({
   isRefused: false,
   isAwaitingLink: false,
   isPermissionLost: false,
+  accessLoss: null as 'permission_lost' | 'property_unverified' | null,
   siteSyncStatus: 'synced' as string | null,
   gscSyncStatus: 'syncing' as string | null,
   daysSynced: 0,
@@ -110,7 +111,7 @@ Object.assign(globalThis, {
     hold: ref(fixture.hold),
     gscStatusError: ref(fixture.lifecycleError),
     refreshGscStatus: refresh.status,
-    gscData: ref({ syncStatus: fixture.gscSyncStatus, daysSynced: fixture.daysSynced, sitemapStatus: fixture.sitemapPhase, indexingStatus: fixture.lifecyclePhase, permissionLost: fixture.isPermissionLost, indexing: { processing: fixture.processing, completed: fixture.completed } }),
+    gscData: ref({ syncStatus: fixture.gscSyncStatus, daysSynced: fixture.daysSynced, sitemapStatus: fixture.sitemapPhase, indexingStatus: fixture.lifecyclePhase, permissionLost: fixture.isPermissionLost, accessLoss: fixture.accessLoss, gscPropertyUrl: 'sc-domain:alpha.example', indexing: { processing: fixture.processing, completed: fixture.completed } }),
   }),
   useTeamPolicy: () => ({ can: () => true }),
   useProFetch: () => refresh.proFetch,
@@ -167,6 +168,7 @@ beforeEach(() => {
   fixture.isRefused = false
   fixture.isAwaitingLink = false
   fixture.isPermissionLost = false
+  fixture.accessLoss = null
   fixture.siteSyncStatus = 'synced'
   fixture.gscSyncStatus = 'syncing'
   fixture.daysSynced = 0
@@ -474,10 +476,29 @@ it('shows Waiting to link with Manage Sites instead of Connect Search Console wh
   expect(html).not.toContain('Search Console is not connected')
 })
 
-it('renders Search Console access lost as a UiAlert when permission is lost', async () => {
+it('renders Search Console access lost with Reconnect Google when permission is lost', async () => {
   fixture.isPermissionLost = true
+  fixture.accessLoss = 'permission_lost'
   const html = await render()
   expect(html).toContain('Search Console access lost')
+  expect(html).toContain('Reconnect Google')
+  expect(html).toContain('data-to="/auth/integrations/gsc/connect?returnTo=')
+  expect(html).toContain('Check again')
+})
+
+it('sends an unverified property to Search Console with no reconnect', async () => {
+  fixture.isPermissionLost = true
+  fixture.accessLoss = 'property_unverified'
+  const html = await render()
+  expect(html).toContain('Search Console property not verified')
+  expect(html).toContain('Open Search Console')
+  expect(html).not.toContain('Reconnect Google')
+})
+
+it('renders no access prompt for a healthy Site', async () => {
+  const html = await render()
+  expect(html).not.toContain('Search Console access lost')
+  expect(html).not.toContain('Search Console property not verified')
 })
 
 it('renders the full 4-stage funnel from site-wide diagnostics stages even when over 500 URLs exist', async () => {
