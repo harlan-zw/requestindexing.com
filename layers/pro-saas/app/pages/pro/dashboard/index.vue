@@ -7,6 +7,7 @@ import { fetchSites } from '~~/layers/core/app/composables/fetch'
 import { siteRosterLabels } from '~~/layers/core/app/utils/site-format'
 import { isOverviewReadTarget, overviewFleetRows, overviewSiteLabel, soleSiteLandingPath } from '#layers/pro-gsc/app/components/overview/overview-sites'
 import { overviewReadRange, overviewSiteClicks, overviewSnapshotCards } from '#layers/pro-gsc/app/components/overview/overview-snapshot'
+import ProFleetAccessAlert from '#layers/pro-gsc/app/components/overview/ProFleetAccessAlert.vue'
 import ProOverviewOnboardingCard from '#layers/pro-gsc/app/components/overview/ProOverviewOnboardingCard.vue'
 import ProOverviewSetupOffers from '#layers/pro-gsc/app/components/overview/ProOverviewSetupOffers.vue'
 import ProOverviewSiteCards from '#layers/pro-gsc/app/components/overview/ProOverviewSiteCards.vue'
@@ -146,6 +147,7 @@ useJobListener('sites/sync-finished', async ({ siteId }) => {
     </template>
 
     <template v-else-if="sites.length">
+      <ProFleetAccessAlert :sites="sites" />
       <ProOverviewOnboardingCard v-if="cardStep" :step="cardStep" />
       <ProOverviewSetupOffers :sites="sites" :target-site-id="setupTarget?.siteId ?? null" :site-setup="setupReads" />
       <ProOverviewSiteCards

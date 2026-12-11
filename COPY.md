@@ -340,6 +340,13 @@ They replace older SDK and report descriptions for these two issue types.
 | First sync failure | The first sync could not finish | Failed collection alert, when no day has synced. Also on the Site's Indexing page |
 | First sync failure help | Refresh status to check for changes. If the sync still fails, reconnect Google. | Failed collection alert, when no day has synced. An engine code in `lastError`, such as `registered-host-onboarding-failed`, is never shown |
 | First sync failure action | Reconnect Google | Failed collection alert, when no day has synced |
+| Site access lost | Search Console access lost | Site access alert on the Site's Indexing and Search Console pages, when gscdump reports `permission_lost` |
+| Site access lost help | Your Google account no longer has access to this property, so data collection stopped. Restore access in Search Console, or reconnect Google. Then check again. | Site access alert, `permission_lost` |
+| Site property unverified | Search Console property not verified | Site access alert, when gscdump reports `gsc_property_unverified`. No Reconnect Google action: a new grant does not restore it |
+| Site property unverified help | Your Google account is no longer a verified owner of this property, so data collection stopped. Verify the property in Search Console, or ask an owner for access. Then check again. | Site access alert, `gsc_property_unverified` |
+| Site access actions | Reconnect Google · Open Search Console · Check again | Site access alert. Reconnect Google only for `permission_lost`. Check again asks gscdump to re-check the property, then re-reads the Site |
+| Fleet access lost | {n} Site lost Search Console access · {n} Sites lost Search Console access | Dashboard home, above the Site cards. Hidden while the Search Console reconnect alert shows |
+| Fleet access lost help | Request Indexing cannot collect Search Console data for these Sites. Open a Site to see how to restore access. | Dashboard home access alert, with a link to each Site |
 | Search Console pages empty period | No page data was returned for this period. Try a wider date range. | Pages without rows or active filters |
 | Search Console queries empty period | No query data was returned for this period. Try a wider date range. | Queries without rows or active filters |
 | Search Console countries empty period | No country data was returned for this period. Try a wider date range. | Countries without rows or active filters |

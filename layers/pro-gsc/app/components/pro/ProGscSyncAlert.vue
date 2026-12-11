@@ -1,6 +1,6 @@
 <script lang="ts" setup>
-import { gscConsoleUrl } from '@gscdump/sdk/gsc-console-url'
-import { useProGscdump } from '#layers/pro-gsc/app/composables/useProGscdump'
+import ProSiteAccessAlert from '#layers/pro-gsc/app/components/pro/ProSiteAccessAlert.vue'
+import { siteAccessPrompt } from '#layers/pro-gsc/shared/site-access'
 import { describeSyncFailure, SYNC_FAILURE_COPY } from '#layers/pro-gsc/shared/sync-failure'
 import { useSite } from '#layers/pro-saas/app/composables/useSite'
 
@@ -10,8 +10,7 @@ const props = defineProps<{
 
 const { data: status, refresh, fetchStatus, isNotConnected, isTokenRevoked, isPermissionLost, hasError, hasSyncError } = useProGscStatus(() => props.siteId)
 const { site } = useSite()
-const { recoverSitePermission } = useProGscdump()
-const toast = useToast()
+const gscdumpSiteId = computed(() => site.value?.gscdumpSiteId ?? null)
 
 const syncFailure = computed(() => describeSyncFailure({
   daysSynced: status.value?.daysSynced ?? 0,
@@ -21,31 +20,19 @@ const syncFailure = computed(() => describeSyncFailure({
 const route = useRoute()
 const reconnectHref = computed(() => `/auth/integrations/gsc/connect?returnTo=${encodeURIComponent(route.fullPath)}`)
 
-const consoleUrl = computed(() => {
-  const resource = status.value?.gscSiteUrl || status.value?.gscdumpSiteUrl
-  return resource ? gscConsoleUrl({ siteLabel: resource, resource: 'performance' }) : 'https://search.google.com/search-console'
-})
+// Lost access outranks every other alert: a retry cannot succeed until the
+// reader restores it, and the prompt names the fix for its cause.
+const accessPrompt = computed(() => isPermissionLost.value
+  ? siteAccessPrompt({
+      loss: status.value?.accessLoss ?? 'permission_lost',
+      returnTo: route.fullPath,
+      gscProperty: status.value?.gscPropertyUrl || status.value?.gscSiteUrl || status.value?.gscdumpSiteUrl,
+    })
+  : null)
 
 const isRefreshing = ref(false)
 async function handleRefresh() {
   isRefreshing.value = true
-  await refresh()
-  isRefreshing.value = false
-}
-
-async function handleRecoverPermission() {
-  const gscdumpSiteId = site.value?.gscdumpSiteId
-  if (!gscdumpSiteId)
-    return
-  isRefreshing.value = true
-  const result = await recoverSitePermission({ params: { siteId: gscdumpSiteId } }, true)
-    .catch(e => ({ success: false, message: e?.data?.message || 'Recovery failed. Try again in a moment.' } as const))
-  if (result.success) {
-    toast.add({ title: 'Permission restored', description: result.message, color: 'success' })
-  }
-  else {
-    toast.add({ title: 'Still no access', description: result.message, color: 'error' })
-  }
   await refresh()
   isRefreshing.value = false
 }
@@ -57,39 +44,14 @@ function reconnectGoogle() {
 </script>
 
 <template>
-  <!-- Permission lost on the GSC property itself (user removed from the property in GSC) -->
-  <ProAlert
-    v-if="isPermissionLost"
-    color="error"
-    icon="i-lucide-shield-off"
-    title="Search Console access lost"
-    description="Your Google account no longer has access to this property in Search Console. Re-verify or ask the owner to grant access, then retry."
-  >
-    <template #action>
-      <div class="flex items-center gap-2">
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="subtle"
-          icon="i-lucide-external-link"
-          :to="consoleUrl"
-          target="_blank"
-        >
-          Open Search Console
-        </UButton>
-        <UButton
-          size="xs"
-          color="neutral"
-          variant="ghost"
-          icon="i-lucide-refresh-cw"
-          :loading="isRefreshing || fetchStatus === 'pending'"
-          @click="handleRecoverPermission"
-        >
-          Retry
-        </UButton>
-      </div>
-    </template>
-  </ProAlert>
+  <!-- Search Console access lost: permission removed, or the property is no longer verified -->
+  <ProSiteAccessAlert
+    v-if="accessPrompt"
+    :prompt="accessPrompt"
+    :gscdump-site-id="gscdumpSiteId"
+    :checking="isRefreshing || fetchStatus === 'pending'"
+    @checked="handleRefresh"
+  />
 
   <!-- Token revoked -->
   <ProAlert

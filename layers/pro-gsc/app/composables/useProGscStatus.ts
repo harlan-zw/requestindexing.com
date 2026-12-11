@@ -1,12 +1,14 @@
 import type { SiteHoldReason } from '@gscdump/contracts'
 import type { MaybeRefOrGetter, Ref } from 'vue'
 import type { PartnerLifecycleSite } from '../../shared/gscdump-api'
+import type { SiteAccessLoss } from '../../shared/site-access'
 import { classifyGscError } from '@gscdump/sdk/gsc-error'
 import { lifecycleSiteToSyncStatus } from '@gscdump/sdk/lifecycle'
 import { useDocumentVisibility, useTimeoutFn } from '@vueuse/core'
 import { computed, effectScope, getCurrentInstance, getCurrentScope, onMounted, onScopeDispose, ref, shallowRef, toValue, watch } from 'vue'
 import { useProSiteInjection } from '#layers/pro-saas/app/composables/useProSiteInjection'
 import { hasUsableGoogleGrant } from '#layers/pro-saas/shared/onboarding'
+import { siteAccessLoss } from '../../shared/site-access'
 import { useGscInvalidationMap } from '../internal/composables/useGscInvalidation'
 import { useGscQueryIdentity } from './useGscQueryIdentity'
 
@@ -30,6 +32,8 @@ interface GscSyncStatus {
   gscPropertyUrl: string | null
   syncStatus: 'pending' | 'syncing' | 'synced' | 'error' | 'idle'
   permissionLost?: boolean
+  /** How the Site lost Search Console access, or null when it has access. */
+  accessLoss?: SiteAccessLoss | null
   oldestDateSynced: string | null
   newestDateSynced: string | null
   lastSyncAt: number | null
@@ -132,7 +136,8 @@ async function readSyncStatus(proFetch: ReturnType<typeof useProFetch>, siteId: 
     return {
       gscPropertyUrl: lifecycleSite.gscPropertyUrl ?? null,
       syncStatus,
-      permissionLost: lifecycleSite.latestError?.code === 'permission_lost',
+      permissionLost: siteAccessLoss(lifecycleSite.latestError) !== null,
+      accessLoss: siteAccessLoss(lifecycleSite.latestError),
       oldestDateSynced: lifecycleStatus.oldestDateSynced,
       newestDateSynced: lifecycleStatus.newestDateSynced,
       lastSyncAt: lifecycleStatus.lastSyncAt,
@@ -359,6 +364,7 @@ export function useProGscStatus(siteId: MaybeRefOrGetter<string>) {
         gscdumpSiteUrl: site.value.gscdumpSiteUrl,
         syncStatus: null,
         permissionLost: false,
+        accessLoss: null as SiteAccessLoss | null,
         syncProgress: null,
         oldestDate: null,
         newestDate: null,
@@ -388,6 +394,7 @@ export function useProGscStatus(siteId: MaybeRefOrGetter<string>) {
       gscdumpSiteUrl: site.value.gscdumpSiteUrl,
       syncStatus: syncData.value.syncStatus,
       permissionLost: !!syncData.value.permissionLost,
+      accessLoss: syncData.value.accessLoss ?? (syncData.value.permissionLost ? 'permission_lost' : null),
       syncProgress: { percent: syncData.value.progress, completed: syncData.value.daysSynced, total: syncData.value.daysAvailable },
       oldestDate: syncData.value.oldestDateSynced,
       newestDate: syncData.value.newestDateSynced,

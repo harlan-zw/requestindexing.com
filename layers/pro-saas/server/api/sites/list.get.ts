@@ -11,6 +11,7 @@
 import type { SiteFleetRow } from '~~/layers/core/app/types'
 import { and, eq } from 'drizzle-orm'
 import { RENDER_PATH_TIMEOUT_MS, useGscdumpClient } from '#layers/pro-gsc/server/utils/gscdump-client'
+import { siteAccessLoss } from '#layers/pro-gsc/shared/site-access'
 import { sites } from '#layers/pro-saas/server/database'
 import { readCallerGscdumpUserId } from '#layers/pro-saas/server/utils/caller-rows'
 import { defineProApiHandler, getProLogger } from '#layers/pro-saas/server/utils/handler'
@@ -43,6 +44,7 @@ export default defineProApiHandler({ team: true }, async ({ team: ctx, event }) 
     activityUnavailable: lifecycleRead._tag === 'Unavailable',
     sites: rows.map(({ site }): SiteFleetRow => {
       const lifecycleSite = lifecycleSiteFor(lifecycle, site.gscdumpSiteId, site.domain ?? site.property)
+      const accessLoss = siteAccessLoss(lifecycleSite?.latestError)
       return {
         siteId: site.publicId,
         domain: site.domain,
@@ -59,8 +61,10 @@ export default defineProApiHandler({ team: true }, async ({ team: ctx, event }) 
         hold: lifecycleSite?.hold ?? null,
         lastSynced: site.lastSynced,
         // Read live from the lifecycle, never mirrored onto `sites`. With no
-        // lifecycle they report no signal rather than a guess.
-        permissionLost: lifecycleSite?.latestError?.code === 'permission_lost',
+        // lifecycle they report no signal rather than a guess. An unverified
+        // property is lost access too: a retry cannot succeed for it either.
+        permissionLost: accessLoss !== null,
+        accessLoss,
         syncedRange: lifecycleSite?.analytics.syncedRange ?? { oldest: null, newest: null },
       }
     }),

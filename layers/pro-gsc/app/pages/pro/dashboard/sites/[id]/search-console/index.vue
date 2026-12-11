@@ -7,6 +7,7 @@ import ProCardGsc from '#layers/pro-gsc/app/components/pro/ProCardGsc.vue'
 import ProGscReadError from '#layers/pro-gsc/app/components/pro/ProGscReadError.vue'
 import ProGscSurfaceBar from '#layers/pro-gsc/app/components/pro/ProGscSurfaceBar.vue'
 import ProQueryLabel from '#layers/pro-gsc/app/components/pro/ProQueryLabel.vue'
+import ProSiteAccessAlert from '#layers/pro-gsc/app/components/pro/ProSiteAccessAlert.vue'
 import ProSiteHoldCard from '#layers/pro-gsc/app/components/pro/ProSiteHoldCard.vue'
 import { periodToDateRange } from '#layers/pro-gsc/app/composables/useGscPeriod'
 import { useGscQueryIdentity } from '#layers/pro-gsc/app/composables/useGscQueryIdentity'
@@ -26,6 +27,7 @@ import { deriveUrlBrandKeywords } from '#layers/pro-gsc/shared/brand-queries'
 import { canonicalQueryKey } from '#layers/pro-gsc/shared/canonical-query'
 import { overviewLead } from '#layers/pro-gsc/shared/overview-lead'
 import { isBrandTerm } from '#layers/pro-gsc/shared/query-display'
+import { siteAccessPrompt } from '#layers/pro-gsc/shared/site-access'
 
 // Per-Site Search Console Overview, ported from nuxtseo.com's
 // `search-console/index.vue`. Dropped against upstream: the browser analyzer
@@ -39,8 +41,26 @@ definePageMeta({
   icon: 'i-lucide-layout-dashboard',
 })
 
-const { siteId, site, siteName, siteStatus, gscdumpSiteId, isProcessing, isReady, isFullySynced, isNotConnected, isLifecycleSettled, hold, gscData, gscStatusError, refreshGscStatus } = useSite('Search Console')
+const { siteId, site, siteName, siteStatus, gscdumpSiteId, isProcessing, isReady, isFullySynced, isNotConnected, isPermissionLost, isLifecycleSettled, hold, gscData, gscStatusError, refreshGscStatus } = useSite('Search Console')
 const route = useRoute()
+// Lost Search Console access stops collection. The prompt names the fix.
+const accessPrompt = computed(() => isPermissionLost?.value
+  ? siteAccessPrompt({
+      loss: gscData.value?.accessLoss ?? 'permission_lost',
+      returnTo: route.fullPath,
+      gscProperty: gscData.value?.gscPropertyUrl || site.value?.gscdumpSiteUrl,
+    })
+  : null)
+const checkingAccess = ref(false)
+async function checkAccess() {
+  checkingAccess.value = true
+  try {
+    await refreshGscStatus()
+  }
+  finally {
+    checkingAccess.value = false
+  }
+}
 const toast = useToast()
 const teamPolicy = useTeamPolicy(() => site.value?.teamId)
 const canManageSites = computed(() => teamPolicy.can('manage-sites'))
@@ -514,6 +534,8 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
       <!-- The shared control strip owns period, comparison, search type, chart
            metrics and the Brand and Questions facets. Country and Device stay
            off: a per-Site breakdown cannot cross-filter by them. -->
+      <ProSiteAccessAlert v-if="accessPrompt" :prompt="accessPrompt" :gscdump-site-id="gscdumpSiteId" :checking="checkingAccess" @checked="checkAccess" />
+
       <ProGscSurfaceBar v-if="searchState._tag === 'Ready'" surface="overview" :site-id="siteId" />
 
       <UiAlert v-if="gscData?.syncStatus === 'syncing' && gscData.syncProgress" status="info" :title="`Syncing ${Math.round(gscData.syncProgress.percent)}%`">

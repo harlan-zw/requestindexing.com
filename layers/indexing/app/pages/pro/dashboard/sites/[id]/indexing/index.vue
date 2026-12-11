@@ -25,6 +25,7 @@ import { diagnoseIndexing } from '#layers/indexing/shared/indexing-diagnosis'
 import { detectCrossHostSitemapTarget } from '#layers/indexing/shared/sitemap-error'
 import ProSiteSetupOffers from '#layers/pro-gsc/app/components/overview/ProSiteSetupOffers.vue'
 import ProGscSyncAlert from '#layers/pro-gsc/app/components/pro/ProGscSyncAlert.vue'
+import ProSiteAccessAlert from '#layers/pro-gsc/app/components/pro/ProSiteAccessAlert.vue'
 import ProSiteHoldCard from '#layers/pro-gsc/app/components/pro/ProSiteHoldCard.vue'
 import {
   useProGscdump,
@@ -34,6 +35,7 @@ import {
   useProGscdumpSitemaps,
 } from '#layers/pro-gsc/app/composables/useProGscdump'
 import { SITE_LINK_REFUSED, SITE_NOT_LINKED_LABEL } from '#layers/pro-gsc/shared/entitlement-copy'
+import { siteAccessPrompt } from '#layers/pro-gsc/shared/site-access'
 import { SITES_ROUTE } from '#layers/pro-saas/shared/site-lookup'
 import ProFirstSiteReport from '../../../../../../components/ProFirstSiteReport.vue'
 
@@ -48,6 +50,15 @@ const isRefused = computed(() => Boolean(siteIsRefused?.value || (!gscdumpSiteId
 const isAwaitingLink = computed(() => Boolean(siteIsAwaitingLink?.value && !isRefused.value && !gscdumpSiteId.value))
 const isPermissionLost = computed(() => Boolean(siteIsPermissionLost?.value || gscData.value?.permissionLost))
 const route = useRoute()
+// The fix depends on the cause: Reconnect Google for lost permission, Search
+// Console for a property that is no longer verified.
+const accessPrompt = computed(() => isPermissionLost.value
+  ? siteAccessPrompt({
+      loss: gscData.value?.accessLoss ?? 'permission_lost',
+      returnTo: route.fullPath,
+      gscProperty: gscData.value?.gscPropertyUrl || site.value?.gscdumpSiteUrl,
+    })
+  : null)
 const reconnectHref = computed(() => `/auth/integrations/gsc/connect?returnTo=${encodeURIComponent(route.fullPath)}`)
 const signInHref = computed(() => `/login?redirect=${encodeURIComponent(route.fullPath)}`)
 const proFetch = useProFetch()
@@ -704,20 +715,8 @@ const overviewErrorAction = computed(() => overviewErrorView.value?.actionLabel 
     <template v-else>
       <!-- Blocking alerts come first: each names what stops this page, so the
            Setup offers never sit above them. -->
-      <div v-if="isPermissionLost" class="mb-6">
-        <UiAlert
-          status="error"
-          icon="caution"
-          title="Search Console access lost"
-          description="Your Google account no longer has access to this property in Search Console. Restore access in Search Console, then retry."
-          data-testid="indexing-permission-lost-alert"
-        >
-          <template #action>
-            <UiButton purpose="secondary" size="xs" class="min-h-11" :loading="retryingOverview" :disabled="retryingOverview" @click="retryOverview">
-              Retry
-            </UiButton>
-          </template>
-        </UiAlert>
+      <div v-if="accessPrompt" class="mb-6" data-testid="indexing-permission-lost-alert">
+        <ProSiteAccessAlert :prompt="accessPrompt" :gscdump-site-id="gscdumpSiteId" :checking="retryingOverview" @checked="retryOverview" />
       </div>
       <div v-if="syncFailed" class="mb-6" data-testid="indexing-sync-alert">
         <ProGscSyncAlert :site-id="siteId" />
