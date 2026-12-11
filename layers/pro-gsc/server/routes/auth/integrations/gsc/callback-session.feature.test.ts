@@ -24,6 +24,9 @@ beforeEach(() => {
   vi.stubGlobal('useDrizzle', () => ({}))
   vi.stubGlobal('getUserSession', async () => state.session)
   vi.stubGlobal('setUserSession', state.setUserSession)
+  vi.stubGlobal('replaceUserSession', async (_event: unknown, session: typeof state.session) => {
+    state.session = session
+  })
   vi.stubGlobal('useRuntimeConfig', () => ({ oauth: { google: { clientId: 'client', clientSecret: 'secret' } } }))
   vi.stubGlobal('getRequestHeader', () => 'request.test')
   vi.stubGlobal('createError', createError)
@@ -34,7 +37,7 @@ beforeEach(() => {
 })
 
 // The callback records a stop after the response, through `waitUntil`.
-const event = { waitUntil: (work: Promise<unknown>) => work } as never
+const event = { waitUntil: (work: Promise<unknown>) => work, res: { headers: new Headers(), errHeaders: new Headers() } } as never
 const WIZARD = '/pro/dashboard/onboarding?step=sites'
 const pending = { googleOauthState: 'expected', googleOauthReturnTo: WIZARD, googleOauthAttempt: 'attempt-1' }
 
