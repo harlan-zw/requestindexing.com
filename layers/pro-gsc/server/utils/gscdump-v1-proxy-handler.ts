@@ -4,7 +4,7 @@
 // `/api/_gscdump/[surface]/v1/[...path]` route.
 import type { HttpV1OperationDefinition } from '@gscdump/contracts/v1/http'
 import type { H3Event } from 'nitro/h3'
-import type { GscdumpV1ProxyOperation } from '#layers/pro-gsc/server/internal/gscdump-v1-browser-proxy'
+import type { BingConsentBinding, GscdumpV1ProxyOperation } from '#layers/pro-gsc/server/internal/gscdump-v1-browser-proxy'
 import type { Caller } from '#layers/pro-saas/shared/caller'
 import process from 'node:process'
 import { AGENT_REQUEST_HEADERS } from '@gscdump/contracts'
@@ -15,12 +15,14 @@ import { teamSites } from '~~/layers/core/server/db/schema'
 import { readProFeatureFlags } from '#layers/pro-features/shared/manifest'
 import {
   extractSiteIndexingEvidenceObservation,
+  isBingAuthorizationStart,
   isSiteIndexingEvidenceOperation,
   resolveGscdumpV1ProxyOperation,
   selectGscdumpV1ProxyBody,
   selectGscdumpV1ProxyTarget,
   selectGscdumpV1SiteAccess,
 } from '#layers/pro-gsc/server/internal/gscdump-v1-browser-proxy'
+import { startBingBrowserBinding } from '#layers/pro-gsc/server/utils/bing-browser-binding'
 import { assertGscdumpBrowserUnsafeMethodOrigin } from '#layers/pro-gsc/server/utils/gscdump-browser-origin'
 import { useGscdumpClient } from '#layers/pro-gsc/server/utils/gscdump-client'
 import { getGscdumpApiUrl } from '#layers/pro-gsc/server/utils/gscdump-origin'
@@ -86,6 +88,7 @@ async function proxyBody(
   event: H3Event,
   operation: GscdumpV1ProxyOperation,
   descriptor: HttpV1OperationDefinition,
+  bingConsent: BingConsentBinding | undefined,
 ): Promise<string | undefined> {
   if (operation.operation.method === 'GET') {
     const contentLength = getRequestHeader(event, 'content-length')
@@ -97,8 +100,9 @@ async function proxyBody(
 
   const raw = await readBody<unknown>(event)
   // The host sets a realtime ticket's origin and a Bing authorization's return
-  // URL. The browser may send `{}` for those, and cannot choose either value.
-  const policy = selectGscdumpV1ProxyBody(operation, raw, { origin: getRequestURL(event).origin })
+  // URL and challenge. The browser may send `{}` for those, and cannot choose
+  // any of them.
+  const policy = selectGscdumpV1ProxyBody(operation, raw, { origin: getRequestURL(event).origin, bingConsent })
   if (policy._tag === 'Err')
     throw createError({ statusCode: 400, statusMessage: 'invalid_request' })
   const candidate = policy.body
@@ -130,6 +134,66 @@ function sanitizeUpstreamResponse(response: Response): Response {
   })
 }
 
+/**
+ * Prove the caller may reach the engine Site `siteId` through this app: a
+ * local Site with that id in a Team the caller can read, or write for a
+ * mutation, whose registered host gscdump confirms. Throws 403, 404, or 503.
+ */
+export async function requireGscdumpV1SiteAccess(input: {
+  db: ReturnType<typeof useDrizzle>
+  caller: Caller
+  siteId: string
+  requiresWrite: boolean
+}): Promise<void> {
+  const { db, caller, siteId, requiresWrite } = input
+  const teamOwner = alias(users, 'scope_team_owner')
+  const siteOwner = alias(users, 'scope_site_owner')
+  const rows = await db.select({
+    localSiteId: sites.id,
+    domain: sites.domain,
+    property: sites.property,
+    upstreamTeamId: teams.gscdumpTeamId,
+    teamPrincipalId: sql<string | null>`${teamOwner.gscdumpUserId}`.as('team_principal_id'),
+    sitePrincipalId: sql<string | null>`${siteOwner.gscdumpUserId}`.as('site_principal_id'),
+    owningTeamId: sql<number>`${sites.teamId}`.as('owning_team_id'),
+    linkedTeamId: sql<number | null>`${teamSites.teamId}`.as('linked_team_id'),
+  })
+    .from(sites)
+    .leftJoin(teamSites, eq(teamSites.siteId, sites.id))
+    .leftJoin(teams, eq(teams.teamId, sites.teamId))
+    .leftJoin(teamOwner, eq(teamOwner.userId, teams.ownerId))
+    .leftJoin(siteOwner, eq(siteOwner.userId, sites.ownerId))
+    .where(eq(sites.gscdumpSiteId, siteId))
+    .all()
+
+  const site = rows.length
+    ? {
+        teamIds: [...new Set([
+          rows[0]!.owningTeamId,
+          ...rows.flatMap(row => row.linkedTeamId !== null ? [row.linkedTeamId] : []),
+        ])],
+      }
+    : null
+
+  const access = selectGscdumpV1SiteAccess(caller, site, requiresWrite)
+  if (access._tag === 'site_not_found')
+    throw createError({ statusCode: 404, statusMessage: 'not_found' })
+  if (access._tag === 'forbidden')
+    throw createError({ statusCode: 403, statusMessage: 'forbidden' })
+  // An engine id can appear in another Team's mirror. Prove only the local
+  // Sites this caller can read, after the existing authorization check.
+  const visibleSites = [...new Map(rows.filter(row => selectGscdumpV1SiteAccess(caller, {
+    teamIds: [row.owningTeamId, ...(row.linkedTeamId === null ? [] : [row.linkedTeamId])],
+  }, false)._tag === 'allowed').map(row => [row.localSiteId, row])).values()]
+  // A browser fence refuses promptly instead of waiting through SDK retries.
+  const gscdump = useGscdumpClient({ attempts: 1 })
+  const linkedSites = await Promise.all(visibleSites.map(async site => ({
+    ...site,
+    principalIds: [...await registeredSiteTeamPrincipals(db, site.owningTeamId), ...[site.teamPrincipalId, site.sitePrincipalId].filter((id): id is string => !!id)],
+  })))
+  await assertRegisteredGscSiteScope(siteId, linkedSites, id => gscdump.getRegisteredHostIdentity(id))
+}
+
 export async function handleGscdumpV1BrowserProxy(input: {
   event: H3Event
   db: ReturnType<typeof useDrizzle>
@@ -155,54 +219,8 @@ export async function handleGscdumpV1BrowserProxy(input: {
   const target = selectGscdumpV1ProxyTarget(operation, credentialRow?.userId ?? null)
   if (target._tag === 'self-missing')
     return missingCredentialResponse(event)
-  if (target._tag === 'site') {
-    const teamOwner = alias(users, 'scope_team_owner')
-    const siteOwner = alias(users, 'scope_site_owner')
-    const rows = await db.select({
-      localSiteId: sites.id,
-      domain: sites.domain,
-      property: sites.property,
-      upstreamTeamId: teams.gscdumpTeamId,
-      teamPrincipalId: sql<string | null>`${teamOwner.gscdumpUserId}`.as('team_principal_id'),
-      sitePrincipalId: sql<string | null>`${siteOwner.gscdumpUserId}`.as('site_principal_id'),
-      owningTeamId: sql<number>`${sites.teamId}`.as('owning_team_id'),
-      linkedTeamId: sql<number | null>`${teamSites.teamId}`.as('linked_team_id'),
-    })
-      .from(sites)
-      .leftJoin(teamSites, eq(teamSites.siteId, sites.id))
-      .leftJoin(teams, eq(teams.teamId, sites.teamId))
-      .leftJoin(teamOwner, eq(teamOwner.userId, teams.ownerId))
-      .leftJoin(siteOwner, eq(siteOwner.userId, sites.ownerId))
-      .where(eq(sites.gscdumpSiteId, target.siteId))
-      .all()
-
-    const site = rows.length
-      ? {
-          teamIds: [...new Set([
-            rows[0]!.owningTeamId,
-            ...rows.flatMap(row => row.linkedTeamId !== null ? [row.linkedTeamId] : []),
-          ])],
-        }
-      : null
-
-    const access = selectGscdumpV1SiteAccess(caller, site, target.requiresWrite)
-    if (access._tag === 'site_not_found')
-      throw createError({ statusCode: 404, statusMessage: 'not_found' })
-    if (access._tag === 'forbidden')
-      throw createError({ statusCode: 403, statusMessage: 'forbidden' })
-    // An engine id can appear in another Team's mirror. Prove only the local
-    // Sites this caller can read, after the existing authorization check.
-    const visibleSites = [...new Map(rows.filter(row => selectGscdumpV1SiteAccess(caller, {
-      teamIds: [row.owningTeamId, ...(row.linkedTeamId === null ? [] : [row.linkedTeamId])],
-    }, false)._tag === 'allowed').map(row => [row.localSiteId, row])).values()]
-    // A browser fence refuses promptly instead of waiting through SDK retries.
-    const gscdump = useGscdumpClient({ attempts: 1 })
-    const linkedSites = await Promise.all(visibleSites.map(async site => ({
-      ...site,
-      principalIds: [...await registeredSiteTeamPrincipals(db, site.owningTeamId), ...[site.teamPrincipalId, site.sitePrincipalId].filter((id): id is string => !!id)],
-    })))
-    await assertRegisteredGscSiteScope(target.siteId, linkedSites, id => gscdump.getRegisteredHostIdentity(id))
-  }
+  if (target._tag === 'site')
+    await requireGscdumpV1SiteAccess({ db, caller, siteId: target.siteId, requiresWrite: target.requiresWrite })
 
   const apiKey = credentialRow?.apiKey ?? null
   if (!apiKey)
@@ -216,7 +234,12 @@ export async function handleGscdumpV1BrowserProxy(input: {
   const upstream = new URL(`${getGscdumpApiUrl(event)}/${operation.surface.name}/v1/${target.path}`)
   upstream.search = proxyQuery(event, descriptor).toString()
 
-  const body = await proxyBody(event, operation, descriptor)
+  // gscdump ADR-0049: bind a Bing consent to this browser before it leaves.
+  // The verifier stays in this browser's session; gscdump gets its challenge.
+  const bingConsent = target._tag === 'site' && isBingAuthorizationStart(operation)
+    ? await startBingBrowserBinding(event, target.siteId)
+    : undefined
+  const body = await proxyBody(event, operation, descriptor, bingConsent)
 
   const requestId = String(event.context.requestId ?? crypto.randomUUID())
   const response = await fetch(upstream, {
