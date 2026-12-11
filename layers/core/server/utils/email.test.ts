@@ -38,6 +38,18 @@ describe('createEmailSender', () => {
     }])
   })
 
+  it('throws outside dev when the Worker has no EMAIL binding, so the caller retries', async () => {
+    const send = createEmailSender({ binding: undefined, dev: false })
+
+    await expect(send({ to: 'ada@example.test', subject: 'Hello', textBody: 'Body\n' })).rejects.toThrow('The EMAIL binding is not set')
+  })
+
+  it('reports NotConfigured on a dev server without the binding', async () => {
+    const send = createEmailSender({ binding: undefined, dev: true })
+
+    expect(await send({ to: 'ada@example.test', subject: 'Hello', textBody: 'Body\n' })).toEqual({ _tag: 'NotConfigured' })
+  })
+
   it('throws when Cloudflare refuses, so a caller such as the drip retries', async () => {
     const send = createEmailSender({
       binding: { send: () => Promise.reject(new Error('Email Service unavailable')) },

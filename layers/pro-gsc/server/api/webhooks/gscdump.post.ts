@@ -128,7 +128,8 @@ async function applyDelivery(event: H3Event, envelope: CanonicalWebhookEnvelope)
     // Dev observability: a local run sends nothing.
     if (outcome._tag === 'Skipped')
       console.warn(`[webhooks/gscdump] allowance email not sent (${outcome.reason})`)
-    // wrangler.toml declares the binding, so only a dev server lands here. The notice is acknowledged and not retried.
+    // Only a dev server lands here. A deployed Worker without the binding
+    // throws, so the claim goes back and gscdump's retry sends the notice.
     if (outcome._tag === 'NotConfigured')
       logWarn('email.not_configured', new Error('The EMAIL binding is not set'), { stage: 'allowance_notice' })
     return { ok: true, notice: outcome }

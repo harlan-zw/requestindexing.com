@@ -18,9 +18,10 @@ export interface OutgoingEmail {
 }
 
 /**
- * What the mailer did. `NotConfigured` is an error value: the Worker has no
- * `EMAIL` binding, so nothing was sent. A Cloudflare refusal still throws,
- * because a caller such as the drip retries on it.
+ * What the mailer did. `NotConfigured` means a dev server has no `EMAIL`
+ * binding, so nothing was sent. A deployed Worker without the binding throws
+ * instead, like a Cloudflare refusal, so every caller retries or reports a
+ * failure rather than dropping the email.
  */
 export type EmailSendResult
   = | { _tag: 'Sent' }
@@ -42,10 +43,12 @@ export const EMAIL_FROM = { email: 'harlan@requestindexing.com', name: 'Harlan f
 
 export function createEmailSender(deps: EmailSenderDeps): (message: OutgoingEmail) => Promise<EmailSendResult> {
   return async (message) => {
-    // Checked before the dev skip, so a dev server reports the same missing
-    // binding a misconfigured deploy would.
-    if (!deps.binding)
-      return { _tag: 'NotConfigured' }
+    // Checked before the dev skip, so a dev server reports a missing binding.
+    if (!deps.binding) {
+      if (deps.dev)
+        return { _tag: 'NotConfigured' }
+      throw new Error('The EMAIL binding is not set')
+    }
     if (deps.dev)
       return { _tag: 'Skipped', reason: 'dev' }
     await deps.binding.send({
