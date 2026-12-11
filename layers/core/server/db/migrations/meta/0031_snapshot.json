@@ -557,6 +557,14 @@
             "created_at"
           ],
           "isUnique": false
+        },
+        "feedback_status_created_idx": {
+          "name": "feedback_status_created_idx",
+          "columns": [
+            "status",
+            "created_at"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {

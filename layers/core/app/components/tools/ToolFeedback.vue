@@ -12,7 +12,7 @@ const props = defineProps<{
 }>()
 
 // Defer persisted read until mount so SSR and initial hydration match.
-const hidden = useSessionStorage('ri-tool-feedback-hidden', false, { initOnMounted: true })
+const hidden = useSessionStorage(() => `ri-tool-feedback-hidden:${props.toolId}`, false, { initOnMounted: true })
 
 const thumbStatus = ref<false | 'loading' | 'submitted'>(false)
 const commentStatus = ref<false | 'loading' | 'submitted'>(false)
@@ -119,7 +119,7 @@ async function onSubmit(event: FormSubmitEvent<CommentFeedbackSchemaOutput>) {
     <div v-if="thumbStatus === 'submitted' && thumbsResponse?.thumbs === 'down' && commentStatus !== 'submitted'" class="mt-4 pt-4 border-t border-default">
       <UForm :schema="CommentFeedbackSchema" :state="state" class="space-y-3" :validate-on="['change']" @submit="onSubmit">
         <UFormField label="What could be better?" name="comment">
-          <UTextarea v-model="state.comment" placeholder="Tell us what was missing or confusing…" class="w-full" :rows="2" />
+          <UTextarea v-model="state.comment" placeholder="Tell us what was missing or confusing…" class="w-full" :rows="2" :maxlength="2000" />
         </UFormField>
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
           <UButton type="submit" size="xs" color="primary" :loading="commentStatus === 'loading'" class="min-h-11 w-full justify-center sm:min-h-0 sm:w-auto">

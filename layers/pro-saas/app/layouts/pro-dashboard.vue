@@ -13,6 +13,7 @@
 // and `#mobile`, so the desktop rail and the drawer cannot diverge. Scope
 // decides which body, not which shell: a Site in the route, or an account with
 // exactly one Site, gets the Site nav; anything wider gets the fleet roster.
+import type { FeedbackDrawerContext } from '@nuxtseo/pro-shell/shared/feedback'
 import type { ProNavSite } from '#layers/pro-features/app/composables/useProSingleSiteNav'
 import type { SiteLookup, SiteResource } from '#layers/pro-saas/shared/site-lookup'
 import ProShellCommandPalette from '@nuxtseo/pro-shell/app/components/ProShellCommandPalette.vue'
@@ -25,6 +26,7 @@ import ProShellSidebarHeader from '@nuxtseo/pro-shell/app/components/ProShellSid
 import ProShellSiteSwitcher from '@nuxtseo/pro-shell/app/components/ProShellSiteSwitcher.vue'
 import ProShellUserMenu from '@nuxtseo/pro-shell/app/components/ProShellUserMenu.vue'
 import { useProShellRoute } from '@nuxtseo/pro-shell/app/composables/useProShellRoute'
+import { useEventListener } from '@vueuse/core'
 import { fetchSites } from '~~/layers/core/app/composables/fetch'
 import { parseGscConnectReturn } from '#layers/pro-gsc/shared/gsc-grant'
 import { projectGscIntegrationState } from '#layers/pro-gsc/shared/gsc-integration-state'
@@ -34,6 +36,8 @@ import { useProFeedback } from '../composables/useProFeedback'
 import { useProHeaderMenu } from '../composables/useProHeaderMenu'
 import { provideProNavSource } from '../composables/useProNavSource'
 import { useProUserMenu } from '../composables/useProUserMenu'
+import { getRecentClientErrors } from '../utils/client-error-buffer'
+import { shouldOpenFeedbackShortcut } from '../utils/feedback-shortcut'
 import { PRO_FLEET_COMMAND_GROUP } from '../utils/pro-command-palette'
 import { proNavSiteRef } from '../utils/pro-shell-sites'
 
@@ -159,19 +163,32 @@ provide('site', site)
 provide('siteStatus', siteStatus)
 provide('refreshSite', refreshSiteLookup)
 
-// Send feedback opens from the page header, the user menu, and the dashboard
-// Next steps card. One instance feeds the nav source and the drawer so marking
-// History seen clears the header's unread dot without waiting for a reload.
+// Send feedback opens from the page header, the user menu, the `?` keyboard
+// shortcut, and the dashboard Next steps card. One instance feeds the nav
+// source and the drawer so marking History seen clears the unread dot without
+// waiting for a reload.
 const feedback = useProFeedback()
 const feedbackOpen = feedback.isOpen
-const feedbackContext = computed(() => ({
-  path: route.path,
-  intent: feedback.intent.value,
-  ...(routeSiteId.value ? { siteId: routeSiteId.value } : {}),
-}))
+const feedbackContext = computed<FeedbackDrawerContext>(() => {
+  const siteId = feedback.siteId.value ?? (routeSiteId.value ? (site.value?.publicId ?? routeSiteId.value) : undefined)
+  return {
+    path: feedback.path.value ?? route.path,
+    intent: feedback.intent.value,
+    ...(siteId ? { siteId } : {}),
+  }
+})
 const feedbackAccount = computed(() => session.value?.user
   ? { email: session.value.user.email ?? null, id: session.value.user.id != null ? String(session.value.user.id) : null }
   : null)
+if (import.meta.client) {
+  useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+    if (!shouldOpenFeedbackShortcut(event))
+      return
+    event.preventDefault()
+    if (!feedbackOpen.value)
+      feedback.open()
+  })
+}
 onMounted(() => {
   feedback.prefetchUnread()
 })
@@ -342,6 +359,7 @@ function onPageError(error: unknown) {
       :submit="feedback.submit"
       :load-history="feedback.loadHistory"
       :unread-count="feedback.unreadCount.value"
+      :collect-client-errors="getRecentClientErrors"
       @history-seen="feedback.markHistorySeen"
     >
       <template #footer="{ replyAddress }">

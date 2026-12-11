@@ -650,6 +650,7 @@ export const feedback = sqliteTable('feedback', {
   repliedAt: integer('replied_at', { mode: 'timestamp' }),
 }, t => ({
   userCreatedIdx: index('feedback_user_created_idx').on(t.userId, t.createdAt),
+  statusCreatedIdx: index('feedback_status_created_idx').on(t.status, t.createdAt),
 }))
 
 // One row per address and drip sequence, ported from nuxtseo.com. The

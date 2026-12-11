@@ -220,3 +220,24 @@ describe('admin failure lookup indexes', () => {
     expect(db.prepare(query.replace('LIMIT 50', 'LIMIT 2')).all().map(row => row.id)).toEqual(['second-site', 'both'])
   })
 })
+
+describe('feedback triage lookup index', () => {
+  it('filters feedback by status and orders by created_at DESC using feedback_status_created_idx', () => {
+    using db = migratedDatabase()
+    const insert = db.prepare(`INSERT INTO feedback (path, comment, status, created_at) VALUES (?, ?, ?, ?)`)
+    for (let i = 1; i <= ROWS; i++) {
+      const status = i % 4 === 0 ? 'new' : i % 4 === 1 ? 'triaged' : 'closed'
+      insert.run(`/pro/dashboard/${i}`, `note-${i}`, status, ((i * 19) % 43) + 1000)
+    }
+
+    const query = `SELECT feedback_id, path, comment, status, created_at FROM feedback WHERE status = 'new' ORDER BY created_at DESC LIMIT 25`
+    const rows = db.prepare(query).all()
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.every(row => row.status === 'new')).toBe(true)
+
+    const plan = explain(db, query)
+    expect(plan.some(detail => detail.includes('SEARCH feedback') && detail.includes('feedback_status_created_idx'))).toBe(true)
+    expect(plan.some(detail => detail.includes('SCAN feedback'))).toBe(false)
+    expect(plan.some(detail => detail.includes('USE TEMP B-TREE'))).toBe(false)
+  })
+})
