@@ -40,8 +40,10 @@ it('exposes status filters as buttons and lets the user clear a selected filter'
   await nextTick()
   expect(failed?.getAttribute('aria-pressed')).toBe('true')
   expect(root.querySelector('table')?.textContent).toBe('failed')
+  expect(root.querySelector('[role="status"]')?.textContent?.trim()).toBe('1 total')
 
   failed?.click()
   await nextTick()
   expect(root.querySelector('table')?.textContent).toBe('queuedfailed')
+  expect(root.querySelector('[role="status"]')?.textContent?.trim()).toBe('2 total')
 })

@@ -197,6 +197,9 @@ const tableUi = {
           </UiTooltip>
         </div>
       </div>
+      <p v-if="filters.length > 1" role="status" class="sr-only">
+        {{ queriedRows.length }} total
+      </p>
       <USeparator />
     </template>
 
