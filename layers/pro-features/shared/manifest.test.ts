@@ -4,6 +4,10 @@ import { readProFeatureFlags, requiredProFeatureFlag } from './manifest'
 describe('requiredProFeatureFlag', () => {
   it('names the flag a declared Bing route needs', () => {
     expect(requiredProFeatureFlag('/pro/dashboard/webmaster-tools')).toBe('bing')
+    expect(requiredProFeatureFlag('/pro/dashboard/webmaster-tools/overview')).toBe('bing')
+    expect(requiredProFeatureFlag('/pro/dashboard/webmaster-tools/queries')).toBe('bing')
+    expect(requiredProFeatureFlag('/pro/dashboard/webmaster-tools/pages')).toBe('bing')
+    expect(requiredProFeatureFlag('/pro/dashboard/webmaster-tools/indexing')).toBe('bing')
     expect(requiredProFeatureFlag('/pro/dashboard/sites/s_abc/webmaster-tools')).toBe('bing')
     expect(requiredProFeatureFlag('/pro/dashboard/sites/s_abc/webmaster-tools/crawl')).toBe('bing')
     expect(requiredProFeatureFlag('/pro/dashboard/sites/s_abc/search-console/bing')).toBe('bing')

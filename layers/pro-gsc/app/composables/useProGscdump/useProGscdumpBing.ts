@@ -291,6 +291,7 @@ export function useProBingIntegration(sites: MaybeRefOrGetter<readonly BingInteg
     rows,
     summary,
     grantTarget,
+    fleetData: fleet.data,
     error: fleet.error,
     refresh: reread,
     linkingSiteIds,

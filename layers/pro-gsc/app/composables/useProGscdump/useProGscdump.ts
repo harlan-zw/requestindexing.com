@@ -58,8 +58,8 @@ export function useProGscdump() {
 
   // The analytics reads take only a body from `shared/analytics-requests`, so
   // every one carries the search type and has passed the contract parse.
-  function queryAnalyticsReport(input: { params: { siteId: string }, body: ListReportRequest }, silent = false) {
-    return runV1<GscdumpDataResponse>(() => createV1Client().queryAnalyticsReport(input), silent)
+  function queryAnalyticsReport(input: { params: { siteId: string }, body: ListReportRequest }, silent = false, execute?: GscdumpV1ExecuteOptions) {
+    return runV1<GscdumpDataResponse>(() => createV1Client().queryAnalyticsReport(input, execute), silent)
   }
 
   /** Raw grouped rows. Unlike a list report, it accepts `date` as a dimension. */
@@ -67,12 +67,12 @@ export function useProGscdump() {
     return runV1<GscdumpV1OperationResponse<'analytics.rows.query'>['data']>(() => createV1Client().queryAnalyticsRows(input, transport), silent)
   }
 
-  function queryAnalyticsReportDetail(input: { params: { siteId: string }, body: DetailReportRequest }, silent = false) {
-    return runV1<GscdumpDataDetailResponse>(() => createV1Client().queryAnalyticsReportDetail(input), silent)
+  function queryAnalyticsReportDetail(input: { params: { siteId: string }, body: DetailReportRequest }, silent = false, execute?: GscdumpV1ExecuteOptions) {
+    return runV1<GscdumpDataDetailResponse>(() => createV1Client().queryAnalyticsReportDetail(input, execute), silent)
   }
 
-  function getSiteAnalyticsCoverage(input: GscdumpV1OperationInput<'partner.sites.analytics.coverage.get'>, silent = false) {
-    return runV1<GscdumpV1OperationResponse<'partner.sites.analytics.coverage.get'>['data']>(() => createV1Client().getSiteAnalyticsCoverage(input), silent)
+  function getSiteAnalyticsCoverage(input: GscdumpV1OperationInput<'partner.sites.analytics.coverage.get'>, silent = false, execute?: GscdumpV1ExecuteOptions) {
+    return runV1<GscdumpV1OperationResponse<'partner.sites.analytics.coverage.get'>['data']>(() => createV1Client().getSiteAnalyticsCoverage(input, execute), silent)
   }
 
   function getSiteGenerativeAiReport(input: GscdumpV1OperationInput<'partner.sites.generative_ai.get'>, execute?: GscdumpV1ExecuteOptions) {
@@ -142,8 +142,12 @@ export function useProGscdump() {
     return runV1<T>(() => createV1Client().createSitemapAction(input), silent)
   }
 
-  function getSiteBingData<T = GscdumpV1OperationResponse<'partner.sites.bing.data.get'>['data']>(input: GscdumpV1OperationInput<'partner.sites.bing.data.get'>, silent = false) {
-    return runV1<T>(() => createV1Client().getSiteBingData(input), silent)
+  function getSiteBingData<T = GscdumpV1OperationResponse<'partner.sites.bing.data.get'>['data']>(input: GscdumpV1OperationInput<'partner.sites.bing.data.get'>, silent = false, execute?: GscdumpV1ExecuteOptions) {
+    return runV1<T>(() => createV1Client().getSiteBingData(input, execute), silent)
+  }
+
+  function getSiteBingDataTotals<T = GscdumpV1OperationResponse<'partner.sites.bing.data.totals.get'>['data']>(input: GscdumpV1OperationInput<'partner.sites.bing.data.totals.get'>, silent = false, execute?: GscdumpV1ExecuteOptions) {
+    return runV1<T>(() => createV1Client().getSiteBingDataTotals(input, execute), silent)
   }
 
   function getSiteBingConnection<T = GscdumpV1OperationResponse<'partner.sites.indexing.bing.connection.get'>['data']>(input: GscdumpV1OperationInput<'partner.sites.indexing.bing.connection.get'>, silent = false) {
@@ -256,6 +260,7 @@ export function useProGscdump() {
     createSiteBingAuthorization,
     getSiteBingConnection,
     getSiteBingData,
+    getSiteBingDataTotals,
     linkSiteBing,
     listSiteBingIndexingEvidence,
     listUserBingSites,

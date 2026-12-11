@@ -45,6 +45,7 @@ describe('resolveGscdumpV1ProxyOperation', () => {
   // off the pages do not exist, so the relay must not carry their calls either.
   it.each([
     ['GET', 'sites/s_site-1/bing/data'],
+    ['GET', 'sites/s_site-1/bing/data/totals'],
     ['GET', 'sites/s_site-1/indexing/bing/connection'],
     ['POST', 'sites/s_site-1/indexing/bing/connection/verify'],
     ['GET', 'sites/s_site-1/indexing/bing/evidence'],
@@ -59,6 +60,7 @@ describe('resolveGscdumpV1ProxyOperation', () => {
 
   it.each([
     ['GET', 'sites/s_site-1/bing/data', 'partner.sites.bing.data.get'],
+    ['GET', 'sites/s_site-1/bing/data/totals', 'partner.sites.bing.data.totals.get'],
     ['GET', 'sites/s_site-1/indexing/bing/connection', 'partner.sites.indexing.bing.connection.get'],
     ['POST', 'sites/s_site-1/indexing/bing/connection/verify', 'partner.sites.indexing.bing.connection.verify'],
     ['GET', 'sites/s_site-1/indexing/bing/evidence', 'partner.sites.indexing.bing.evidence.list'],
