@@ -257,9 +257,10 @@ const submissionsRoute = computed(() => expandProSiteRoute(proSiteFeatureManifes
               Tell Google a page changed
             </h2>
             <UiPopover>
-              <UiButton
+              <UButton
                 icon="i-lucide-circle-help"
-                purpose="quiet"
+                variant="ghost"
+                color="neutral"
                 size="xs"
                 class="min-h-11 min-w-11 justify-center sm:min-h-8 sm:min-w-8"
                 aria-label="How Google submissions work"

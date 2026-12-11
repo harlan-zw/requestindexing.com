@@ -127,9 +127,10 @@ async function change(kind: 'add' | 'remove') {
             Watched URLs
           </h2>
           <UiPopover>
-            <UiButton
+            <UButton
               icon="i-lucide-circle-help"
-              purpose="quiet"
+              variant="ghost"
+              color="neutral"
               size="xs"
               class="min-h-11 min-w-11 justify-center sm:min-h-8 sm:min-w-8"
               aria-label="How Watched URLs work"
