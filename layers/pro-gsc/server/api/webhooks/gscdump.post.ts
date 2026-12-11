@@ -128,10 +128,9 @@ async function applyDelivery(event: H3Event, envelope: CanonicalWebhookEnvelope)
     // Dev observability: a local run sends nothing.
     if (outcome._tag === 'Skipped')
       console.warn(`[webhooks/gscdump] allowance email not sent (${outcome.reason})`)
-    // The Worker refuses to boot without the token, so only a dev or preview
-    // server lands here. The notice is acknowledged and not retried.
+    // wrangler.toml declares the binding, so only a dev server lands here. The notice is acknowledged and not retried.
     if (outcome._tag === 'NotConfigured')
-      logWarn('email.not_configured', new Error('NUXT_POSTMARK_API_KEY is not set'), { stage: 'allowance_notice' })
+      logWarn('email.not_configured', new Error('The EMAIL binding is not set'), { stage: 'allowance_notice' })
     return { ok: true, notice: outcome }
   }
 
@@ -215,7 +214,7 @@ async function applyDelivery(event: H3Event, envelope: CanonicalWebhookEnvelope)
       integrationsUrl: `${getRequestURL(event).origin}/pro/dashboard/integrations`,
     })
     if (outcome._tag === 'NotConfigured')
-      logWarn('email.not_configured', new Error('NUXT_POSTMARK_API_KEY is not set'), { stage: 'site_auth_failed' })
+      logWarn('email.not_configured', new Error('The EMAIL binding is not set'), { stage: 'site_auth_failed' })
   }
 
   if (RECONCILE_EVENTS.has(envelope.event)) {

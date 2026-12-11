@@ -1,5 +1,5 @@
 // The onboarding drip end to end: enrolment, the scheduled sender, and the
-// unsubscribe routes, over the committed migrations. Postmark is the one
+// unsubscribe routes, over the committed migrations. the mailer is the one
 // boundary faked here, as a `send` that records each message.
 import type { DatabaseSync } from 'node:sqlite'
 import type { EmailSendResult, OutgoingEmail } from '~~/layers/core/server/utils/email'
@@ -167,10 +167,10 @@ describe('sending', () => {
     expect(sent.map(message => message.subject)).toEqual([SUBJECTS[0]])
   })
 
-  it('sends a step again on the next run after Postmark fails', async () => {
+  it('sends a step again on the next run after the mailer fails', async () => {
     await enrol()
     const failing = async () => {
-      throw new Error('Postmark is down')
+      throw new Error('Email Service is down')
     }
 
     const failed = await run(hoursAfterOnboarding(1), { send: failing })

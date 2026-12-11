@@ -36,7 +36,7 @@ useSeoMeta({
             /tools
           </NuxtLink> send each URL or domain they check to DataForSEO, which runs a Google <code>site:</code> search for it. The Site Indexing Report also reads traffic and keyword estimates for the domain from DataForSEO.
         </p>
-        <p><a href="https://postmarkapp.com/" rel="nofollow noopener" target="_blank">Postmark</a>: Postmark delivers the emails Request Indexing sends, such as onboarding emails, Free allowance emails, and Team invitations. It receives the recipient's email address and the message.</p>
+        <p><a href="https://developers.cloudflare.com/email-service/" rel="nofollow noopener" target="_blank">Cloudflare Email Service</a>: Cloudflare Email Service delivers the emails Request Indexing sends, such as onboarding emails, Free allowance emails, and Team invitations. It receives the recipient's email address and the message.</p>
         <p><a href="https://www.cloudflare.com/" rel="nofollow noopener" target="_blank">Cloudflare</a>: Request Indexing runs on Cloudflare Workers, D1, KV, Queues, and Durable Objects. Request logs and application storage run on Cloudflare.</p>
         <p><a href="https://sentry.io/" rel="nofollow noopener" target="_blank">Sentry</a>: Sentry receives client and server error reports from production so we can fix bugs.</p>
         <p>Google and GitHub: You sign in with Google or GitHub OAuth. Google also provides Search Console, Site Verification, and the Indexing API when you grant access. When you connect Bing Webmaster Tools and link a Site, gscdump.com reads Bing crawl and performance data for that Site.</p>

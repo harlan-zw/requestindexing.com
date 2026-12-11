@@ -25,11 +25,11 @@ describe('feedback resolution email', () => {
     expect(sent).toEqual({ _tag: 'Sent', email: 'alice@example.com' })
 
     const failed = await sendFeedbackResolutionEmail(
-      { send: vi.fn().mockRejectedValue(new Error('Postmark 500')) },
+      { send: vi.fn().mockRejectedValue(new Error('Email Service 500')) },
       'alice@example.com',
       { status: 'fixed', resolutionNote: 'Shipped.', path: '/pro/dashboard' },
       { feedbackId: 12 },
     )
-    expect(failed).toEqual({ _tag: 'Failed', message: 'Postmark 500' })
+    expect(failed).toEqual({ _tag: 'Failed', message: 'Email Service 500' })
   })
 })

@@ -1,6 +1,6 @@
 // The first-verdicts email end to end: enrolment on a Site's first
 // `site.indexing.ready`, the scheduled sender, and how it shares a day with
-// the `onboarded` welcome, over the committed migrations. Postmark and
+// the `onboarded` welcome, over the committed migrations. The mailer and
 // gscdump are the faked boundaries: `send` records each message, and the
 // diagnostics read answers from the variables below.
 import type { DatabaseSync } from 'node:sqlite'

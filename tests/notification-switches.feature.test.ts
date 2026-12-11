@@ -1,7 +1,7 @@
 // Two switches, each with one job. NUXT_ONBOARDING_DRIP_ENABLED=false holds
 // back the onboarding drip. NUXT_NOTIFICATIONS_ENABLED=false holds back the
 // daily bulk sync. The Free allowance email always sends, with either switch on
-// or off. Postmark is the one boundary faked here.
+// or off. The Cloudflare EMAIL binding is the one boundary faked here.
 import type { DatabaseSync } from 'node:sqlite'
 import { signWebhookPayload, WEBHOOK_SIGNATURE_HEADER } from '@gscdump/sdk/webhook'
 import { createApp, createError, defineEventHandler, getHeader, getRequestURL, readRawBody, toWebHandler } from 'h3'
@@ -15,26 +15,23 @@ import enrolDripListener from '#layers/pro-saas/server/listeners/onboarding-comp
 import processDrips from '#layers/pro-saas/server/tasks/email/process-drips'
 import { createUserWithPersonalTeam } from '#layers/pro-saas/server/utils/create-user-with-personal-team'
 
-const postmark = vi.hoisted(() => {
+const mail = vi.hoisted(() => {
   // Nitro auto-imports these, and the route and the task call them as their
   // modules load. They must exist before the imports above run.
   vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
   vi.stubGlobal('defineTask', (task: unknown) => task)
 
   const sent: Record<string, unknown>[] = []
-  // `new ServerClient(apiKey)` needs a constructor, so no arrow function.
-  function ServerClient(apiKey: string) {
-    return {
-      sendEmail: async (message: Record<string, unknown>) => {
-        sent.push({ apiKey, ...message })
-        return {}
-      },
-    }
+  const binding = {
+    send: async (message: Record<string, unknown>) => {
+      sent.push(message)
+      return { messageId: `m_${sent.length}` }
+    },
   }
-  return { sent, ServerClient }
+  return { sent, binding }
 })
 
-vi.mock('postmark', () => ({ ServerClient: postmark.ServerClient }))
+vi.mock('~~/layers/core/server/utils/email-binding', () => ({ emailBinding: async () => mail.binding }))
 vi.mock('#domain-events/server', () => ({ dispatchEvent: vi.fn(async () => undefined) }))
 vi.mock('~~/layers/core/server/utils/event-service', () => ({ batchJobs: vi.fn(async () => undefined) }))
 
@@ -50,7 +47,6 @@ interface Switches {
 function runtimeConfig(switches: Switches) {
   return {
     ...switches,
-    postmark: { apiKey: 'pm-test' },
     gscdump: { webhookSecret: SECRET },
     serviceSigningSecret: 'a-signing-secret-at-least-32-characters-long',
     public: { baseUrl: 'https://requestindexing.com' },
@@ -77,7 +73,7 @@ let userId: number
 let teamId: number
 
 beforeEach(async () => {
-  postmark.sent.length = 0
+  mail.sent.length = 0
   vi.mocked(batchJobs).mockClear()
   sqlite = migratedDatabase()
   db = proDatabase(sqlite) as unknown as ProDatabase
@@ -154,11 +150,11 @@ describe('with the onboarding drip on and notifications off', () => {
     await onboardThenRunDripTwoHoursLater()
 
     expect(dripRows()).toEqual([{ stepIndex: 1, status: 'active' }])
-    expect(postmark.sent).toEqual([expect.objectContaining({
-      From: 'harlan@harlanzw.com',
-      To: 'ada@example.test',
-      Subject: 'Why I built Request Indexing',
-      Headers: expect.arrayContaining([{ Name: 'List-Unsubscribe-Post', Value: 'List-Unsubscribe=One-Click' }]),
+    expect(mail.sent).toEqual([expect.objectContaining({
+      from: { email: 'harlan@requestindexing.com', name: 'Harlan from Request Indexing' },
+      to: 'ada@example.test',
+      subject: 'Why I built Request Indexing',
+      headers: expect.objectContaining({ 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }),
     })])
   })
 
@@ -179,7 +175,7 @@ describe('with the onboarding drip off and notifications on', () => {
     await onboardThenRunDripTwoHoursLater()
 
     expect(dripRows()).toEqual([])
-    expect(postmark.sent).toEqual([])
+    expect(mail.sent).toEqual([])
   })
 
   it('queues one sync for each active Site, keyed by its id', async () => {
@@ -205,11 +201,10 @@ describe('with both switches off', () => {
     const response = await deliver(allowanceNotice())
 
     expect(response).toEqual({ status: 200, body: { ok: true, notice: { _tag: 'Sent' } } })
-    expect(postmark.sent).toEqual([expect.objectContaining({
-      apiKey: 'pm-test',
-      From: 'harlan@harlanzw.com',
-      To: 'ada@example.test',
-      Subject: 'Your Request Indexing account reached its Free allowance',
+    expect(mail.sent).toEqual([expect.objectContaining({
+      from: { email: 'harlan@requestindexing.com', name: 'Harlan from Request Indexing' },
+      to: 'ada@example.test',
+      subject: 'Your Request Indexing account reached its Free allowance',
     })])
   })
 
@@ -217,6 +212,6 @@ describe('with both switches off', () => {
     const response = await deliver({ ...allowanceNotice(), userId: 'u_stranger', data: { ...allowanceNotice().data, userId: 'u_stranger' } })
 
     expect(response).toEqual({ status: 200, body: { ok: true, notice: { _tag: 'UnknownUser' } } })
-    expect(postmark.sent).toEqual([])
+    expect(mail.sent).toEqual([])
   })
 })

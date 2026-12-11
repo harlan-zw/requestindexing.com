@@ -85,7 +85,7 @@ it('uses caller.user.email directly without re-querying users', async () => {
 })
 
 it('still records feedback when operator email delivery fails', async () => {
-  sendEmailMock.mockRejectedValueOnce(new Error('Postmark unreachable'))
+  sendEmailMock.mockRejectedValueOnce(new Error('Email Service unreachable'))
   expect(await send({ intent: 'improvement', path: '/pro/dashboard', comment: 'Add export' })).toEqual({ _tag: 'Recorded' })
   await expect(Promise.all(pendingWaitUntil)).resolves.toBeDefined()
   expect(rows()).toHaveLength(1)

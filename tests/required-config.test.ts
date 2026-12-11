@@ -16,13 +16,13 @@ describe('resolveRequiredConfig', () => {
   it('reports each missing secret by name, not just the first', () => {
     const values = presentValues()
     delete values.NUXT_APP_SECRET
-    delete values.NUXT_POSTMARK_API_KEY
+    delete values.NUXT_KEY
 
     expect(resolveRequiredConfig(REQUIRED_CONFIG_SECRETS, values)).toEqual({
       _tag: 'missing',
       secrets: [
         { env: 'NUXT_APP_SECRET', path: 'appSecret', minLength: 32 },
-        { env: 'NUXT_POSTMARK_API_KEY', path: 'postmark.apiKey' },
+        { env: 'NUXT_KEY', path: 'key' },
       ],
     })
   })
@@ -63,7 +63,7 @@ describe('readConfigSecrets', () => {
 
     expect(values.NUXT_KEY).toBe('app-key')
     expect(values.NUXT_APP_SECRET).toBe('app-secret')
-    expect(values.NUXT_POSTMARK_API_KEY).toBeUndefined()
+    expect(values.NUXT_GSCDUMP_API_KEY).toBeUndefined()
   })
 
   it('composes with resolveRequiredConfig on a default-shaped config', () => {
@@ -72,7 +72,6 @@ describe('readConfigSecrets', () => {
       gscdump: { apiKey: 'gsc-key', webhookSecret: 'wh-sec' },
       key: 'app-key',
       oauth: { google: { clientSecret: 'oauth-secret' } },
-      postmark: { apiKey: 'pm-key' },
       appSecret: 'x'.repeat(32),
       serviceSigningSecret: '',
     }

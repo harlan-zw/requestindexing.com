@@ -67,9 +67,9 @@ describe('feedback received email', () => {
     expect(notConfigured).toEqual({ _tag: 'Skipped', reason: 'not_configured', email: FEEDBACK_OPERATOR_EMAIL })
 
     const failed = await sendFeedbackReceivedEmail(
-      { send: vi.fn().mockRejectedValue(new Error('Postmark 500')) },
+      { send: vi.fn().mockRejectedValue(new Error('Email Service 500')) },
       { feedbackId: 12, path: '/pro/dashboard', userId: 7 },
     )
-    expect(failed).toEqual({ _tag: 'Failed', message: 'Postmark 500' })
+    expect(failed).toEqual({ _tag: 'Failed', message: 'Email Service 500' })
   })
 })

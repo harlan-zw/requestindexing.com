@@ -45,7 +45,6 @@ jobs:
       NUXT_OAUTH_GOOGLE_CLIENT_SECRET: ${{ secrets.NUXT_OAUTH_GOOGLE_CLIENT_SECRET }}
       NUXT_GOOGLE_INDEXING_CLIENT_ID: ${{ secrets.NUXT_GOOGLE_INDEXING_CLIENT_ID }}
       NUXT_GOOGLE_INDEXING_CLIENT_SECRET: ${{ secrets.NUXT_GOOGLE_INDEXING_CLIENT_SECRET }}
-      NUXT_POSTMARK_API_KEY: ${{ secrets.NUXT_POSTMARK_API_KEY }}
       # Preserve signatures in existing first-report and unsubscribe links.
       NUXT_SERVICE_SIGNING_SECRET: ${{ secrets.NUXT_SESSION_PASSWORD }}
       NUXT_UI_PRO_LICENSE: ${{ secrets.NUXT_UI_PRO_LICENSE }}

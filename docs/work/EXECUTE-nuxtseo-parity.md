@@ -58,7 +58,7 @@ Recommendation first, confidence out of 100.
 
 1. Dashboard palette. Keep emerald and olive (DESIGN.md locks it) but take B's surface rules: `bg-default` cards, B's radius, neutral secondary buttons. **65**
 2. Invitations. Cut the server surface that has no UI caller. **65**
-3. Connection-lost and permission-lost email. Send both through Postmark with a dedupe table. **80**
+3. Connection-lost and permission-lost email. Send both through the app mailer with a dedupe table. **80**
 4. Admin. Run this app through nuxtseo.com's admin host; delete `apps/admin`. **75**
 5. Bing. Wait for partner v1 operations; never call gscdump's app surface. **85**
 6. Indexing API. Keep it local now; move it to gscdump hosted delivery later, as IndexNow did. **60**

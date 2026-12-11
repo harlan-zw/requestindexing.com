@@ -1,6 +1,6 @@
 // The connect-a-Site email end to end: enrolment on a Google connect, the
 // scheduled sender, and how it shares a day with the `onboarded` welcome,
-// over the committed migrations. Postmark and gscdump are the faked
+// over the committed migrations. The mailer and gscdump are the faked
 // boundaries: `send` records each message, and the gscdump reads answer from
 // the variables below.
 import type { DatabaseSync } from 'node:sqlite'
