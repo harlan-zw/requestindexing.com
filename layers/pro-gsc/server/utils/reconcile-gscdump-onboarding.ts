@@ -128,7 +128,7 @@ export async function reconcileGscdumpOnboardingForUser(opts: ReconcileGscdumpOn
         .where(eq(users.userId, userId))
     }
     else if (sent?._tag === 'NotConfigured') {
-      logWarn('email.not_configured', new Error('NUXT_POSTMARK_API_KEY is not set'), { stage: 'gsc_connection_lost' })
+      logWarn('email.not_configured', new Error('The EMAIL binding is not set'), { stage: 'gsc_connection_lost' })
     }
   }
   else if (episode._tag === 'recovered') {

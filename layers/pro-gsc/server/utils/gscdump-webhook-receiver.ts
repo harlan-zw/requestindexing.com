@@ -103,7 +103,7 @@ export type SiteAuthFailedNoticeOutcome
 /**
  * Send one deduped email when a property loses Search Console access
  * (`site.auth.failed`). Records the dedupe key only when the mailer confirms
- * `Sent`, so a skipped dev send or failed Postmark call stays retryable.
+ * `Sent`, so a skipped dev send or failed send stays retryable.
  */
 export async function deliverSiteAuthFailedNotice(
   input: { userId: string | null, siteId?: string, data: Record<string, unknown> },

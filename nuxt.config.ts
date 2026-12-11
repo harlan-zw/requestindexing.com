@@ -476,9 +476,6 @@ export default defineNuxtConfig({
     session: {
       maxAge: 60 * 60 * 24 * 90, // 3mo
     },
-    postmark: {
-      apiKey: '',
-    },
     gscdump: {
       apiUrl: 'https://gscdump.com/api',
       apiKey: '',

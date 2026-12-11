@@ -21,7 +21,6 @@ export const REQUIRED_CONFIG_SECRETS: readonly RequiredConfigSecret[] = [
   { env: 'NUXT_GSCDUMP_WEBHOOK_SECRET', path: 'gscdump.webhookSecret' },
   { env: 'NUXT_KEY', path: 'key' },
   { env: 'NUXT_OAUTH_GOOGLE_CLIENT_SECRET', path: 'oauth.google.clientSecret' },
-  { env: 'NUXT_POSTMARK_API_KEY', path: 'postmark.apiKey' },
   { env: 'NUXT_SERVICE_SIGNING_SECRET', path: 'serviceSigningSecret', minLength: 32 },
 ]
 

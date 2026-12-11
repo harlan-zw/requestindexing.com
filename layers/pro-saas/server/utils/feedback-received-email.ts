@@ -93,7 +93,7 @@ export async function sendFeedbackReceivedEmail(
     case 'Skipped':
       return { _tag: 'Skipped', reason: 'dev', email: FEEDBACK_OPERATOR_EMAIL }
     case 'NotConfigured':
-      logWarn('email.not_configured', new Error('NUXT_POSTMARK_API_KEY is not set'), { stage: 'feedback_received', feedbackId: input.feedbackId })
+      logWarn('email.not_configured', new Error('The EMAIL binding is not set'), { stage: 'feedback_received', feedbackId: input.feedbackId })
       return { _tag: 'Skipped', reason: 'not_configured', email: FEEDBACK_OPERATOR_EMAIL }
   }
 }

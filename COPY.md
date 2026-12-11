@@ -129,7 +129,7 @@ plan's words. No other string repeats it.
 | Errors | What broke, why it matters, how to fix. Never blame the reader | three parts, in that order |
 | Quota and limits | State the number and who tracks it | "Each Site can send 5 Submissions a day, and Request Indexing counts them for you." |
 | Free allowance refusals and holds | State the number, what did not happen, and the next step inside this app | "You have connected all {limit} Sites in your Free allowance. Remove a Site to connect another." |
-| Onboarding emails from Harlan | First person, plain text, one next step per email, signed Harlan. Templates in `layers/pro-saas/server/emails/` | "If something is unclear or broken, reply to this email. It comes straight to me." |
+| Onboarding emails from Harlan | First person, plain text, one next step per email, signed Harlan. Every email comes from `Harlan from Request Indexing <harlan@requestindexing.com>` (`EMAIL_FROM`). Templates in `layers/pro-saas/server/emails/` | "If something is unclear or broken, reply to this email. It comes straight to me." |
 
 **Headings are sentence case, meta titles are title case.** Both ship today and the split is
 deliberate: a meta title competes in a search result, a heading does not.
@@ -1057,7 +1057,7 @@ Onboarding Step words, under `proShell.copy.onboarding.steps`:
 | `connect-site` (dashboard card) | | Connect your first Site | Connect a Site to see which of its pages Google has indexed, and why the rest are not. | Connect a Site |
 | `connect-search-console` (dashboard card) | | Connect Google Search Console | Indexing status and coverage for your Sites come from Search Console. We read your Search Console data. The only changes we make there are a sitemap submission and a property you add and verify. | The Connect Search Console button |
 
-**Claim an invitation email only when Postmark accepted it.** The server returns the delivery with the invitation. The toast stays neutral, and the Pending invitations row says which one happened.
+**Claim an invitation email only when Cloudflare Email Service accepted it.** The server returns the delivery with the invitation. The toast stays neutral, and the Pending invitations row says which one happened.
 
 ## Live work chip assets
 
@@ -1182,7 +1182,7 @@ today, with the file that shows it. The page makes no promise that the code cann
 | Services heading | Services that receive data | |
 | gscdump.com | Request Indexing runs on gscdump.com. When you connect Google Search Console, the Google Indexing API, or Bing Webmaster Tools, Request Indexing sends gscdump.com your account details and the access you gave. gscdump.com reads and stores your Search Console and Bing data, and runs URL Inspection, sitemap, Google Indexing API, and IndexNow work for your Sites. | `layers/pro-gsc/server/routes/auth/integrations/gsc/callback.get.ts`; `layers/core/server/routes/auth/google-indexing.get.ts`; Truth rules |
 | DataForSEO | The free tools at /tools send each URL or domain they check to DataForSEO, which runs a Google `site:` search for it. The Site Indexing Report also reads traffic and keyword estimates for the domain from DataForSEO. | PRODUCT-06 in `apps/marketing/content/VERIFIED-CLAIMS.md` |
-| Postmark | Postmark delivers the emails Request Indexing sends, such as onboarding emails, Free allowance emails, and Team invitations. It receives the recipient's email address and the message. | `layers/core/server/utils/email.ts` |
+| Cloudflare Email Service | Cloudflare Email Service delivers the emails Request Indexing sends, such as onboarding emails, Free allowance emails, and Team invitations. It receives the recipient's email address and the message. | `layers/core/server/utils/email.ts`; `wrangler.toml` |
 | Cloudflare | Request Indexing runs on Cloudflare Workers, D1, KV, Queues, and Durable Objects. Request logs and application storage run on Cloudflare. | `nuxt.config.ts`; `wrangler.toml` |
 | Sentry | Sentry receives client and server error reports from production so we can fix bugs. | `nuxt.config.ts`; `shared/sentry.ts` |
 | Google and GitHub | You sign in with Google or GitHub OAuth. Google also provides Search Console, Site Verification, and the Indexing API when you grant access. | `layers/pro-saas-auth/server/routes/auth/[provider].get.ts`; `layers/core/server/routes/auth/google-indexing.get.ts` |

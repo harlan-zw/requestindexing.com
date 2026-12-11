@@ -2,7 +2,6 @@
 # For pnpm dev, follow the Stripe instructions in docs/runbooks/stripe-reconciliation.md.
 
 NUXT_KEY=your-session-key
-NUXT_POSTMARK_API_KEY=
 # Partner credentials issued by gscdump.com (POST /api/admin/partners/setup).
 # The webhook secret is what gscdump HMAC-signs deliveries with; without it the
 # receiver at /api/webhooks/gscdump fails closed.

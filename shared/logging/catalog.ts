@@ -83,7 +83,7 @@ export const LOG_CATALOG = {
   'email.first_verdicts_scope_refused': 'gscdump does not register the Site for this Team and host, so the first-verdicts email ended unsent',
   'email.first_verdicts_site_age_unknown': 'a Site\'s created_at could not be read, so its first-verdicts email was not recorded; the backfill guard fails closed',
   'email.send_failed': 'transactional email send failed; user does not see it but it should have shipped',
-  'email.not_configured': 'NUXT_POSTMARK_API_KEY is not set, so a transactional email was not sent; only a dev or preview server lacks it',
+  'email.not_configured': 'The EMAIL binding is not set, so a transactional email was not sent; only a dev server lacks it',
 
   // Google Indexing API
 

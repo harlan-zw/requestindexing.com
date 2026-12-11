@@ -22,7 +22,7 @@ export async function sendTeamInviteEmail(
   const email = renderTeamInviteEmail(input)
   const result = await deps.send({ to, subject: email.subject, textBody: email.textBody })
     .catch((error: unknown) => {
-      // Postmark refused or could not be reached. The reader still has the
+      // Cloudflare Email Service refused or could not be reached. The reader still has the
       // link on Members, and the page says this email did not leave.
       logWarn('email.send_failed', error, { stage: 'team_invite', invitationId: context.invitationId })
       return null
@@ -35,7 +35,7 @@ export async function sendTeamInviteEmail(
     case 'Skipped':
       return { _tag: 'NotSent', reason: 'dev' }
     case 'NotConfigured':
-      logWarn('email.not_configured', new Error('NUXT_POSTMARK_API_KEY is not set'), { stage: 'team_invite', invitationId: context.invitationId })
+      logWarn('email.not_configured', new Error('The EMAIL binding is not set'), { stage: 'team_invite', invitationId: context.invitationId })
       return { _tag: 'NotSent', reason: 'not_configured' }
   }
 }

@@ -44,6 +44,12 @@ migrations_dir = "layers/core/server/db/migrations"
 binding = "BLOB"
 bucket_name = "request-indexin-bw2z"
 
+# Cloudflare Email Service. `EMAIL_FROM` in layers/core/server/utils/email.ts
+# sends from this address. Email Routing forwards replies to it.
+[[send_email]]
+name = "EMAIL"
+allowed_sender_addresses = [ "harlan@requestindexing.com" ]
+
 [[kv_namespaces]]
 binding = "KV"
 id = "9ba09cd123b948f6835f5d20b2d97f6c"
