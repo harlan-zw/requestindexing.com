@@ -1026,6 +1026,7 @@ The dashboard frame, the command palette, the sidebar back link, the Fleet Sites
 | Bing offer title | Connect Bing Webmaster Tools | Bing submission is not claimed (Truth rules) |
 | Bing offer body, one Site | Read Bing crawl evidence for this Site. | Bing submission is not claimed |
 | Bing offer body, every Site | Connect Bing once, then link each Site to read its Bing crawl evidence. | Bing submission is not claimed |
+| Bing reconnect refused | Reconnect with the Microsoft account already connected. To switch accounts, ask the owner to disconnect Bing first. | When the new grant would lose access to a linked Site |
 | Another Site offer title | Connect another Site | Connect is the verb for a Site |
 | Another Site offer body | See which pages Google has indexed on more of your Sites. | The product's question |
 | Another Site offer action | Connect a Site | Connect is the verb for a Site |

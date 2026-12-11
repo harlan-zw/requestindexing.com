@@ -42,7 +42,7 @@ export default defineProApiHandler({ body: bingConsentConfirmRequestSchema }, as
   const gscdump = createGscdumpPublicV1Client(event, { attempts: 1, credential: credential.apiKey })
   return gscdump.confirmSiteBingAuthorization({
     params: { siteId: taken.siteId },
-    body: { handoff: body.handoff, browserVerifier: taken.verifier },
+    body: { handoff: body.handoff, browserVerifier: taken.verifier, reportAccountMismatch: true },
   })
     .then(response => bingConsentConfirmOutcome(response.data))
     .catch((error: unknown) => {
