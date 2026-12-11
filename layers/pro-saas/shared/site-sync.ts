@@ -18,3 +18,14 @@ export const SITE_SYNC_LABELS: Record<SiteSyncStatus, string> = {
 export function isSiteSyncing(status: SiteSyncStatus): boolean {
   return status === 'pending' || status === 'syncing'
 }
+
+/**
+ * The Site's status can still change without its owner, so a page that shows
+ * it should read it again. The SDK reads a held Site as `pending`, but only a
+ * `size_pending` hold ends on its own, when the size measurement finishes.
+ */
+export function awaitsSiteSync(site: Pick<SiteFleetRow, 'syncStatus' | 'hold'>): boolean {
+  if (site.hold && site.hold !== 'size_pending')
+    return false
+  return isSiteSyncing(site.syncStatus)
+}

@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, nextTick, ref } from 'vue'
+import { holdMessage } from '#layers/pro-gsc/shared/entitlement-copy'
 
 const fixture = vi.hoisted(() => ({ canWrite: true, list: vi.fn(), add: vi.fn(), remove: vi.fn(), refresh: vi.fn(), runRead: null as null | (() => Promise<unknown>) }))
 const engineId = ref('s_engine')
+const hold = ref<string | null>(null)
 const session = ref({ user: { id: 1 } })
 const initialRecord = {
   watched: [{ url: 'https://example.com/page', addedAt: '2026-11-01', dueAt: '2026-11-10', checkpoints: [] }],
@@ -28,7 +30,7 @@ vi.mock('#layers/pro-gsc/app/composables/useProGscdump/_internal', () => ({
 }))
 Object.assign(globalThis, {
   definePageMeta: () => {},
-  useSite: () => ({ gscdumpSiteId: engineId, site: ref({ teamId: 1 }) }),
+  useSite: () => ({ siteId: ref('kv1109'), gscdumpSiteId: engineId, site: ref({ teamId: 1 }), hold }),
   useCaller: () => ({ isAdmin: ref(false) }),
   useUserSession: () => ({ session }),
   useTeamPolicy: () => ({ can: () => fixture.canWrite }),
@@ -84,6 +86,7 @@ beforeEach(() => {
   fixture.remove.mockReset().mockResolvedValue({ changed: ['https://example.com/page'], unchanged: [], skipped: [], total: 0, limit: 50 })
   fixture.refresh.mockReset().mockResolvedValue(undefined)
   engineId.value = 's_engine'
+  hold.value = null
   session.value = { user: { id: 1 } }
   data.value = initialRecord
   error.value = null
@@ -94,6 +97,17 @@ afterEach(() => {
 })
 
 describe('watched URLs workflow', () => {
+  // A held Site has no registered host identity, so its Watched URLs read
+  // fails behind the scope check. The lifecycle hold names the reason.
+  it('shows the hold in place of the load failure when gscdump holds the Site', async () => {
+    hold.value = 'size_limit'
+    data.value = null
+    error.value = new Error('partner.sites.indexing.watched.list: response 409 did not match the v1 contract')
+    const element = await mount()
+    expect(element.querySelector('[data-testid="site-hold-card"]')?.textContent).toContain(holdMessage('size_limit'))
+    expect(element.textContent).not.toContain('Watched URLs could not load')
+  })
+
   it('keeps newer accepted evidence when an older overlapping read finishes last', async () => {
     const element = await mount()
     let complete!: (record: typeof initialRecord) => void

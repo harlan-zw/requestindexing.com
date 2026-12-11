@@ -7,7 +7,7 @@
 import type { WebhookEnvelope } from '@gscdump/contracts'
 
 export interface SyncStatusPatch {
-  gscdumpSyncStatus: 'syncing' | 'synced' | 'error'
+  gscdumpSyncStatus: 'pending' | 'syncing' | 'synced' | 'error'
   isSynced?: boolean
   lastSynced?: number
 }
@@ -40,6 +40,12 @@ export function syncStatusPatch(envelope: Pick<WebhookEnvelope, 'event' | 'data'
  * `site.lifecycle.changed` says what moved in `data.transition`. These are the
  * values gscdump's lifecycle listeners send. An unknown or missing transition
  * changes nothing, so a new gscdump transition cannot mislabel a site.
+ *
+ * `analytics.held` (gscdump.com #2002): gscdump stored a hold and parked the
+ * Site. A held Site never reaches `analytics.ready`, so without this the
+ * mirror kept `syncing` forever. The mirror takes `pending`, the status the
+ * SDK gives a held Site and registration gives gscdump's `idle`. It never
+ * takes the hold: GLOSSARY.md "Held" reads the hold live from the lifecycle.
  */
 function lifecyclePatch(transition: unknown, now: number): SyncStatusPatch | null {
   switch (transition) {
@@ -51,6 +57,8 @@ function lifecyclePatch(transition: unknown, now: number): SyncStatusPatch | nul
     case 'property.linked':
     case 'analytics.queued':
       return { gscdumpSyncStatus: 'syncing' }
+    case 'analytics.held':
+      return { gscdumpSyncStatus: 'pending' }
     default:
       return null
   }

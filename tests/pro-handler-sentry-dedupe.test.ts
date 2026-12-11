@@ -176,4 +176,33 @@ describe('registered host identity Sentry dedupe', () => {
       requestId: 'req_catalog_pending',
     })
   })
+
+  // gscdump.com #2002: a held Site answers the identity read with its hold.
+  // A hold is an expected state, so it is a 409 refusal and no error report.
+  it('refuses a held Site with its hold and reports nothing', async () => {
+    captureException.mockClear()
+    captureMessage.mockClear()
+    nitroErrorHookCapture.mockClear()
+    vi.stubGlobal('useRuntimeConfig', () => ({ gscdump: { apiKey: 'gsd_test', apiUrl: 'https://gscdump.test/api' } }))
+    vi.stubGlobal('fetch', async () => Response.json({
+      error: {
+        code: 'service_unavailable',
+        message: 'gscdump holds this Site, so it has no registered host identity.',
+        requestId: 'req_site_held',
+        retryable: true,
+        details: { reason: 'site_held', hold: 'size_pending', retryAfterSeconds: 600 },
+      },
+    }, { status: 503 }))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const linkedSites = [{ localSiteId: 'local', domain: 'studio-example.de', property: 'sc-domain:studio-example.de', principalIds: ['u_owner'], upstreamTeamId: null }]
+    const gscdump = useGscdumpClient({ attempts: 1 })
+
+    const thrown = await assertRegisteredGscSiteScope('s_engine', linkedSites, id => gscdump.getRegisteredHostIdentity(id)).catch((e: unknown) => e)
+
+    expect(thrown).toMatchObject({ statusCode: 409, statusMessage: 'gsc_site_held', data: { hold: 'size_pending' } })
+    await sentryCaptureErrorHook(thrown)
+    expect(nitroErrorHookCapture).not.toHaveBeenCalled()
+    expect(captureException).not.toHaveBeenCalled()
+    expect(captureMessage).not.toHaveBeenCalled()
+  })
 })

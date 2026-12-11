@@ -1,5 +1,6 @@
 import type { EntitlementRefusal } from '@gscdump/contracts'
 import type { PartnerErrorKind } from '@gscdump/sdk/partner-errors'
+import { siteHoldReasonSchema } from '@gscdump/contracts'
 import { toPartnerError } from '@gscdump/sdk/partner-errors'
 import { isGscdumpV1Error } from '@gscdump/sdk/v1'
 import { refusalMessage } from '../../shared/entitlement-copy'
@@ -174,6 +175,17 @@ export function parseGscdumpError(error: unknown, options: { online?: boolean } 
       retry: false,
       ...(expectedHost ? { expectedHost } : {}),
       ...(registeredHost ? { registeredHost } : {}),
+    }
+  }
+
+  // A Site gscdump holds has no registered host identity, so the scope check
+  // of this app's routes refuses it (`registered-site-scope.ts`). Read the
+  // hold from any depth the route put it at; an unknown tag falls through.
+  if (refusalCodes.includes('gsc_site_held')) {
+    const hold = siteHoldReasonSchema.safeParse(stringField(details, 'hold') ?? stringField(payload, 'hold') ?? stringField(data, 'hold'))
+    if (hold.success) {
+      const refusal: EntitlementRefusal = { reason: 'site_held', hold: hold.data }
+      return { code: 'REFUSED', refusal, message: refusalMessage(refusal), status: 409, retry: false }
     }
   }
 

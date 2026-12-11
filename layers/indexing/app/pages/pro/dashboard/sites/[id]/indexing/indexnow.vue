@@ -39,6 +39,7 @@ import {
 import { shouldTurnOnAutomaticSending } from '#layers/indexing/shared/submissions'
 import { AUTOMATIC_SENDING_COPY, describeEmptyReceipts, EMPTY_RECEIPTS_COPY, INDEXNOW_RECEIPT_LABELS, SUBMISSIONS_COPY } from '#layers/indexing/shared/submissions-copy'
 import { expandProSiteRoute, proSiteFeatureManifest } from '#layers/pro-features/shared/manifest'
+import ProSiteHoldCard from '#layers/pro-gsc/app/components/pro/ProSiteHoldCard.vue'
 import { useGscdumpQuery } from '#layers/pro-gsc/app/composables/useProGscdump/_internal'
 import { useProGscdump } from '#layers/pro-gsc/app/composables/useProGscdump/useProGscdump'
 import { useProGscdumpSitemapChanges } from '#layers/pro-gsc/app/composables/useProGscdump/useProGscdumpSitemaps'
@@ -116,7 +117,7 @@ const INDEXNOW_ENGINES = [
   { name: 'Naver', icon: 'i-simple-icons-naver' },
 ] as const
 
-const { siteId, gscdumpSiteId, site } = useSite('IndexNow')
+const { siteId, gscdumpSiteId, site, hold } = useSite('IndexNow')
 const engineId = computed(() => gscdumpSiteId.value ?? undefined)
 const gscdump = useProGscdump()
 const { isAdmin } = useCaller()
@@ -147,6 +148,10 @@ const receipts = useGscdumpQuery<GscdumpV1OperationResponse<'partner.sites.index
   [receiptOffset],
 )
 const setup = computed(() => connection.data.value)
+// A held Site has no registered host identity, so its IndexNow reads fail
+// behind the scope check. The lifecycle hold names the reason; the page shows
+// it in place of the setup and the receipts.
+const heldHold = computed(() => connection.error.value ? hold.value : null)
 // The platform opens on what the host tells us (a WordPress plugin, a chat
 // builder hostname). A choice the reader makes wins, even when the host
 // probe answers after it. A verified Site's key editor offers no choice, so
@@ -946,6 +951,13 @@ function formatDate(value: string) {
           Connect this Site before setting up IndexNow.
         </p>
       </UiCard>
+      <ProSiteHoldCard
+        v-else-if="heldHold"
+        :hold="heldHold"
+        :site-id="siteId"
+        :can-retry="false"
+        :submit-links="false"
+      />
       <UiCard v-else-if="connection.error.value" size="sm">
         <p class="text-base text-error">
           IndexNow setup could not load. Retry to read the engine state.
@@ -1340,7 +1352,7 @@ function formatDate(value: string) {
       </UiCard>
     </ProPageZone>
 
-    <ProPageZone v-if="engineId" tier="secondary">
+    <ProPageZone v-if="engineId && !heldHold" tier="secondary">
       <UiCard size="lg">
         <template #header>
           <div class="flex flex-wrap items-center justify-between gap-2">

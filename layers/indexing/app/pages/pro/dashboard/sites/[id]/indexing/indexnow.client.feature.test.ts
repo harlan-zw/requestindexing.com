@@ -1,8 +1,10 @@
+import type { SiteHoldReason } from '@gscdump/contracts'
 import type { MaybeRefOrGetter } from 'vue'
 import { indexNowConnectionV1Schemas, indexNowKeyV1Schema } from '@gscdump/contracts/v1/http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, createApp, createSSRApp, defineComponent, h, nextTick, ref, toValue } from 'vue'
 import { renderToString } from 'vue/server-renderer'
+import { holdMessage } from '#layers/pro-gsc/shared/entitlement-copy'
 
 const fixture = vi.hoisted(() => ({
   canWrite: true,
@@ -25,6 +27,7 @@ const parsedConnection = computed({
   set: (value: Record<string, unknown>) => { connectionData.value = value },
 })
 const engineSiteId = ref('s_engine')
+const hold = ref<SiteHoldReason | null>(null)
 const connectionError = ref<unknown>(null)
 const receiptError = ref<unknown>(null)
 const readStatus = ref('success')
@@ -66,7 +69,7 @@ vi.mock('#layers/pro-gsc/app/composables/useProGscdump/_internal', () => ({
 
 Object.assign(globalThis, {
   definePageMeta: () => {},
-  useSite: () => ({ siteId: ref('kv1109'), gscdumpSiteId: engineSiteId, site: ref({ teamId: 1 }) }),
+  useSite: () => ({ siteId: ref('kv1109'), gscdumpSiteId: engineSiteId, site: ref({ teamId: 1 }), hold }),
   useTeamPolicy: () => ({ can: () => fixture.canWrite }),
   useCaller: () => ({ isAdmin: ref(false) }),
   $fetch: vi.fn(async (url: string) => {
@@ -92,10 +95,10 @@ function configure(app: ReturnType<typeof createApp>) {
     setup: (_, { slots }) => () => h('div', [slots.default?.(), slots.content?.()]),
   }))
   app.component('UButton', defineComponent({
-    props: ['disabled', 'type', 'loading', 'to'],
+    props: ['disabled', 'type', 'loading', 'to', 'label'],
     setup: (props, { slots, attrs }) => () => props.to
-      ? h('a', { href: props.to, ...attrs }, slots.default?.())
-      : h('button', { type: props.type || 'button', disabled: props.disabled, ...attrs }, slots.default?.()),
+      ? h('a', { href: props.to, ...attrs }, slots.default?.() ?? props.label)
+      : h('button', { type: props.type || 'button', disabled: props.disabled, ...attrs }, slots.default?.() ?? props.label),
   }))
   app.component('UiStatusBadge', defineComponent({
     props: ['label', 'status'],
@@ -190,6 +193,7 @@ async function flush() {
 beforeEach(() => {
   localStorage.clear()
   engineSiteId.value = 's_engine'
+  hold.value = null
   vi.clearAllMocks()
   fixture.canWrite = true
   fixture.hostHint = null
@@ -229,6 +233,32 @@ afterEach(() => {
 })
 
 describe('indexNow page', () => {
+  // A held Site has no registered host identity, so the IndexNow read fails
+  // behind the scope check. The browser SDK cannot read the reason from that
+  // failure; the lifecycle hold names it.
+  it('shows the hold in place of the load failure when gscdump holds the Site', async () => {
+    hold.value = 'size_limit'
+    connectionError.value = new Error('partner.sites.indexing.indexnow.connection.get: response 409 did not match the v1 contract')
+    receiptError.value = new Error('partner.sites.indexing.indexnow.submissions.list: response 409 did not match the v1 contract')
+    const host = mount()
+    await flush()
+
+    expect(host.querySelector('[data-testid="site-hold-card"]')?.textContent).toContain(holdMessage('size_limit'))
+    expect(host.textContent).not.toContain('IndexNow setup could not load')
+    expect(host.textContent).not.toContain('Submission receipts could not load')
+    expect(host.textContent).not.toContain('IndexNow still work')
+    expect([...host.querySelectorAll('a')].map(link => link.getAttribute('href'))).not.toContain('/pro/dashboard/sites/kv1109/indexing/indexnow')
+  })
+
+  it('keeps the load failure for a Site gscdump does not hold', async () => {
+    connectionError.value = new Error('service unavailable')
+    const host = mount()
+    await flush()
+
+    expect(host.querySelector('[data-testid="site-hold-card"]')).toBeNull()
+    expect(host.textContent).toContain('IndexNow setup could not load')
+  })
+
   it('auto-generates a valid key on initial setup with coding agent prompt, manual mode, and How it works sample', async () => {
     connectionData.value = { _tag: 'disconnected', host: 'example.com' }
     sitemapChangesData.value = {
