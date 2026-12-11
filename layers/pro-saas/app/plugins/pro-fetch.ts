@@ -1,6 +1,6 @@
 import type { FetchResponse } from 'ofetch'
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
-import { pushClientError } from '../utils/client-error-buffer'
+import { pushClientError, stripDiagnosticUrl } from '../utils/client-error-buffer'
 
 /**
  * The `/api/pro/**` fetcher, behind `useProFetch()`.
@@ -63,7 +63,7 @@ export default defineNuxtPlugin({
 
         const requestId = response.headers?.get('x-request-id')
         const requestIdSuffix = requestId ? ` (${requestId})` : ''
-        pushClientError('api', `${response.status} ${url.split(/[?#]/)[0]}${requestIdSuffix}`)
+        pushClientError('api', `${response.status} ${stripDiagnosticUrl(url)}${requestIdSuffix}`)
 
         if (response.status === 401) {
           const current = router.currentRoute.value.fullPath
