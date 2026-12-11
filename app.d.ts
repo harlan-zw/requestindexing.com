@@ -75,6 +75,12 @@ module '#auth-utils' {
       returnTo: string
       state: string
     }
+    /**
+     * The verifier for the one Bing consent this browser started (gscdump
+     * ADR-0049), keyed by the attempt id in its return URL. It never leaves
+     * the server; the confirm reads and clears it.
+     */
+    bingPartnerConsent?: { attempt: string, siteId: string, verifier: string }
   }
 }
 

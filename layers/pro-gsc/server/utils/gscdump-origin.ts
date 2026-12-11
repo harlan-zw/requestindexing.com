@@ -30,10 +30,14 @@ export function getGscdumpWebhookUrl(_event?: H3Event): string {
   return normalizeGscdumpWebhookUrl(gscdumpConfig().webhookUrl)
 }
 
-/** Public v1 client for operations in the frozen registry. */
-export function createGscdumpPublicV1Client(event?: H3Event, options?: { attempts?: number }) {
+/**
+ * Public v1 client for operations in the frozen registry. It sends this app's
+ * partner key, or `credential`: a user's own `users.gscdumpApiKey`, for an
+ * operation gscdump allows only for the Site owner's key.
+ */
+export function createGscdumpPublicV1Client(event?: H3Event, options?: { attempts?: number, credential?: string }) {
   const config = useRuntimeConfig()
-  const apiKey = config.gscdump?.apiKey
+  const apiKey = options?.credential ?? config.gscdump?.apiKey
   if (!apiKey)
     throw createError({ statusCode: 500, message: 'GSCDUMP_API_KEY not configured' })
   return createGscdumpV1Client({

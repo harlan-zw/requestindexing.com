@@ -185,20 +185,39 @@ describe('selectGscdumpV1ProxyTarget', () => {
 describe('selectGscdumpV1ProxyBody', () => {
   const flags = { bing: true }
   const context = { origin: 'https://requestindexing.com' }
+  const bingConsent = { attempt: 'AAAAAAAAAAAAAAAAAAAAAA', browserChallenge: 'B'.repeat(43) }
 
   // Where Microsoft returns the browser is host policy. The browser cannot
   // choose it, so an open redirect through gscdump's allowlist is impossible.
-  it.each([undefined, null, {}])('sends the Integrations return URL for a Bing authorization body of %j', (raw) => {
+  // The server also commits this browser to the consent (gscdump ADR-0049):
+  // the return URL names the attempt, and the challenge comes from the
+  // verifier the server keeps in this browser's session.
+  it.each([undefined, null, {}])('sends the Integrations return URL and the browser challenge for a Bing authorization body of %j', (raw) => {
     const operation = resolveGscdumpV1ProxyOperation('POST', 'partner', 'sites/s_site-1/indexing/bing/authorization', flags)!
-    expect(selectGscdumpV1ProxyBody(operation, raw, context)).toEqual({
+    expect(selectGscdumpV1ProxyBody(operation, raw, { ...context, bingConsent })).toEqual({
       _tag: 'Ok',
-      body: { returnUrl: 'https://requestindexing.com/pro/dashboard/integrations' },
+      body: {
+        returnUrl: 'https://requestindexing.com/pro/dashboard/integrations?bingAttempt=AAAAAAAAAAAAAAAAAAAAAA',
+        browserChallenge: bingConsent.browserChallenge,
+      },
     })
   })
 
-  it('refuses a Bing authorization body that names its own return URL', () => {
+  it('refuses a Bing authorization the server did not bind to this browser', () => {
     const operation = resolveGscdumpV1ProxyOperation('POST', 'partner', 'sites/s_site-1/indexing/bing/authorization', flags)!
-    expect(selectGscdumpV1ProxyBody(operation, { returnUrl: 'https://nuxtseo.com/pro' }, context)).toEqual({ _tag: 'Err' })
+    expect(selectGscdumpV1ProxyBody(operation, {}, context)).toEqual({ _tag: 'Err' })
+  })
+
+  it.each([
+    { returnUrl: 'https://nuxtseo.com/pro' },
+    { browserChallenge: 'C'.repeat(43) },
+  ])('refuses a Bing authorization body that names its own %j', (raw) => {
+    const operation = resolveGscdumpV1ProxyOperation('POST', 'partner', 'sites/s_site-1/indexing/bing/authorization', flags)!
+    expect(selectGscdumpV1ProxyBody(operation, raw, { ...context, bingConsent })).toEqual({ _tag: 'Err' })
+  })
+
+  it('keeps the confirm off the browser proxy, because the verifier stays on the server', () => {
+    expect(resolveGscdumpV1ProxyOperation('POST', 'partner', 'sites/s_site-1/indexing/bing/authorization/confirm', flags)).toBeNull()
   })
 
   it('sends the request origin for a realtime ticket and refuses a chosen one', () => {

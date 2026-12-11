@@ -28,6 +28,7 @@ export const LOG_CATALOG = {
   'gscdump.top_entity.rows_missing': 'a Share of clicks trend ranked entities with a value, then their daily read returned no rows; the panel shows its failed-read line with Retry instead of charting the totals as All Others',
   'gscdump.registration.refused': 'gscdump refused a Site registration (Free allowance or duplicate property); the Site stays connected without Search Console',
   'gscdump.registration.unreadable': 'gscdump answered a registration with a Site this partner cannot read; the Site stays unlinked and the reconcile asks again',
+  'gscdump.bing_consent.confirm_failed': 'gscdump refused or did not answer a Bing consent confirm; the reader sees a failed connection and starts a new one',
   'gscdump.site_access.read_failed': 'a gscdump Site read failed while checking a stored link; the link stays until the next reconcile',
 
   // Storage / KV best-effort

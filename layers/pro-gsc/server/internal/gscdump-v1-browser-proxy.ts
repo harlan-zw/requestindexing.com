@@ -17,6 +17,8 @@ import type { ResolvedHttpV1Operation } from '@gscdump/contracts/v1/http'
 import type { ProFeatureFlags } from '#layers/pro-features/shared/manifest'
 import type { Caller } from '#layers/pro-saas/shared/caller'
 import { createGscdumpV1Protocol, resolveHttpOperation } from '@gscdump/contracts/v1/http'
+import { withQuery } from 'ufo'
+import { BING_CONSENT_ATTEMPT_PARAM } from '#layers/pro-gsc/shared/bing-consent'
 import { callerCan } from '#layers/pro-saas/shared/policies/team-policy'
 
 const protocol = createGscdumpV1Protocol()
@@ -102,6 +104,8 @@ const USER_SCOPED_OPERATION_IDS: ReadonlySet<string> = new Set([
  * accepts only its own paths and a closed list of partner origins, and this
  * app's only accepted origin is production. A local or preview origin is
  * refused upstream, so every environment returns to production Integrations.
+ * A consent started on a local or preview origin keeps its verifier in that
+ * origin's session, so production cannot confirm it (gscdump ADR-0049).
  */
 export const BING_AUTHORIZATION_RETURN_URL = 'https://requestindexing.com/pro/dashboard/integrations'
 
@@ -160,16 +164,31 @@ export function selectGscdumpV1ProxyTarget(
   return { _tag: 'caller', path: operation.path }
 }
 
+/** Whether this operation starts a Bing consent, which the host binds to the browser. */
+export function isBingAuthorizationStart(operation: GscdumpV1ProxyOperation): boolean {
+  return operation.operation.id === protocol.surfaces.partner.operations.createSiteBingAuthorization.id
+}
+
+/**
+ * The consent binding the host made for this browser (gscdump ADR-0049): the
+ * attempt id the return URL carries, and the challenge of the verifier the
+ * host keeps in this browser's session.
+ */
+export interface BingConsentBinding {
+  attempt: string
+  browserChallenge: string
+}
+
 /**
  * The body candidate the route validates against the operation schema. The
- * host sets two fields: a realtime ticket's origin, and where a Bing
- * authorization returns the browser. For those two operations the browser may
+ * host sets two bodies: a realtime ticket's origin, and a Bing authorization's
+ * return URL and browser challenge. For those two operations the browser may
  * send an empty body only. Every other body passes through to the schema.
  */
 export function selectGscdumpV1ProxyBody(
   operation: GscdumpV1ProxyOperation,
   raw: unknown,
-  context: { origin: string },
+  context: { origin: string, bingConsent?: BingConsentBinding },
 ): { _tag: 'Ok', body: unknown } | { _tag: 'Err' } {
   const empty = raw === undefined || raw === null
     || (typeof raw === 'object' && !Array.isArray(raw) && Object.keys(raw).length === 0)
@@ -177,7 +196,15 @@ export function selectGscdumpV1ProxyBody(
     case protocol.surfaces.realtime.operations.createTicket.id:
       return empty ? { _tag: 'Ok', body: { origin: context.origin } } : { _tag: 'Err' }
     case protocol.surfaces.partner.operations.createSiteBingAuthorization.id:
-      return empty ? { _tag: 'Ok', body: { returnUrl: BING_AUTHORIZATION_RETURN_URL } } : { _tag: 'Err' }
+      if (!empty || !context.bingConsent)
+        return { _tag: 'Err' }
+      return {
+        _tag: 'Ok',
+        body: {
+          returnUrl: withQuery(BING_AUTHORIZATION_RETURN_URL, { [BING_CONSENT_ATTEMPT_PARAM]: context.bingConsent.attempt }),
+          browserChallenge: context.bingConsent.browserChallenge,
+        },
+      }
     default:
       return { _tag: 'Ok', body: raw }
   }
