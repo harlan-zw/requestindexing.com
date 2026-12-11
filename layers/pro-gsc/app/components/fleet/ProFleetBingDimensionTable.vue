@@ -117,6 +117,15 @@ const failedSummary = computed(() => {
   return `Could not load ${count} linked Sites. Showing ${status.readySites} of ${status.collectingSites} linked Sites.`
 })
 
+const awaitingSummary = computed(() => {
+  const count = status.awaitingSites
+  if (count === 0)
+    return ''
+  if (count === 1)
+    return `1 linked Site is awaiting its first Bing sync. Showing ${status.readySites} of ${status.collectingSites} linked Sites.`
+  return `${count} linked Sites are awaiting their first Bing sync. Showing ${status.readySites} of ${status.collectingSites} linked Sites.`
+})
+
 const countSummary = computed(() => {
   const filtered = sortedRows.value.length
   const total = rows.length
@@ -125,7 +134,23 @@ const countSummary = computed(() => {
     : `${formatNumber(total)} ${itemLabel}`
   if (status.isRefreshing)
     return `${base} (${status.readySites} of ${status.collectingSites} linked Sites loaded)`
+  if (status.awaitingSites > 0 && status.readySites > 0)
+    return `${base} (${status.readySites} of ${status.collectingSites} linked Sites synced)`
   return base
+})
+
+const resolvedEmptyTitle = computed(() =>
+  !searchQuery.value.trim() && status.readySites === 0 && status.awaitingSites > 0
+    ? 'Awaiting first Bing sync'
+    : emptyTitle,
+)
+
+const resolvedEmptyDescription = computed(() => {
+  if (searchQuery.value.trim())
+    return `No ${itemLabel} match "${searchQuery.value.trim()}".`
+  if (status.readySites === 0 && status.awaitingSites > 0)
+    return 'Bing data appears here after your linked Sites finish their first Bing sync.'
+  return emptyDescription
 })
 </script>
 
@@ -174,6 +199,12 @@ const countSummary = computed(() => {
         </UiButton>
       </template>
     </UiSummaryStrip>
+
+    <UiSummaryStrip
+      v-if="status.loadingSites === 0 && !status.allFailed && status.awaitingSites > 0 && status.readySites > 0"
+      status="info"
+      :title="awaitingSummary"
+    />
 
     <UiAlert
       v-if="status.allFailed"
@@ -240,8 +271,8 @@ const countSummary = computed(() => {
       v-else-if="sortedRows.length === 0"
       :animated="false"
       :icon="emptyIcon"
-      :title="emptyTitle"
-      :description="searchQuery.trim() ? `No ${itemLabel} match &quot;${searchQuery.trim()}&quot;.` : emptyDescription"
+      :title="resolvedEmptyTitle"
+      :description="resolvedEmptyDescription"
     >
       <UiButton v-if="searchQuery.trim()" size="sm" purpose="secondary" @click="searchQuery = ''">
         Clear search

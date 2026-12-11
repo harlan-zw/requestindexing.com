@@ -1,7 +1,15 @@
 import type { FleetGscSiteDataInput, FleetGscSiteInput } from './fleet-search-console'
 import type { FleetDimensionSiteInput, FleetDimensionSitePayload } from './fleet-search-console-dimensions'
 import { describe, expect, it } from 'vitest'
-import { aggregateFleetDailySeries, aggregateFleetRollup, buildFleetSiteRows, sortFleetSiteRows } from './fleet-search-console'
+import {
+  aggregateFleetDailySeries,
+  aggregateFleetRollup,
+  buildFleetSiteRows,
+  resolveFleetTrendCompareAlignment,
+  sanitizeFleetCompareMode,
+  sanitizeFleetPeriod,
+  sortFleetSiteRows,
+} from './fleet-search-console'
 import {
   aggregateFleetCountryRows,
   isFleetSearchConsolePath,
@@ -100,5 +108,43 @@ describe('fleet-search-console', () => {
     expect(usa.current.position).toBe(3)
     expect(gbr.current.clicks).toBe(50)
     expect(gbr.previous?.clicks).toBe(50)
+  })
+
+  it('aligns trend comparisons to the exact requested window including 364-day YoY', () => {
+    expect(resolveFleetTrendCompareAlignment(
+      'previous',
+      { start: '2026-11-12', end: '2026-12-09' },
+      { start: '2026-10-15', end: '2026-11-11' },
+    )).toEqual({ compareMode: 'previous', compareOffsetDays: 28 })
+
+    expect(resolveFleetTrendCompareAlignment(
+      'year',
+      { start: '2026-11-12', end: '2026-12-09' },
+      { start: '2025-11-13', end: '2025-12-10' },
+    )).toEqual({ compareMode: 'previous', compareOffsetDays: 364 })
+
+    expect(resolveFleetTrendCompareAlignment(
+      'year',
+      { start: '2024-02-01', end: '2024-03-31' },
+      { start: '2023-02-01', end: '2023-03-31' },
+    )).toEqual({ compareMode: 'year', compareOffsetDays: 365 })
+
+    expect(resolveFleetTrendCompareAlignment(
+      'none',
+      { start: '2026-11-12', end: '2026-12-09' },
+      { start: '2026-10-15', end: '2026-11-11' },
+    )).toEqual({ compareMode: 'none', compareOffsetDays: undefined })
+  })
+
+  it('sanitizes malformed period and compare mode query params back to defaults', () => {
+    expect(sanitizeFleetPeriod('7d', '28d')).toBe('7d')
+    expect(sanitizeFleetPeriod('custom:2026-11-01:2026-11-28', '28d')).toBe('custom:2026-11-01:2026-11-28')
+    expect(sanitizeFleetPeriod('custom:2026-11-28:2026-11-01', '28d')).toBe('28d')
+    expect(sanitizeFleetPeriod('custom:not-a-date:2026-11-28', '28d')).toBe('28d')
+    expect(sanitizeFleetPeriod('bogus', '28d')).toBe('28d')
+
+    expect(sanitizeFleetCompareMode('year', 'previous')).toBe('year')
+    expect(sanitizeFleetCompareMode('none', 'previous')).toBe('none')
+    expect(sanitizeFleetCompareMode('invalid', 'previous')).toBe('previous')
   })
 })

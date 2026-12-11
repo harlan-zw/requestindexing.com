@@ -10,6 +10,7 @@ import type {
 import { gscMetricColors } from '@nuxtseo/design-system/app/composables/dataVizColors'
 import { formatNumber, useHumanFriendlyNumber } from '@nuxtseo/design-system/app/composables/formatting'
 import SearchConsoleTrend from '@nuxtseo/pro-search/components/SearchConsoleTrend.vue'
+import { resolveFleetTrendCompareAlignment } from '../../../shared/fleet-search-console'
 
 const {
   totals,
@@ -119,15 +120,9 @@ const prevTrendDays = computed(() =>
     : null,
 )
 
-const compareOffsetDays = computed<number | undefined>(() => {
-  if (!compareWindow)
-    return undefined
-  const curMs = Date.parse(`${range.start}T00:00:00Z`)
-  const prevMs = Date.parse(`${compareWindow.start}T00:00:00Z`)
-  if (!Number.isFinite(curMs) || !Number.isFinite(prevMs))
-    return undefined
-  return Math.round((curMs - prevMs) / 86_400_000)
-})
+const trendCompareAlignment = computed(() =>
+  resolveFleetTrendCompareAlignment(compareMode, range, compareWindow),
+)
 
 const isChartLoading = computed(() => loading && trendDays.value.length === 0)
 const isChartRefreshing = computed(() => refreshing || (loading && trendDays.value.length > 0))
@@ -173,8 +168,9 @@ const isChartRefreshing = computed(() => refreshing || (loading && trendDays.val
           <SearchConsoleTrend
             :value="trendDays"
             :prev-value="prevTrendDays"
-            :compare-mode="compareMode"
-            :compare-offset-days="compareOffsetDays"
+            :date-range="range"
+            :compare-mode="trendCompareAlignment.compareMode"
+            :compare-offset-days="trendCompareAlignment.compareOffsetDays"
             :columns="columns"
             :loading="isChartLoading"
             :refreshing="isChartRefreshing"

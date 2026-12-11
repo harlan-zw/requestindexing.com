@@ -146,6 +146,7 @@ export interface FleetBingDimensionStatus {
   totalSites: number
   collectingSites: number
   readySites: number
+  awaitingSites: number
   loadingSites: number
   delayedSites: number
   failedSites: readonly { site: FleetBingSiteInput, error: unknown }[]
@@ -983,6 +984,7 @@ export function summarizeFleetBingDimensionStatus(
 ): FleetBingDimensionStatus {
   const collectingCount = collectingSites.length
   let readySites = 0
+  let awaitingSites = 0
   let loadingSites = 0
   let delayedSites = 0
   const failedSites: { site: FleetBingSiteInput, error: unknown }[] = []
@@ -997,6 +999,10 @@ export function summarizeFleetBingDimensionStatus(
       failedSites.push({ site, error: entry.error })
       continue
     }
+    if (!hasBingTrafficSnapshot(entry)) {
+      awaitingSites++
+      continue
+    }
     readySites++
     if (entry.sync?._tag === 'unavailable')
       delayedSites++
@@ -1006,13 +1012,14 @@ export function summarizeFleetBingDimensionStatus(
     totalSites: allSites.length,
     collectingSites: collectingCount,
     readySites,
+    awaitingSites,
     loadingSites,
     delayedSites,
     failedSites,
     isInitialLoading: collectingCount > 0 && readySites === 0 && loadingSites > 0,
     isRefreshing: readySites > 0 && loadingSites > 0,
-    allFailed: collectingCount > 0 && readySites === 0 && loadingSites === 0 && failedSites.length === collectingCount,
-    partial: readySites > 0 && (loadingSites > 0 || failedSites.length > 0),
+    allFailed: collectingCount > 0 && readySites === 0 && awaitingSites === 0 && loadingSites === 0 && failedSites.length === collectingCount,
+    partial: readySites > 0 && (loadingSites > 0 || failedSites.length > 0 || awaitingSites > 0),
   }
 }
 

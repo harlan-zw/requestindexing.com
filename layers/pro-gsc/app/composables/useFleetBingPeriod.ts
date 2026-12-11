@@ -4,6 +4,7 @@ import type { BingFetchDateWindow } from '../../shared/fleet-bing'
 import { compareRange } from '@gscdump/sdk/period'
 import { computed, ref, watch } from 'vue'
 import { resolveFleetBingDateRange, resolveFleetBingFetchWindows } from '../../shared/fleet-bing'
+import { sanitizeFleetCompareMode, sanitizeFleetPeriod } from '../../shared/fleet-search-console'
 import { useProUrlSyncedFilter } from './useProUrlSyncedFilter'
 
 const DAY_MS = 86_400_000
@@ -25,8 +26,12 @@ export function useFleetBingPeriod(options: {
   anchorDate?: Ref<string | null>
   cohortKey?: Ref<string>
 } = {}) {
-  const period = useProUrlSyncedFilter<Period>('period', 'pro:fleet-bing-period', '28d')
-  const compareMode = useProUrlSyncedFilter<CompareMode>('compare', 'pro:fleet-bing-compare', 'previous')
+  const period = useProUrlSyncedFilter<Period>('period', 'pro:fleet-bing-period', '28d', {
+    sanitize: value => sanitizeFleetPeriod(value, '28d'),
+  })
+  const compareMode = useProUrlSyncedFilter<CompareMode>('compare', 'pro:fleet-bing-compare', 'previous', {
+    sanitize: value => sanitizeFleetCompareMode(value, 'previous'),
+  })
   const stableData = ref(false)
 
   // Shared across Performance, Queries, and Pages so all three tabs keep one provider date anchor.

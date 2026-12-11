@@ -10,7 +10,7 @@ import type {
 import { gscMetricColors } from '@nuxtseo/design-system/app/composables/dataVizColors'
 import { formatNumber, useHumanFriendlyNumber } from '@nuxtseo/design-system/app/composables/formatting'
 import SearchConsoleTrend from '@nuxtseo/pro-search/components/SearchConsoleTrend.vue'
-import { sortFleetDailyRowsAscending } from '../../../shared/fleet-search-console'
+import { resolveFleetTrendCompareAlignment, sortFleetDailyRowsAscending } from '../../../shared/fleet-search-console'
 
 const {
   totals,
@@ -19,6 +19,7 @@ const {
   dates,
   prevDates = null,
   range,
+  compareWindow = null,
   compareMode = 'none',
   columns = ['clicks', 'impressions'],
   loading = false,
@@ -31,6 +32,7 @@ const {
   dates: readonly FleetGscDailyRow[]
   prevDates?: readonly FleetGscDailyRow[] | null
   range: { start: string, end: string }
+  compareWindow?: { start: string, end: string } | null
   compareMode?: CompareMode
   columns?: FleetGscMetricKey[]
   loading?: boolean
@@ -105,6 +107,9 @@ const ascendingDates = computed(() => sortFleetDailyRowsAscending(dates))
 const ascendingPrevDates = computed(() =>
   prevDates ? sortFleetDailyRowsAscending(prevDates) : null,
 )
+const trendCompareAlignment = computed(() =>
+  resolveFleetTrendCompareAlignment(compareMode, range, compareWindow),
+)
 
 const isChartLoading = computed(() => loading && ascendingDates.value.length === 0)
 const isChartRefreshing = computed(() => refreshing || (loading && ascendingDates.value.length > 0))
@@ -151,7 +156,8 @@ const isChartRefreshing = computed(() => refreshing || (loading && ascendingDate
             :value="ascendingDates"
             :prev-value="ascendingPrevDates"
             :date-range="range"
-            :compare-mode="compareMode"
+            :compare-mode="trendCompareAlignment.compareMode"
+            :compare-offset-days="trendCompareAlignment.compareOffsetDays"
             :columns="columns"
             :loading="isChartLoading"
             :refreshing="isChartRefreshing"

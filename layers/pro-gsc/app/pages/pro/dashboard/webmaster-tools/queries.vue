@@ -53,6 +53,11 @@ const scopeTooltip = computed(() => buildFleetBingScopeTooltip({
   readyCount: status.value.readySites,
   collectingCount: status.value.collectingSites,
   totalCount: status.value.totalSites,
+  note: status.value.awaitingSites > 0
+    ? (status.value.awaitingSites === 1
+        ? '1 linked Site is awaiting its first Bing sync.'
+        : `${status.value.awaitingSites} linked Sites are awaiting their first Bing sync.`)
+    : null,
 }))
 </script>
 

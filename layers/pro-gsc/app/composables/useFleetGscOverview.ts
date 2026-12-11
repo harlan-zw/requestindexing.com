@@ -67,6 +67,8 @@ export function useFleetGscOverview(options: {
 
   let activeController: AbortController | null = null
   let runVersion = 0
+  const siteVersions = new Map<string, number>()
+  const siteControllers = new Map<string, AbortController>()
 
   const readableSites = computed(() =>
     (options.scopedSites.value ?? []).filter(isFleetGscReadableSite),
@@ -78,123 +80,178 @@ export function useFleetGscOverview(options: {
     siteData.value = next
   }
 
+  function abortAllSites() {
+    for (const controller of siteControllers.values())
+      controller.abort()
+    siteControllers.clear()
+  }
+
   async function fetchOneSite(
     site: SiteFleetRow,
     version: number,
-    signal: AbortSignal,
+    parentSignal: AbortSignal,
   ): Promise<void> {
-    if (signal.aborted || version !== runVersion || !site.gscdumpSiteId)
+    if (parentSignal.aborted || version !== runVersion || !site.gscdumpSiteId)
       return
 
-    const engineId = site.gscdumpSiteId
-    const current = { start: range.value.start, end: range.value.end }
-    const previous = compareMode.value === 'none' ? null : comparison.value
+    // Cancel any earlier in-flight read for this Site so stale responses cannot overwrite a refresh.
+    siteControllers.get(site.siteId)?.abort()
+    const siteController = new AbortController()
+    siteControllers.set(site.siteId, siteController)
+    const siteVersion = (siteVersions.get(site.siteId) ?? 0) + 1
+    siteVersions.set(site.siteId, siteVersion)
 
-    setEntry(site.siteId, {
-      gsc: null,
-      gscLoading: true,
-      gscError: null,
-      comparisonCoverage: previous ? { _tag: 'Unknown' } : { _tag: 'Disabled' },
-      comparisonCoverageFailed: false,
-    })
+    const onParentAbort = () => siteController.abort()
+    parentSignal.addEventListener('abort', onParentAbort, { once: true })
+    const signal = siteController.signal
+    const isCurrent = () => !signal.aborted && version === runVersion && siteVersions.get(site.siteId) === siteVersion
 
-    let coverage: ComparisonCoverage = previous ? { _tag: 'Unknown' } : { _tag: 'Disabled' }
-    let coverageFailed = false
+    try {
+      const engineId = site.gscdumpSiteId
+      const current = { start: range.value.start, end: range.value.end }
+      const previous = compareMode.value === 'none' ? null : comparison.value
 
-    if (previous) {
-      const covOutcome = await withFleetTransientRetry(
-        () => gscdump.getSiteAnalyticsCoverage({
-          params: { siteId: engineId },
-          query: {
-            searchType: 'web',
-            startDate: current.start,
-            endDate: current.end,
-            comparisonStartDate: previous.start,
-            comparisonEndDate: previous.end,
-          },
-        }, true, { signal })
-          .then(data => ({ _tag: 'ok' as const, data }))
-          .catch((error: unknown) => ({ _tag: 'err' as const, error })),
-        { signal },
-      )
-      if (signal.aborted || version !== runVersion)
-        return
-      if (covOutcome._tag === 'ok') {
-        coverage = !covOutcome.data.current.complete
-          ? { _tag: 'Incomplete', window: 'current' }
-          : !covOutcome.data.comparison?.complete
-              ? { _tag: 'Incomplete', window: 'comparison' }
-              : { _tag: 'Complete' }
-      }
-      else {
-        if (isAbortError(covOutcome.error))
-          return
-        coverage = { _tag: 'Unavailable', reason: 'read-failed' }
-        coverageFailed = true
-      }
-    }
-
-    let effectivePrevious = coverage._tag === 'Complete' ? previous : null
-    let detailOutcome = await withFleetTransientRetry(
-      () => gscdump.queryAnalyticsReportDetail({
-        params: { siteId: engineId },
-        body: dailyReportRequest({ searchType: 'web', range: current, comparisonRange: effectivePrevious }),
-      }, true, { signal })
-        .then(data => ({ _tag: 'ok' as const, data }))
-        .catch((error: unknown) => ({ _tag: 'err' as const, error })),
-      { signal },
-    )
-
-    if (signal.aborted || version !== runVersion)
-      return
-
-    // A 409 comparison coverage refusal must not hide current-period traffic.
-    if (detailOutcome._tag === 'err' && effectivePrevious && readFleetErrorStatus(detailOutcome.error) === 409) {
-      coverage = { _tag: 'Incomplete', window: 'comparison' }
-      effectivePrevious = null
-      detailOutcome = await withFleetTransientRetry(
-        () => gscdump.queryAnalyticsReportDetail({
-          params: { siteId: engineId },
-          body: dailyReportRequest({ searchType: 'web', range: current, comparisonRange: null }),
-        }, true, { signal })
-          .then(data => ({ _tag: 'ok' as const, data }))
-          .catch((error: unknown) => ({ _tag: 'err' as const, error })),
-        { signal },
-      )
-      if (signal.aborted || version !== runVersion)
-        return
-    }
-
-    if (detailOutcome._tag === 'err') {
-      if (isAbortError(detailOutcome.error))
-        return
       setEntry(site.siteId, {
         gsc: null,
+        gscLoading: true,
+        gscError: null,
+        comparisonCoverage: previous ? { _tag: 'Unknown' } : { _tag: 'Disabled' },
+        comparisonCoverageFailed: false,
+      })
+
+      let coverage: ComparisonCoverage = previous ? { _tag: 'Unknown' } : { _tag: 'Disabled' }
+      let coverageFailed = false
+
+      if (previous) {
+        const covOutcome = await withFleetTransientRetry(
+          () => gscdump.getSiteAnalyticsCoverage({
+            params: { siteId: engineId },
+            query: {
+              searchType: 'web',
+              startDate: current.start,
+              endDate: current.end,
+              comparisonStartDate: previous.start,
+              comparisonEndDate: previous.end,
+            },
+          }, true, { signal })
+            .then(data => ({ _tag: 'ok' as const, data }))
+            .catch((error: unknown) => ({ _tag: 'err' as const, error })),
+          { signal },
+        )
+        if (!isCurrent())
+          return
+        if (covOutcome._tag === 'ok') {
+          coverage = !covOutcome.data.current.complete
+            ? { _tag: 'Incomplete', window: 'current' }
+            : !covOutcome.data.comparison?.complete
+                ? { _tag: 'Incomplete', window: 'comparison' }
+                : { _tag: 'Complete' }
+        }
+        else {
+          if (isAbortError(covOutcome.error))
+            return
+          coverage = { _tag: 'Unavailable', reason: 'read-failed' }
+          coverageFailed = true
+        }
+      }
+
+      let effectivePrevious = coverage._tag === 'Complete' ? previous : null
+      let detailOutcome = await withFleetTransientRetry(
+        () => gscdump.queryAnalyticsReportDetail({
+          params: { siteId: engineId },
+          body: dailyReportRequest({ searchType: 'web', range: current, comparisonRange: effectivePrevious }),
+        }, true, { signal })
+          .then(data => ({ _tag: 'ok' as const, data }))
+          .catch((error: unknown) => ({ _tag: 'err' as const, error })),
+        { signal },
+      )
+
+      if (!isCurrent())
+        return
+
+      // A 409 comparison coverage refusal must not hide current-period traffic.
+      if (detailOutcome._tag === 'err' && effectivePrevious && readFleetErrorStatus(detailOutcome.error) === 409) {
+        coverage = { _tag: 'Incomplete', window: 'comparison' }
+        effectivePrevious = null
+        detailOutcome = await withFleetTransientRetry(
+          () => gscdump.queryAnalyticsReportDetail({
+            params: { siteId: engineId },
+            body: dailyReportRequest({ searchType: 'web', range: current, comparisonRange: null }),
+          }, true, { signal })
+            .then(data => ({ _tag: 'ok' as const, data }))
+            .catch((error: unknown) => ({ _tag: 'err' as const, error })),
+          { signal },
+        )
+        if (!isCurrent())
+          return
+      }
+
+      if (detailOutcome._tag === 'err') {
+        if (isAbortError(detailOutcome.error))
+          return
+        setEntry(site.siteId, {
+          gsc: null,
+          gscLoading: false,
+          gscError: detailOutcome.error,
+          comparisonCoverage: coverage,
+          comparisonCoverageFailed: coverageFailed,
+        })
+        return
+      }
+
+      const dates = detailOutcome.data.daily ?? []
+      let prevDates: readonly FleetDailyRow[] | null = effectivePrevious
+        ? (detailOutcome.data.previousDaily ?? null)
+        : null
+
+      // When the detail read omits `previousDaily` for a covered comparison window,
+      // fetch the prior window separately and surface any fallback failure honestly.
+      if (effectivePrevious && prevDates === null) {
+        const prevOutcome = await withFleetTransientRetry(
+          () => gscdump.queryAnalyticsReportDetail({
+            params: { siteId: engineId },
+            body: dailyReportRequest({ searchType: 'web', range: effectivePrevious!, comparisonRange: null }),
+          }, true, { signal })
+            .then(data => ({ _tag: 'ok' as const, data }))
+            .catch((error: unknown) => ({ _tag: 'err' as const, error })),
+          { signal },
+        )
+        if (!isCurrent())
+          return
+        if (prevOutcome._tag === 'ok') {
+          prevDates = prevOutcome.data.daily ?? []
+        }
+        else {
+          if (isAbortError(prevOutcome.error))
+            return
+          coverage = { _tag: 'Unavailable', reason: 'read-failed' }
+          coverageFailed = true
+          prevDates = null
+        }
+      }
+
+      setEntry(site.siteId, {
+        gsc: {
+          dates,
+          prevDates,
+          period: summarizeDailyPeriod(dates),
+          prevPeriod: prevDates ? summarizeDailyPeriod(prevDates) : null,
+        },
         gscLoading: false,
-        gscError: detailOutcome.error,
+        gscError: null,
         comparisonCoverage: coverage,
         comparisonCoverageFailed: coverageFailed,
       })
-      return
     }
-
-    const dates = detailOutcome.data.daily ?? []
-    const prevDates = effectivePrevious ? (detailOutcome.data.previousDaily ?? null) : null
-    setEntry(site.siteId, {
-      gsc: {
-        dates,
-        prevDates,
-        period: summarizeDailyPeriod(dates),
-        prevPeriod: prevDates ? summarizeDailyPeriod(prevDates) : null,
-      },
-      gscLoading: false,
-      gscError: null,
-      comparisonCoverage: coverage,
-      comparisonCoverageFailed: coverageFailed,
-    })
+    finally {
+      parentSignal.removeEventListener('abort', onParentAbort)
+      if (siteControllers.get(site.siteId) === siteController)
+        siteControllers.delete(site.siteId)
+    }
   }
 
   async function runAll() {
+    abortAllSites()
     activeController?.abort()
     activeController = null
 
@@ -205,6 +262,7 @@ export function useFleetGscOverview(options: {
     }
 
     const version = ++runVersion
+    siteVersions.clear()
     const controller = new AbortController()
     activeController = controller
 
@@ -273,6 +331,7 @@ export function useFleetGscOverview(options: {
   })
 
   onScopeDispose(() => {
+    abortAllSites()
     activeController?.abort()
     activeController = null
   })

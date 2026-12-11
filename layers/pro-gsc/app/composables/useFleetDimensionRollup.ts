@@ -43,6 +43,8 @@ export function useFleetDimensionRollup(options: {
 
   let activeController: AbortController | null = null
   let runVersion = 0
+  const siteVersions = new Map<string, number>()
+  const siteControllers = new Map<string, AbortController>()
 
   const readableSites = computed(() =>
     (options.scopedSites.value ?? []).filter(isFleetGscReadableSite),
@@ -61,135 +63,160 @@ export function useFleetDimensionRollup(options: {
     coverageMap.value = next
   }
 
+  function abortAllSites() {
+    for (const controller of siteControllers.values())
+      controller.abort()
+    siteControllers.clear()
+  }
+
   async function fetchOneSite(
     site: SiteFleetRow,
     version: number,
-    signal: AbortSignal,
+    parentSignal: AbortSignal,
   ): Promise<void> {
-    if (signal.aborted || version !== runVersion || !site.gscdumpSiteId)
+    if (parentSignal.aborted || version !== runVersion || !site.gscdumpSiteId)
       return
 
-    const engineId = site.gscdumpSiteId
-    const currentWindow = { start: range.value.start, end: range.value.end }
-    const compareWindow = compareMode.value === 'none' ? null : comparison.value
+    siteControllers.get(site.siteId)?.abort()
+    const siteController = new AbortController()
+    siteControllers.set(site.siteId, siteController)
+    const siteVersion = (siteVersions.get(site.siteId) ?? 0) + 1
+    siteVersions.set(site.siteId, siteVersion)
 
-    setSitePayload(site.siteId, {
-      status: 'loading',
-      rows: [],
-      hasComparison: false,
-      error: null,
-    })
-    setSiteCoverage(site.siteId, {
-      coverage: compareWindow ? { _tag: 'Unknown' } : { _tag: 'Disabled' },
-      failed: false,
-    })
+    const onParentAbort = () => siteController.abort()
+    parentSignal.addEventListener('abort', onParentAbort, { once: true })
+    const signal = siteController.signal
+    const isCurrent = () => !signal.aborted && version === runVersion && siteVersions.get(site.siteId) === siteVersion
 
-    let coverage: ComparisonCoverage = compareWindow ? { _tag: 'Unknown' } : { _tag: 'Disabled' }
-    let coverageFailed = false
+    try {
+      const engineId = site.gscdumpSiteId
+      const currentWindow = { start: range.value.start, end: range.value.end }
+      const compareWindow = compareMode.value === 'none' ? null : comparison.value
 
-    if (compareWindow) {
-      const covOutcome = await withFleetTransientRetry(
-        () => gscdump.getSiteAnalyticsCoverage({
-          params: { siteId: engineId },
-          query: {
-            searchType: 'web',
-            startDate: currentWindow.start,
-            endDate: currentWindow.end,
-            comparisonStartDate: compareWindow.start,
-            comparisonEndDate: compareWindow.end,
-          },
-        }, true, { signal })
-          .then(data => ({ _tag: 'ok' as const, data }))
-          .catch((error: unknown) => ({ _tag: 'err' as const, error })),
-        { signal },
-      )
-      if (signal.aborted || version !== runVersion)
-        return
-      if (covOutcome._tag === 'ok') {
-        coverage = !covOutcome.data.current.complete
-          ? { _tag: 'Incomplete', window: 'current' }
-          : !covOutcome.data.comparison?.complete
-              ? { _tag: 'Incomplete', window: 'comparison' }
-              : { _tag: 'Complete' }
-      }
-      else {
-        if (isAbortError(covOutcome.error))
-          return
-        coverage = { _tag: 'Unavailable', reason: 'read-failed' }
-        coverageFailed = true
-      }
-      setSiteCoverage(site.siteId, { coverage, failed: coverageFailed })
-    }
+      setSitePayload(site.siteId, {
+        status: 'loading',
+        rows: [],
+        hasComparison: false,
+        error: null,
+      })
+      setSiteCoverage(site.siteId, {
+        coverage: compareWindow ? { _tag: 'Unknown' } : { _tag: 'Disabled' },
+        failed: false,
+      })
 
-    let effectiveComparison = coverage._tag === 'Complete' ? compareWindow : null
-    const fetchDimensionRows = async (comparisonRange: { start: string, end: string } | null) => {
-      const collected: FleetDimensionRawRow[] = []
-      const maxPages = options.dimension === 'country' ? 4 : 1
-      for (let pageIndex = 0; pageIndex < maxPages; pageIndex++) {
-        const startRow = pageIndex * limitPerSite
-        const pageOutcome = await withFleetTransientRetry(
-          () => gscdump.queryAnalyticsReport({
+      let coverage: ComparisonCoverage = compareWindow ? { _tag: 'Unknown' } : { _tag: 'Disabled' }
+      let coverageFailed = false
+
+      if (compareWindow) {
+        const covOutcome = await withFleetTransientRetry(
+          () => gscdump.getSiteAnalyticsCoverage({
             params: { siteId: engineId },
-            body: breakdownRequest({
+            query: {
               searchType: 'web',
-              dimension: options.dimension,
-              range: currentWindow,
-              comparisonRange,
-              orderBy: { column: 'clicks', dir: 'desc' },
-              rowLimit: limitPerSite,
-              ...(startRow > 0 ? { startRow } : {}),
-            }),
+              startDate: currentWindow.start,
+              endDate: currentWindow.end,
+              comparisonStartDate: compareWindow.start,
+              comparisonEndDate: compareWindow.end,
+            },
           }, true, { signal })
             .then(data => ({ _tag: 'ok' as const, data }))
             .catch((error: unknown) => ({ _tag: 'err' as const, error })),
           { signal },
         )
-        if (pageOutcome._tag === 'err')
-          return pageOutcome
-        const batch = (pageOutcome.data.rows ?? []) as FleetDimensionRawRow[]
-        collected.push(...batch)
-        if (batch.length < limitPerSite)
-          break
+        if (!isCurrent())
+          return
+        if (covOutcome._tag === 'ok') {
+          coverage = !covOutcome.data.current.complete
+            ? { _tag: 'Incomplete', window: 'current' }
+            : !covOutcome.data.comparison?.complete
+                ? { _tag: 'Incomplete', window: 'comparison' }
+                : { _tag: 'Complete' }
+        }
+        else {
+          if (isAbortError(covOutcome.error))
+            return
+          coverage = { _tag: 'Unavailable', reason: 'read-failed' }
+          coverageFailed = true
+        }
+        setSiteCoverage(site.siteId, { coverage, failed: coverageFailed })
       }
-      return { _tag: 'ok' as const, rows: collected }
-    }
 
-    let reportOutcome = await fetchDimensionRows(effectiveComparison)
+      let effectiveComparison = coverage._tag === 'Complete' ? compareWindow : null
+      const fetchDimensionRows = async (comparisonRange: { start: string, end: string } | null) => {
+        const collected: FleetDimensionRawRow[] = []
+        const maxPages = options.dimension === 'country' ? 4 : 1
+        for (let pageIndex = 0; pageIndex < maxPages; pageIndex++) {
+          const startRow = pageIndex * limitPerSite
+          const pageOutcome = await withFleetTransientRetry(
+            () => gscdump.queryAnalyticsReport({
+              params: { siteId: engineId },
+              body: breakdownRequest({
+                searchType: 'web',
+                dimension: options.dimension,
+                range: currentWindow,
+                comparisonRange,
+                orderBy: { column: 'clicks', dir: 'desc' },
+                rowLimit: limitPerSite,
+                ...(startRow > 0 ? { startRow } : {}),
+              }),
+            }, true, { signal })
+              .then(data => ({ _tag: 'ok' as const, data }))
+              .catch((error: unknown) => ({ _tag: 'err' as const, error })),
+            { signal },
+          )
+          if (pageOutcome._tag === 'err')
+            return pageOutcome
+          const batch = (pageOutcome.data.rows ?? []) as FleetDimensionRawRow[]
+          collected.push(...batch)
+          if (batch.length < limitPerSite)
+            break
+        }
+        return { _tag: 'ok' as const, rows: collected }
+      }
 
-    if (signal.aborted || version !== runVersion)
-      return
+      let reportOutcome = await fetchDimensionRows(effectiveComparison)
 
-    // A 409 comparison coverage refusal must not hide current-period rows.
-    if (reportOutcome._tag === 'err' && effectiveComparison && readFleetErrorStatus(reportOutcome.error) === 409) {
-      coverage = { _tag: 'Incomplete', window: 'comparison' }
-      setSiteCoverage(site.siteId, { coverage, failed: false })
-      effectiveComparison = null
-      reportOutcome = await fetchDimensionRows(null)
-      if (signal.aborted || version !== runVersion)
+      if (!isCurrent())
         return
-    }
 
-    if (reportOutcome._tag === 'err') {
-      if (isAbortError(reportOutcome.error))
+      // A 409 comparison coverage refusal must not hide current-period rows.
+      if (reportOutcome._tag === 'err' && effectiveComparison && readFleetErrorStatus(reportOutcome.error) === 409) {
+        coverage = { _tag: 'Incomplete', window: 'comparison' }
+        setSiteCoverage(site.siteId, { coverage, failed: false })
+        effectiveComparison = null
+        reportOutcome = await fetchDimensionRows(null)
+        if (!isCurrent())
+          return
+      }
+
+      if (reportOutcome._tag === 'err') {
+        if (isAbortError(reportOutcome.error))
+          return
+        setSitePayload(site.siteId, {
+          status: 'error',
+          rows: [],
+          hasComparison: false,
+          error: reportOutcome.error,
+        })
         return
+      }
+
       setSitePayload(site.siteId, {
-        status: 'error',
-        rows: [],
-        hasComparison: false,
-        error: reportOutcome.error,
+        status: 'ready',
+        rows: reportOutcome.rows,
+        hasComparison: coverage._tag === 'Complete' && effectiveComparison !== null,
+        error: null,
       })
-      return
     }
-
-    setSitePayload(site.siteId, {
-      status: 'ready',
-      rows: reportOutcome.rows,
-      hasComparison: coverage._tag === 'Complete' && effectiveComparison !== null,
-      error: null,
-    })
+    finally {
+      parentSignal.removeEventListener('abort', onParentAbort)
+      if (siteControllers.get(site.siteId) === siteController)
+        siteControllers.delete(site.siteId)
+    }
   }
 
   async function runAll() {
+    abortAllSites()
     activeController?.abort()
     activeController = null
 
@@ -201,6 +228,7 @@ export function useFleetDimensionRollup(options: {
     }
 
     const version = ++runVersion
+    siteVersions.clear()
     const controller = new AbortController()
     activeController = controller
 
@@ -280,6 +308,7 @@ export function useFleetDimensionRollup(options: {
   })
 
   onScopeDispose(() => {
+    abortAllSites()
     activeController?.abort()
     activeController = null
   })

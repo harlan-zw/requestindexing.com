@@ -1,4 +1,7 @@
+import type { CompareMode, Period } from '@gscdump/sdk/period'
 import type { MetricDelta } from '@nuxtseo/design-system/app/utils/metric-delta'
+import { parseCustomPeriod } from '@gscdump/sdk/period'
+import { COMPARE_OPTIONS, PERIOD_PRESETS } from '@gscdump/sdk/period-presets'
 import { percentChange } from '@nuxtseo/design-system/app/utils/number'
 
 export type FleetSearchConsoleView = 'trend' | 'table'
@@ -120,6 +123,35 @@ function emptyDeltas(): Record<FleetGscMetricKey, MetricDelta> {
     ctr: NONE_DELTA,
     position: NONE_DELTA,
   }
+}
+
+const VALID_PERIOD_PRESETS = new Set<string>(PERIOD_PRESETS.map(p => p.value))
+const VALID_COMPARE_MODES = new Set<string>(COMPARE_OPTIONS.map(o => o.value))
+
+/**
+ * Clamp URL or cookie-sourced period strings to a valid preset or custom range
+ * (`YYYY-MM-DD:YYYY-MM-DD`) so malformed query strings never break Fleet pages.
+ */
+export function sanitizeFleetPeriod(value: unknown, fallback: Period = '28d'): Period {
+  if (typeof value !== 'string' || !value)
+    return fallback
+  if (VALID_PERIOD_PRESETS.has(value))
+    return value as Period
+  const custom = parseCustomPeriod(value as Period)
+  if (custom) {
+    const startMs = Date.parse(`${custom.start}T00:00:00Z`)
+    const endMs = Date.parse(`${custom.end}T00:00:00Z`)
+    if (Number.isFinite(startMs) && Number.isFinite(endMs) && startMs <= endMs)
+      return value as Period
+  }
+  return fallback
+}
+
+/** Clamp URL or cookie-sourced compare modes to `'none' | 'previous' | 'year'`. */
+export function sanitizeFleetCompareMode(value: unknown, fallback: CompareMode = 'previous'): CompareMode {
+  if (typeof value === 'string' && VALID_COMPARE_MODES.has(value))
+    return value as CompareMode
+  return fallback
 }
 
 /**
@@ -711,4 +743,37 @@ export function buildFleetScopeTooltip(options: {
   if (options.note)
     parts.push(options.note)
   return parts.join(' ')
+}
+
+export interface FleetTrendCompareAlignment {
+  compareMode: CompareMode
+  compareOffsetDays: number | undefined
+}
+
+/**
+ * Align SearchConsoleTrend's comparison overlay to the exact API comparison window.
+ * Fixed-span windows (including 364-day year-over-year windows from `@gscdump/sdk`)
+ * use fixed-offset alignment so every plotted day matches the requested prior day.
+ */
+export function resolveFleetTrendCompareAlignment(
+  compareMode: CompareMode,
+  range: { start: string, end: string },
+  compareWindow: { start: string, end: string } | null | undefined,
+): FleetTrendCompareAlignment {
+  if (compareMode === 'none' || !compareWindow)
+    return { compareMode: 'none', compareOffsetDays: undefined }
+
+  const curStart = Date.parse(`${range.start}T00:00:00Z`)
+  const curEnd = Date.parse(`${range.end}T00:00:00Z`)
+  const prevStart = Date.parse(`${compareWindow.start}T00:00:00Z`)
+  const prevEnd = Date.parse(`${compareWindow.end}T00:00:00Z`)
+  if (!Number.isFinite(curStart) || !Number.isFinite(curEnd) || !Number.isFinite(prevStart) || !Number.isFinite(prevEnd))
+    return { compareMode: 'none', compareOffsetDays: undefined }
+
+  const startOffsetDays = Math.round((curStart - prevStart) / 86_400_000)
+  const endOffsetDays = Math.round((curEnd - prevEnd) / 86_400_000)
+  if (startOffsetDays === endOffsetDays)
+    return { compareMode: 'previous', compareOffsetDays: startOffsetDays }
+
+  return { compareMode, compareOffsetDays: startOffsetDays }
 }

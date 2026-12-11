@@ -28,6 +28,7 @@ import {
   sliceBingTrafficWindow,
   sortFleetBingIndexingSiteRows,
   sortFleetBingSiteRows,
+  summarizeFleetBingDimensionStatus,
 } from './fleet-bing'
 
 function makeSite(id: string, hostname: string): FleetBingSiteInput {
@@ -298,5 +299,35 @@ describe('fleet-bing', () => {
     expect(rows[0]!.inIndexSharePct).toBe(70)
     expect(rows[0]!.crawlWindowDays).toBe(1)
     expect(rows[1]!.inIndexSharePct).toBe(30)
+  })
+
+  it('tracks Sites awaiting their first Bing snapshot on Queries and Pages', () => {
+    const a = makeSite('site_a', 'alpha.example.com')
+    const b = makeSite('site_b', 'beta.example.com')
+    const payloads = new Map<string, FleetBingDimensionPayload>([
+      ['site_a', {
+        status: 'ready',
+        error: null,
+        rows: [{ keyword: 'nuxt seo', clicks: 12, impressions: 120, averageImpressionPosition: 2.1 }],
+        sync: { _tag: 'ready', observedAt: '2026-12-10T00:00:00Z', providerStartDate: '2026-11-01', providerEndDate: '2026-12-09' },
+      }],
+      ['site_b', {
+        status: 'ready',
+        error: null,
+        rows: [],
+        sync: { _tag: 'missing' },
+      }],
+    ])
+
+    const mixed = summarizeFleetBingDimensionStatus([a, b], [a, b], payloads)
+    expect(mixed.readySites).toBe(1)
+    expect(mixed.awaitingSites).toBe(1)
+    expect(mixed.partial).toBe(true)
+    expect(mixed.allFailed).toBe(false)
+
+    const allAwaiting = summarizeFleetBingDimensionStatus([b], [b], payloads)
+    expect(allAwaiting.readySites).toBe(0)
+    expect(allAwaiting.awaitingSites).toBe(1)
+    expect(allAwaiting.allFailed).toBe(false)
   })
 })

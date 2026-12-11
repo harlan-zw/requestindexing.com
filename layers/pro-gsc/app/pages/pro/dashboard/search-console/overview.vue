@@ -48,6 +48,7 @@ const {
   compareMode,
   stableData,
   range,
+  comparison,
   siteData,
   refreshSiteGsc,
   retrySiteGscBatch,
@@ -135,6 +136,10 @@ const effectiveCompareMode = computed(() => {
     ? compareMode.value
     : 'none'
 })
+
+const compareWindow = computed(() =>
+  effectiveCompareMode.value === 'none' ? null : comparison.value,
+)
 
 const compareLabel = computed(() => {
   if (effectiveCompareMode.value === 'none')
@@ -390,6 +395,7 @@ const clickShareSegments = computed<SegmentedBarItem[]>(() => {
           :dates="activeDates"
           :prev-dates="activePrevDates"
           :range="{ start: range.start, end: range.end }"
+          :compare-window="compareWindow"
           :compare-mode="effectiveCompareMode"
           :columns="chartColumns"
           :loading="isPrimaryLoading"
