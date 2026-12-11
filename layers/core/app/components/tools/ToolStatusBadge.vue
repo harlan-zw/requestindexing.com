@@ -5,9 +5,9 @@ const props = defineProps<{
 
 const config = computed(() => {
   const map = {
-    'indexed': { label: 'Indexed', color: 'success' as const, icon: 'i-heroicons-check-circle' },
-    'not-indexed': { label: 'Not Indexed', color: 'error' as const, icon: 'i-heroicons-x-circle' },
-    'not-checked': { label: 'Not Checked', color: 'neutral' as const, icon: 'i-heroicons-minus-circle' },
+    'indexed': { label: 'Indexed', color: 'neutral' as const, icon: 'i-heroicons-check-circle' },
+    'not-indexed': { label: 'Not indexed', color: 'error' as const, icon: 'i-heroicons-x-circle' },
+    'not-checked': { label: 'Not checked', color: 'neutral' as const, icon: 'i-heroicons-minus-circle' },
     'unknown': { label: 'Unknown', color: 'neutral' as const, icon: 'i-heroicons-question-mark-circle' },
     'error': { label: 'Error', color: 'error' as const, icon: 'i-heroicons-exclamation-triangle' },
     'loading': { label: 'Checking...', color: 'neutral' as const, icon: 'i-heroicons-arrow-path' },

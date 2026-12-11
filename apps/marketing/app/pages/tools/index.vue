@@ -59,8 +59,7 @@ const tools = FREE_TOOLS
     <div class="bg-verdant divider-tilt">
       <UContainer>
         <section class="py-16 sm:py-20 lg:py-24 text-center">
-          <div class="inline-flex items-center gap-2 rounded-full bg-primary/10 text-primary px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.15em] mb-6">
-            <UIcon name="i-heroicons-wrench-screwdriver" class="size-3.5" />
+          <div class="inline-flex items-center rounded-full bg-primary/10 text-primary px-3 py-1.5 text-xs font-medium mb-6">
             Free checkers
           </div>
           <h1 class="font-title font-bold text-5xl sm:text-6xl lg:text-7xl tracking-[-0.04em] leading-[1] text-default mb-6 max-w-4xl mx-auto">
@@ -81,27 +80,12 @@ const tools = FREE_TOOLS
           v-for="tool in tools"
           :key="tool.path"
           :to="tool.path"
-          class="rounded-2xl border border-default bg-elevated p-8 sm:p-10 group relative overflow-hidden flex flex-col"
+          class="rounded-2xl border border-default bg-elevated p-8 sm:p-10 group flex flex-col"
           :class="[
-            tool.featured ? 'lg:col-span-6 lg:flex-row lg:items-center lg:gap-10 lg:p-12' : 'lg:col-span-3',
+            tool.featured ? 'lg:col-span-6 lg:p-12' : 'lg:col-span-3',
           ]"
         >
-          <div v-if="tool.featured" class="absolute inset-0 bg-gradient-to-br from-primary/8 via-transparent to-transparent pointer-events-none" />
-          <div
-            class="relative shrink-0 rounded-2xl bg-primary/10 flex items-center justify-center mb-6 lg:mb-0"
-            :class="[
-              tool.featured ? 'size-16 lg:size-20' : 'size-14',
-            ]"
-          >
-            <UIcon
-              :name="tool.icon"
-              class="text-primary"
-              :class="[
-                tool.featured ? 'size-8 lg:size-10' : 'size-7',
-              ]"
-            />
-          </div>
-          <div class="relative flex-1 min-w-0">
+          <div class="flex-1 min-w-0">
             <div class="flex items-center gap-3 mb-3">
               <h2
                 class="font-title font-semibold text-default tracking-[-0.02em] leading-[1.1]"

@@ -45,7 +45,6 @@ useSchemaOrg([
           :key="comparison.path"
           :title="comparison.title"
           :description="comparison.description"
-          icon="i-heroicons-scale"
           :to="comparison.path"
           spotlight
           spotlight-color="primary"

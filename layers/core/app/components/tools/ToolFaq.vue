@@ -3,13 +3,12 @@ import type { ToolFaqItem } from '../../composables/tools'
 
 defineProps<{
   faqs: ToolFaqItem[]
-  color?: 'emerald' | 'blue' | 'amber' | 'cyan'
 }>()
 </script>
 
 <template>
   <section class="mt-14">
-    <UiSectionHeader title="Frequently asked questions" icon="life-buoy" />
+    <UiSectionHeader title="Frequently asked questions" />
 
     <div class="space-y-3">
       <details

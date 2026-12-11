@@ -25,7 +25,6 @@
   --wght-numeral: 500;
   --wdth-heading: 100%;
   --wdth-numeral: 100%;
-  --tracking-eyebrow: 0.08em;
 
   /* Tighter than Nuxt UI's default 8px so buttons and badges carry more presence. */
   --ui-radius: 0.625rem;
@@ -257,18 +256,6 @@ body,
 @media (width < 64rem) {
   .divider-tilt::after {
     height: 110px;
-  }
-}
-
-/* Marketing eyebrow: display family, uppercase, tracked. */
-@layer components {
-  .eyebrow {
-    font-family: var(--font-display);
-    letter-spacing: var(--tracking-eyebrow);
-    text-transform: uppercase;
-    font-size: 0.75rem;
-    font-weight: var(--wght-heading);
-    color: var(--ui-text-muted);
   }
 }
 

@@ -146,26 +146,6 @@ function resolveGridTooltip({ row, col, value }: { row: number, col: number, val
     </KitSection>
 
     <KitSection
-      title="Gradient"
-      code="<Gradient>"
-      description="Soft primary radial bloom on a faint grid. Use as an absolute background behind a hero panel."
-    >
-      <UCard variant="outline" class="overflow-hidden p-0">
-        <div class="relative h-[180px] flex items-center justify-center">
-          <Gradient />
-          <div class="relative z-10 text-center space-y-1">
-            <div class="font-title text-xl font-semibold text-highlighted">
-              Gradient backdrop
-            </div>
-            <div class="text-xs text-muted">
-              Sits behind page heroes
-            </div>
-          </div>
-        </div>
-      </UCard>
-    </KitSection>
-
-    <KitSection
       title="CardTitle"
       code="<CardTitle>"
       description="Card-level title with a quiet kebab dropdown for row-level actions."

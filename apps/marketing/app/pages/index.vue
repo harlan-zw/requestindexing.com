@@ -12,27 +12,22 @@ useSeoMeta({
 const faqItems = [
   {
     label: 'Can you force Google to index my page?',
-    icon: 'i-heroicons-hand-raised',
     content: 'No. Nobody can. Google decides. Request Indexing shows the reason Google gives, so you can fix the cause.',
   },
   {
     label: 'Why is my whole Site not indexed?',
-    icon: 'i-heroicons-globe-alt',
     content: 'Start with the stage where most URLs stop. The Why pages stop card on your Indexing page names it. If Google does not know the URLs, add a sitemap and link to them from your home page.',
   },
   {
     label: 'Is it safe for my Google account?',
-    icon: 'i-heroicons-shield-check',
     content: 'Request Indexing uses Google\'s public APIs, your own Google sign-in, and Google\'s published limits.',
   },
   {
     label: 'Does the Indexing API work for blog posts?',
-    icon: 'i-heroicons-document-text',
     content: 'Google documents it for job posting and livestream pages only. Use URL Inspection or a sitemap for other pages. IndexNow takes any page type, for Bing and other participating search engines.',
   },
   {
     label: 'What does it cost?',
-    icon: 'i-heroicons-banknotes',
     content: 'Start free, within your Free allowance. No card needed.',
   },
 ]
@@ -107,27 +102,22 @@ const features = [
   {
     title: 'Send pages with IndexNow',
     description: 'Notify Bing and other participating search engines about any page type, excluding Google.',
-    icon: 'i-heroicons-paper-airplane',
   },
   {
     title: 'Every sitemap URL, with its reason',
     description: 'Inspect your sitemap URLs with URL Inspection to see Google\'s verdict and reason within your Free allowance.',
-    icon: 'i-heroicons-document-magnifying-glass',
   },
   {
     title: 'What changed',
     description: 'Track coverage over time and URLs whose Google verdict changed in the last 28 days.',
-    icon: 'i-heroicons-arrows-right-left',
   },
   {
     title: 'Watched URLs',
     description: 'Record scheduled URL Inspection checks for chosen pages without requesting indexing.',
-    icon: 'i-heroicons-eye',
   },
   {
     title: 'Sitemaps',
     description: 'Compare the URLs you declared against what Google discovered and catch drift.',
-    icon: 'i-heroicons-map',
   },
 ]
 
@@ -183,42 +173,36 @@ const learnGuides = [
   {
     title: 'Why is my page not indexed?',
     description: 'Search Console gives a reason for each page Google did not index. Learn what each reason means, and the first fix to try.',
-    icon: 'i-heroicons-question-mark-circle',
     to: '/why-is-my-page-not-indexed',
     action: 'Read the reasons',
   },
   {
     title: 'Why is my site not indexed?',
     description: 'Check the site-wide causes first: robots.txt, noindex, sitemaps, and how to find where your URLs stop.',
-    icon: 'i-heroicons-globe-alt',
     to: '/why-is-my-site-not-indexed',
     action: 'Check your site',
   },
   {
     title: 'How to set up IndexNow',
     description: 'Publish a key file, verify it, and notify Bing and other participating search engines when pages change.',
-    icon: 'i-heroicons-paper-airplane',
     to: '/indexnow-setup',
     action: 'Set up IndexNow',
   },
   {
     title: 'Indexing API for blog posts',
     description: 'Ordinary blog posts are outside Google\'s supported Indexing API use. Learn what to use instead, and what an accepted request proves.',
-    icon: 'i-heroicons-document-text',
     to: '/indexing-api-for-blog-posts',
     action: 'Read the answer',
   },
   {
     title: 'How the Indexing API works',
     description: 'What the API supports, what a notification response means, when Google requires approval, and how it differs from URL Inspection.',
-    icon: 'i-heroicons-book-open',
     to: '/google-indexing-api',
     action: 'Read the guide',
   },
   {
     title: 'Quota & rate limits',
     description: '200 publish requests a day, 180 metadata reads a minute, the Pacific Time reset, and how a tool\'s own limit differs.',
-    icon: 'i-lucide-gauge',
     to: '/google-indexing-api-quota',
     action: 'Read limits',
   },
@@ -239,8 +223,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
         <section class="py-5 sm:py-12 xl:py-20">
           <div class="xl:grid gap-8 lg:gap-12 xl:grid-cols-12 mx-auto w-full sm:px-6 lg:px-0 px-0">
             <div class="text-pretty mx-auto max-w-[50rem] xl:col-span-7 xl:ml-0 mb-10 xl:mb-0 flex flex-col justify-center">
-              <div class="inline-flex items-center gap-2 rounded-full bg-primary/10 text-primary px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.15em] mb-6 mx-auto lg:mx-0 self-center lg:self-start">
-                <span class="size-1.5 rounded-full bg-primary animate-pulse" />
+              <div class="inline-flex items-center rounded-full bg-primary/10 text-primary px-3 py-1.5 text-xs font-medium mb-6 mx-auto lg:mx-0 self-center lg:self-start">
                 Start free
               </div>
               <h1 class="font-title font-bold leading-[0.98] tracking-[-0.045em] text-default text-center text-6xl sm:text-7xl lg:text-left lg:text-[5rem] xl:text-[6rem] mb-6">
@@ -339,7 +322,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
               Open URL Inspection in Search Console, paste the full URL, and select Request indexing. A request asks Google to crawl the URL. Google sets a daily limit on these requests.
             </p>
             <NuxtLink to="/request-indexing-google-search-console" class="group inline-flex items-center gap-2 font-medium text-primary">
-              How to Request Indexing in Google Search Console
+              How to request indexing in Google Search Console
               <UIcon name="i-heroicons-arrow-right" class="size-4 shrink-0 group-hover:translate-x-1 transition-transform" />
             </NuxtLink>
             <p class="text-toned leading-relaxed border-l-2 border-primary/40 pl-4">
@@ -361,7 +344,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
         </div>
 
         <div class="rounded-2xl border border-default bg-elevated overflow-hidden">
-          <div class="hidden md:grid md:grid-cols-12 gap-6 px-6 py-3 bg-muted border-b border-default text-xs font-semibold uppercase tracking-[0.15em] text-muted">
+          <div class="hidden md:grid md:grid-cols-12 gap-6 px-6 py-3 bg-muted border-b border-default text-xs font-medium text-muted">
             <div class="md:col-span-3">
               Stage
             </div>
@@ -395,7 +378,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
                 {{ item.reason }}
               </div>
               <div class="md:col-span-5 text-sm text-toned">
-                <span class="md:hidden text-xs font-semibold uppercase tracking-[0.15em] text-muted block mb-1">First fix</span>
+                <span class="md:hidden text-xs font-medium text-muted block mb-1">First fix</span>
                 {{ item.fix }}
               </div>
             </li>
@@ -412,7 +395,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
       <!-- What you get -->
       <section class="max-w-7xl mx-auto px-6 lg:px-8 py-16 sm:py-24 border-t border-default">
         <div class="max-w-3xl mb-12">
-          <span class="text-xs text-primary font-semibold uppercase tracking-[0.2em] mb-5 block">
+          <span class="text-sm font-medium text-primary mb-5 block">
             What you get
           </span>
           <h2 class="font-title text-4xl sm:text-5xl font-semibold text-default tracking-[-0.035em] leading-[1.05]">
@@ -426,7 +409,6 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
             :key="feature.title"
             class="rounded-2xl border border-default bg-elevated p-6 sm:last:col-span-2 xl:last:col-span-1"
           >
-            <UIcon :name="feature.icon" class="size-7 text-primary mb-5" />
             <h3 class="font-title text-lg font-semibold text-default tracking-[-0.015em] mb-2 leading-snug">
               {{ feature.title }}
             </h3>
@@ -457,7 +439,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
                   <span class="inline-flex size-10 rounded-full bg-primary/10 text-primary font-mono text-sm font-semibold items-center justify-center">
                     {{ step.num }}
                   </span>
-                  <span class="text-xs text-muted font-semibold uppercase tracking-[0.2em]">{{ step.eyebrow }}</span>
+                  <span class="text-xs font-medium text-muted">{{ step.eyebrow }}</span>
                 </div>
                 <h3 class="font-title text-2xl sm:text-3xl font-semibold text-default mb-3 tracking-[-0.02em] leading-[1.15]">
                   {{ step.title }}
@@ -653,21 +635,20 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
           <!-- Featured -->
           <NuxtLink
             to="/request-indexing-google-search-console"
-            class="lg:row-span-3 rounded-2xl border border-default bg-elevated p-8 sm:p-10 group relative overflow-hidden flex flex-col justify-between min-h-[320px]"
+            class="lg:row-span-3 rounded-2xl border border-default bg-elevated p-8 sm:p-10 group flex flex-col justify-between min-h-[320px]"
           >
-            <div class="absolute inset-0 bg-gradient-to-br from-primary/8 via-transparent to-transparent pointer-events-none" />
-            <div class="relative">
+            <div>
               <UBadge color="primary" variant="subtle" size="sm" class="mb-6">
                 Start here
               </UBadge>
               <h3 class="font-title text-2xl sm:text-3xl font-semibold text-default tracking-[-0.02em] mb-3 leading-[1.1]">
-                How to Request Indexing in Google Search Console
+                How to request indexing in Google Search Console
               </h3>
               <p class="text-toned leading-relaxed max-w-md">
                 Request indexing for one URL with Search Console's URL Inspection tool: the steps, who can do it, the daily limit, and what a request does not prove.
               </p>
             </div>
-            <div class="relative flex items-center gap-2 mt-8 text-primary font-medium">
+            <div class="flex items-center gap-2 mt-8 text-primary font-medium">
               Read the guide
               <UIcon name="i-heroicons-arrow-right" class="size-4 group-hover:translate-x-1 transition-transform" />
             </div>
@@ -680,7 +661,6 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
             :to="guide.to"
             class="rounded-2xl border border-default bg-elevated p-6 sm:p-7 group"
           >
-            <UIcon :name="guide.icon" class="size-7 text-primary mb-5" />
             <h3 class="font-title text-lg font-semibold text-default tracking-[-0.015em] mb-1.5">
               {{ guide.title }}
             </h3>
@@ -699,7 +679,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
       <section class="max-w-7xl mx-auto px-6 lg:px-8 py-16 sm:py-20 border-y border-default">
         <div class="grid lg:grid-cols-12 gap-10 lg:gap-16 items-start">
           <div class="lg:col-span-5">
-            <span class="text-xs text-primary font-semibold uppercase tracking-[0.2em] mb-5 block">
+            <span class="text-sm font-medium text-primary mb-5 block">
               Built in the open
             </span>
             <h2 class="font-title text-3xl sm:text-4xl font-semibold text-default tracking-[-0.03em] leading-[1.1]">
@@ -708,7 +688,6 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
           </div>
           <div class="lg:col-span-7 grid sm:grid-cols-2 gap-8 lg:gap-10">
             <div>
-              <UIcon name="i-simple-icons-github" class="size-6 text-primary mb-3" />
               <div class="font-title text-base font-semibold text-default mb-1.5 tracking-[-0.01em]">
                 Open source, MIT
               </div>
@@ -719,7 +698,6 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
               </p>
             </div>
             <div>
-              <UIcon name="i-heroicons-user-circle" class="size-6 text-primary mb-3" />
               <div class="font-title text-base font-semibold text-default mb-1.5 tracking-[-0.01em]">
                 Built by Harlan Wilton
               </div>
@@ -730,7 +708,6 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
               </p>
             </div>
             <div>
-              <UIcon name="i-heroicons-key" class="size-6 text-primary mb-3" />
               <div class="font-title text-base font-semibold text-default mb-1.5 tracking-[-0.01em]">
                 What it changes in Search Console
               </div>
@@ -739,7 +716,6 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
               </p>
             </div>
             <div>
-              <UIcon name="i-heroicons-trash" class="size-6 text-primary mb-3" />
               <div class="font-title text-base font-semibold text-default mb-1.5 tracking-[-0.01em]">
                 Delete any time
               </div>
