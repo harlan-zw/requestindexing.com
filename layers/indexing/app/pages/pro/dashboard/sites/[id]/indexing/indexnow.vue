@@ -10,7 +10,6 @@ import { createReusableTemplate, useClipboard, useEventListener, useMounted } fr
 import { customAlphabet, nanoid } from 'nanoid'
 import { computed, nextTick, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { useIndexNowConnection } from '#layers/indexing/app/composables/useSiteSubmissions'
-import IndexingChannelsCard from '#layers/indexing/app/internal/components/indexing/IndexingChannelsCard.vue'
 import IndexNowAutomaticSending from '#layers/indexing/app/internal/components/indexing/IndexNowAutomaticSending.vue'
 import {
   clearIndexNowDraftKey,
@@ -1342,13 +1341,34 @@ function formatDate(value: string) {
     </ProPageZone>
 
     <ProPageZone v-if="engineId" tier="secondary">
-      <UiCard title="Submission receipts" size="lg">
-        <p class="mb-4 text-base text-muted">
-          A receipt records the notification outcome. Search engines decide whether to index each URL.
-        </p>
-        <UiButton purpose="secondary" class="mb-4 min-h-11" :loading="mounted && (connection.status.value === 'pending' || receipts.status.value === 'pending')" @click="refreshIndexNow()">
-          Refresh receipts
-        </UiButton>
+      <UiCard size="lg">
+        <template #header>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <h3 class="text-lg font-strong text-default">
+                Submission receipts
+              </h3>
+              <UPopover>
+                <UButton
+                  icon="i-lucide-circle-help"
+                  variant="ghost"
+                  color="neutral"
+                  size="xs"
+                  class="min-h-11 min-w-11 justify-center sm:min-h-8 sm:min-w-8"
+                  aria-label="About submission receipts"
+                />
+                <template #content>
+                  <div class="max-w-xs p-3 text-sm text-muted">
+                    A receipt records the notification outcome. Search engines decide whether to index each URL.
+                  </div>
+                </template>
+              </UPopover>
+            </div>
+            <UiButton purpose="secondary" size="sm" class="min-h-11 sm:min-h-8" :loading="mounted && (connection.status.value === 'pending' || receipts.status.value === 'pending')" @click="refreshIndexNow()">
+              Refresh receipts
+            </UiButton>
+          </div>
+        </template>
         <p v-if="receipts.error.value" class="text-base text-error">
           Submission receipts could not load. Retry to read the latest outcomes.
         </p>
@@ -1401,10 +1421,6 @@ function formatDate(value: string) {
           </UiButton>
         </div>
       </UiCard>
-    </ProPageZone>
-
-    <ProPageZone tier="secondary">
-      <IndexingChannelsCard current="indexnow" :site-id="siteId" />
     </ProPageZone>
   </ProPageStates>
 </template>

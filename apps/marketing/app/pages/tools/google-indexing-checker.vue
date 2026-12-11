@@ -276,49 +276,18 @@ onMounted(() => {
       />
     </div>
 
-    <!-- Empty State -->
-    <div v-if="!result && !loading && !error" class="text-center py-10 text-muted">
-      <UIcon name="i-heroicons-magnifying-glass" class="size-10 mx-auto mb-3 opacity-35" />
-      <p class="text-sm">
-        Enter a URL to check whether Google returns it in search results.
-      </p>
-    </div>
-
     <!-- Educational Content -->
     <div class="mt-12">
       <div class="p-6 rounded-xl bg-elevated border border-default">
-        <h2 class="font-title text-lg font-semibold text-highlighted mb-4">
-          How Google indexing works
+        <h2 class="font-title text-lg font-semibold text-highlighted mb-3">
+          The indexing pipeline
         </h2>
-        <div class="grid sm:grid-cols-2 gap-6 text-sm">
-          <div>
-            <h3 class="font-medium text-highlighted mb-1.5">
-              The indexing pipeline
-            </h3>
-            <ol class="list-decimal list-inside space-y-1.5 text-muted">
-              <li><strong>Discovery:</strong> Google finds your URL through a sitemap or links</li>
-              <li><strong>Crawl:</strong> Googlebot visits and renders your page</li>
-              <li><strong>Indexing:</strong> Google decides whether to add the page to its index</li>
-            </ol>
-          </div>
-          <div>
-            <h3 class="font-medium text-highlighted mb-1.5">
-              Key statistics
-            </h3>
-            <p class="text-muted mb-2">
-              From <NuxtLink to="https://indexcheckr.com/resources/google-indexing" target="_blank" rel="noopener" class="font-semibold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary/60 transition-colors">
-                IndexCheckr's indexing study
-              </NuxtLink> of 16 million pages that its users track, updated 28 February 2025:
-            </p>
-            <ul class="space-y-1 text-muted">
-              <li><strong>61.94%</strong> were on an indexed domain but were not indexed themselves</li>
-              <li><strong>27.4 days</strong> average time to be indexed, counted from when tracking started</li>
-              <li><strong>29.37%</strong> of 33,930 unindexed pages were indexed after submission to third-party services</li>
-              <li><strong>21.29%</strong> of 310,705 tracked pages were deindexed</li>
-            </ul>
-          </div>
-        </div>
-        <p class="text-sm text-muted mt-6">
+        <ol class="list-decimal list-inside space-y-1.5 text-sm text-muted">
+          <li><strong>Discovery:</strong> Google finds your URL through a sitemap or links</li>
+          <li><strong>Crawl:</strong> Googlebot visits and renders your page</li>
+          <li><strong>Indexing:</strong> Google decides whether to add the page to its index</li>
+        </ol>
+        <p class="text-sm text-muted mt-4">
           Not indexed? Read <NuxtLink to="/why-is-my-page-not-indexed" class="font-semibold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary/60 transition-colors">
             why a page is not indexed
           </NuxtLink> or <NuxtLink to="/request-indexing-google-search-console" class="font-semibold text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary/60 transition-colors">

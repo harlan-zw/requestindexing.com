@@ -139,7 +139,15 @@ function bucketTo(issueType: string): string {
       />
 
       <div v-else-if="buckets.length" class="flex flex-col gap-4">
-        <UiCard title="Pages Google is refusing" size="sm">
+        <UiCard size="sm">
+          <template #header>
+            <h3 class="text-sm font-strong text-default">
+              <UiHelpLabel
+                text="Pages Google is refusing"
+                tooltip="Counts come from the latest Search Console sync. Google re-evaluates a refusal on its own schedule, so expect movement over weeks."
+              />
+            </h3>
+          </template>
           <div class="grid gap-4 sm:grid-cols-3">
             <UiStat
               v-for="bucket in buckets"
@@ -151,10 +159,6 @@ function bucketTo(issueType: string): string {
               size="sm"
             />
           </div>
-          <p class="mt-3 text-mini text-dimmed">
-            Counts come from the latest Search Console sync. Google re-evaluates a
-            refusal on its own schedule, so expect movement over weeks.
-          </p>
         </UiCard>
 
         <UiCard size="sm">
@@ -164,20 +168,13 @@ function bucketTo(issueType: string): string {
             :refused-total="totalRejected"
             :loading="clustersLoading"
             :failed="Boolean(urlsError) && !urlsData"
+            help-tooltip="Treat each route as one decision. Remove low-value pages or set noindex. Improve pages on routes that earn traffic."
             @retry="refreshUrls()"
           />
-          <p class="mt-3 text-mini text-dimmed">
-            Treat each route as one decision. If its pages are not worth keeping,
-            remove them or set <code class="text-muted">noindex</code>. If the
-            route earns traffic, improve the pages instead.
-          </p>
         </UiCard>
       </div>
 
       <UiCard v-else size="sm">
-        <p class="mb-3 text-mini text-dimmed">
-          Reading URL Inspection results. Refusal reasons appear after this read finishes.
-        </p>
         <UiSkeleton :lines="3" :base="220" :range="60" />
       </UiCard>
     </ProPageZone>

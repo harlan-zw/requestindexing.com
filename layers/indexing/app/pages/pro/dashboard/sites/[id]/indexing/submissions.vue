@@ -75,9 +75,6 @@ const sitemapState = computed(() => resolveSitemapEmptyState({
 <template>
   <ProPageStates>
     <ProPageZone tier="primary" first>
-      <p class="mb-4 max-w-2xl text-base text-muted">
-        {{ SUBMISSIONS_COPY.intro }}
-      </p>
       <UiCard v-if="!engineId" size="lg">
         <p class="text-base text-muted">
           {{ SUBMISSIONS_COPY.missingSite }}
@@ -102,9 +99,6 @@ const sitemapState = computed(() => resolveSitemapEmptyState({
       <div class="grid gap-4 lg:grid-cols-3">
         <UiCard :title="SUBMISSIONS_COPY.channelHeadings.google" variant="subtle" size="sm">
           <div class="flex h-full flex-col gap-2 text-sm">
-            <p class="text-muted">
-              Google documents it for job posting and livestream pages only.
-            </p>
             <UiButton :to="googleRoute" purpose="link" trailing-icon="next" class="mt-auto min-h-11 self-start">
               {{ SUBMISSIONS_COPY.googleLink }}
             </UiButton>
@@ -113,9 +107,6 @@ const sitemapState = computed(() => resolveSitemapEmptyState({
 
         <UiCard :title="SUBMISSIONS_COPY.channelHeadings.indexnow" variant="subtle" size="sm">
           <div class="flex h-full flex-col gap-2 text-sm">
-            <p class="text-muted">
-              Bing and other participating search engines. Google is not one of them.
-            </p>
             <template v-if="engineId && indexNowConnection.error.value">
               <p class="text-error">
                 {{ SUBMISSIONS_COPY.indexNowReadFailure }}
