@@ -20,12 +20,20 @@ function mount() {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const app = createApp(RecoveryPage)
-  for (const name of ['ProPageStates', 'ProPageZone', 'UiEmptyState', 'UiAlert', 'UiCard', 'UiSkeleton', 'UiStat']) {
+  for (const name of ['ProPageStates', 'ProPageZone', 'UiEmptyState', 'UiAlert', 'UiSkeleton', 'UiStat']) {
     app.component(name, defineComponent({
       props: ['title', 'description'],
       setup: (props, { slots }) => () => h('div', [props.title, props.description, slots.default?.()]),
     }))
   }
+  app.component('UiCard', defineComponent({
+    props: ['title', 'description'],
+    setup: (props, { slots }) => () => h('div', [props.title, props.description, slots.header?.(), slots.default?.()]),
+  }))
+  app.component('UiHelpLabel', defineComponent({
+    props: ['text', 'tooltip'],
+    setup: props => () => h('span', props.text),
+  }))
   app.component('ConnectSearchConsoleButton', defineComponent({ render: () => null }))
   app.component('UiButton', defineComponent({ setup: (_, { slots }) => () => h('button', slots.default?.()) }))
   app.mount(host)

@@ -21,7 +21,6 @@ const emit = defineEmits<{ retry: [] }>()
 
 const submitGoogleTo = computed(() => `/pro/dashboard/sites/${siteId}/indexing/submit`)
 const submitIndexNowTo = computed(() => `/pro/dashboard/sites/${siteId}/indexing/indexnow`)
-const isLimitHold = computed(() => hold === 'size_limit' || hold === 'sitemap_limit')
 const isPending = computed(() => hold === 'size_pending')
 const isUnknown = computed(() => hold === 'size_unknown')
 </script>
@@ -57,69 +56,10 @@ const isUnknown = computed(() => hold === 'size_unknown')
       {{ holdMessage(hold) }}
     </p>
 
-    <!-- Capacity bar for size_limit and sitemap_limit (neutral surface, emerald-to-soft-amber plain fill) -->
-    <div
-      v-if="isLimitHold"
-      class="mt-4 rounded-lg border border-default bg-elevated px-3.5 py-3 text-left"
-    >
-      <div class="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-        <span class="text-muted">
-          {{ hold === 'size_limit' ? 'Daily Search Console rows' : 'Sitemap URLs' }}
-        </span>
-        <span class="font-medium tabular-nums text-warning">
-          Above Free allowance
-        </span>
-      </div>
-
-      <div class="relative mt-2.5 pb-5">
-        <div
-          class="flex h-2 w-full overflow-hidden rounded-full bg-accented"
-          role="img"
-          :aria-label="hold === 'size_limit' ? 'Daily Search Console rows exceed the 10,000 Free limit' : 'Sitemap URLs exceed the Free allowance limit'"
-        >
-          <span class="h-full w-2/5 bg-primary" />
-          <span class="h-full flex-1 bg-warning/75" />
-        </div>
-        <span
-          class="pointer-events-none absolute top-[-3px] left-[40%] h-3.5 w-0.5 rounded-full bg-inverted ring-2 ring-muted"
-          aria-hidden="true"
-        />
-        <div class="relative mt-1.5 flex items-center justify-between text-[11px] tabular-nums text-dimmed">
-          <span>0</span>
-          <span class="absolute left-[40%] -translate-x-1/2 whitespace-nowrap font-medium text-default">
-            {{ hold === 'size_limit' ? '10,000 Free limit' : 'Free limit' }}
-          </span>
-          <span class="font-medium text-warning">Above limit</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Calm status pill for size_unknown or size_pending -->
-    <div v-else class="mt-4 flex flex-wrap items-center gap-2" :class="centered ? 'justify-center' : ''">
+    <div v-if="isUnknown" class="mt-4 flex flex-wrap items-center gap-2" :class="centered ? 'justify-center' : ''">
       <span class="inline-flex items-center gap-1.5 rounded-full border border-default bg-muted px-3 py-1 text-xs font-medium text-muted">
-        <UIcon
-          :name="isPending ? 'i-heroicons-arrow-path' : 'i-heroicons-clock'"
-          class="size-3.5 shrink-0"
-          :class="isPending ? 'animate-spin text-primary' : 'text-warning'"
-          aria-hidden="true"
-        />
-        <span>{{ isPending ? 'Checking Site size' : 'Size check timed out' }}</span>
-      </span>
-    </div>
-
-    <!-- Two calm capability chips -->
-    <div
-      v-if="!isPending"
-      class="mt-3.5 flex flex-wrap items-center gap-2"
-      :class="centered ? 'justify-center' : ''"
-    >
-      <span class="inline-flex items-center gap-1.5 rounded-md border border-default bg-muted px-2.5 py-1 text-xs font-medium text-muted">
-        <UIcon name="i-heroicons-x-mark" class="size-3.5 shrink-0 text-warning" aria-hidden="true" />
-        <span>Automatic sync paused</span>
-      </span>
-      <span class="inline-flex items-center gap-1.5 rounded-md border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
-        <UIcon name="i-heroicons-check" class="size-3.5 shrink-0" aria-hidden="true" />
-        <span>Manual URL submit &amp; IndexNow still work</span>
+        <UIcon name="i-heroicons-clock" class="size-3.5 shrink-0 text-warning" aria-hidden="true" />
+        <span>Size check timed out</span>
       </span>
     </div>
 

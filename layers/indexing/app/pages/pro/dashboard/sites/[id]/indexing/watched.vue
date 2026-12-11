@@ -121,9 +121,26 @@ async function change(kind: 'add' | 'remove') {
          app's IndexingSource has it, so the gate renders the panel. -->
     <IndexingCapabilityGate capability="watchedUrls">
       <div class="max-w-4xl space-y-6">
-        <p class="text-sm text-muted">
-          Keep scheduled URL Inspection evidence for pages you choose. This does not request indexing.
-        </p>
+        <div class="flex items-center gap-1.5">
+          <h2 class="text-base font-strong text-default">
+            Watched URLs
+          </h2>
+          <UPopover>
+            <UButton
+              icon="i-lucide-circle-help"
+              variant="ghost"
+              color="neutral"
+              size="xs"
+              class="min-h-11 min-w-11 justify-center sm:min-h-8 sm:min-w-8"
+              aria-label="How Watched URLs work"
+            />
+            <template #content>
+              <div class="max-w-xs p-3 text-sm text-muted">
+                Keep scheduled URL Inspection evidence for pages you choose. This does not request indexing.
+              </div>
+            </template>
+          </UPopover>
+        </div>
         <div v-if="query.error.value" role="alert" class="space-y-2">
           <p>{{ record ? 'The latest refresh failed. The last saved record stays visible.' : 'Watched URLs could not load. Retry to read the saved record.' }}</p>
           <UiButton purpose="secondary" class="min-h-11" @click="query.refresh()">
@@ -179,7 +196,6 @@ async function change(kind: 'add' | 'remove') {
               <li v-for="checkpoint in row.checkpoints" :key="checkpoint.checkedAt">
                 <time :datetime="checkpoint.checkedAt">{{ checkpoint.checkedAt }}</time>:
                 {{ checkpoint.googleCoverageState ?? checkpoint.coverageState }}
-                <span class="text-muted"> · stored Google URL Inspection</span>
               </li>
             </ul>
           </details>

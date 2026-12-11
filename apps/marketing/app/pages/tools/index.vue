@@ -144,57 +144,6 @@ const tools = FREE_TOOLS
       </div>
     </section>
 
-    <!-- How these tools fit -->
-    <section class="max-w-7xl mx-auto px-6 lg:px-8 py-12 sm:py-16 border-y border-default">
-      <div class="grid lg:grid-cols-12 gap-10 lg:gap-16 items-start">
-        <div class="lg:col-span-5">
-          <span class="text-xs text-primary font-semibold uppercase tracking-[0.2em] mb-5 block">
-            Workflow
-          </span>
-          <h2 class="font-title text-3xl sm:text-4xl font-semibold text-default tracking-[-0.03em] leading-[1.1]">
-            Start with a quick check. Connect Search Console for Google's full verdict.
-          </h2>
-        </div>
-        <div class="lg:col-span-7 grid sm:grid-cols-3 gap-8 lg:gap-10">
-          <div>
-            <div class="inline-flex size-8 rounded-full bg-primary/10 text-primary font-mono text-xs font-semibold items-center justify-center mb-4">
-              01
-            </div>
-            <div class="font-title text-base font-semibold text-default mb-1.5 tracking-[-0.01em]">
-              Spot-check URLs
-            </div>
-            <p class="text-muted text-sm leading-relaxed">
-              Start with the single-URL checker to see whether one page appears in Google.
-            </p>
-          </div>
-          <div>
-            <div class="inline-flex size-8 rounded-full bg-primary/10 text-primary font-mono text-xs font-semibold items-center justify-center mb-4">
-              02
-            </div>
-            <div class="font-title text-base font-semibold text-default mb-1.5 tracking-[-0.01em]">
-              Check a list or domain
-            </div>
-            <p class="text-muted text-sm leading-relaxed">
-              Run the bulk checker on up to {{ BULK_CHECK_URL_LIMIT }} URLs and check domain-level estimates with the site report.
-            </p>
-          </div>
-          <div>
-            <div class="inline-flex size-8 rounded-full bg-primary/10 text-primary font-mono text-xs font-semibold items-center justify-center mb-4">
-              03
-            </div>
-            <div class="font-title text-base font-semibold text-default mb-1.5 tracking-[-0.01em]">
-              Send new pages
-            </div>
-            <p class="text-muted text-sm leading-relaxed">
-              Verify your IndexNow key. Request Indexing then sends new and changed sitemap URLs to Bing and other search engines. For Google, use <NuxtLink to="/indexing-api-for-blog-posts" class="underline decoration-primary/30 underline-offset-4 hover:decoration-primary/60 transition-colors">
-                URL Inspection or a sitemap
-              </NuxtLink>.
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
-
     <!-- CTA -->
     <UPageSection :ui="{ container: 'max-w-4xl' }">
       <UPageCTA

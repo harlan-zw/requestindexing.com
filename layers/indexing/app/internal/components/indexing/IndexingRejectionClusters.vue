@@ -2,7 +2,7 @@
 import type { RejectionClusterRow } from '#layers/indexing/app/utils/indexing-rejection-clusters'
 import { withQuery } from 'ufo'
 import { computed } from 'vue'
-import { NuxtLink, UiButton, UiChartSkeleton } from '#components'
+import { NuxtLink, UiButton, UiChartSkeleton, UiHelpLabel } from '#components'
 import { clusterRejectedUrls } from '#layers/indexing/app/utils/indexing-rejection-clusters'
 
 // Refused URLs, grouped by route family.
@@ -16,13 +16,14 @@ import { clusterRejectedUrls } from '#layers/indexing/app/utils/indexing-rejecti
 // wholesale", and this surface has no traffic per cluster. A wrong prune tag
 // tells someone to delete pages that earn clicks.
 
-const { rows, urlsRoute, refusedTotal, loading = false, failed = false } = defineProps<{
+const { rows, urlsRoute, refusedTotal, loading = false, failed = false, helpTooltip } = defineProps<{
   rows: readonly RejectionClusterRow[]
   urlsRoute: string
   /** The refused count Search Console reports, so a capped read says it is partial. */
   refusedTotal: number
   loading?: boolean
   failed?: boolean
+  helpTooltip?: string
 }>()
 
 defineEmits<{ retry: [] }>()
@@ -47,7 +48,10 @@ function urlTo(url: string): string {
 <template>
   <div>
     <div class="mb-2.5 flex items-center justify-between gap-3">
-      <span class="text-label text-muted">Refused URLs by route</span>
+      <span class="text-label text-muted">
+        <UiHelpLabel v-if="helpTooltip" text="Refused URLs by route" :tooltip="helpTooltip" />
+        <template v-else>Refused URLs by route</template>
+      </span>
       <NuxtLink :to="urlsRoute" class="text-mini text-primary hover:underline">
         View URLs
       </NuxtLink>

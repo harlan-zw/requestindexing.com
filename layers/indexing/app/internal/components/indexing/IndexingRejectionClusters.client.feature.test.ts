@@ -10,6 +10,10 @@ vi.mock('#components', () => ({
     setup: (_, { slots }) => () => h('button', slots.default?.()),
   }),
   UiChartSkeleton: defineComponent({ render: () => h('div', 'loading') }),
+  UiHelpLabel: defineComponent({
+    props: ['text', 'tooltip'],
+    setup: props => () => h('span', props.text),
+  }),
 }))
 
 const { default: IndexingRejectionClusters } = await import('./IndexingRejectionClusters.vue')

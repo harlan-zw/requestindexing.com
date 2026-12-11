@@ -27,10 +27,7 @@ async function onConnected() {
 </script>
 
 <template>
-  <div class="max-w-2xl space-y-5">
-    <p class="text-sm text-muted">
-      Choose the Search Console property for the Site you want to connect.
-    </p>
+  <div class="max-w-2xl">
     <UCard>
       <ProSiteAddForm :gsc-return-to="CONNECT_SITE_ROUTE" @connected="onConnected" />
     </UCard>
