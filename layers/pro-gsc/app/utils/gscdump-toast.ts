@@ -25,7 +25,7 @@ export function showGscdumpErrorToast(gscdumpError: GscdumpError) {
   nuxtApp.runWithContext(() => {
     const toast = useToast()
     toast.add({
-      title: 'Data Loading Error',
+      title: 'Data loading error',
       description: gscdumpError.message,
       color: gscdumpError.code === 'AUTH' ? 'warning' : 'error',
       icon: gscdumpError.code === 'NETWORK' ? 'i-lucide-wifi-off' : 'i-lucide-alert-circle',

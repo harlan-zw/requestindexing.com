@@ -21,12 +21,12 @@ const latest = computed(() => bingCrawlLatest(data.rows))
 const lastCollection = computed(() => data.sync._tag === 'missing' ? null : data.sync.observedAt)
 const metric = ref<'crawledPages' | 'inIndex' | 'crawlErrors'>('crawledPages')
 const metricOptions = [
-  { label: 'Crawled Pages', value: 'crawledPages' as const },
+  { label: 'Crawled pages', value: 'crawledPages' as const },
   { label: 'In index', value: 'inIndex' as const },
   { label: 'Crawl errors', value: 'crawlErrors' as const },
 ]
 const metricLabels = {
-  crawledPages: 'Crawled Pages',
+  crawledPages: 'Crawled pages',
   inIndex: 'In index',
   crawlErrors: 'Crawl errors',
 } as const
@@ -51,7 +51,7 @@ const series = computed(() => [{ key: metric.value, label: metricLabels[metric.v
       </div>
     </div>
     <div v-if="latest" class="flex flex-wrap gap-x-6 gap-y-3 rounded-xl border border-default bg-elevated px-4 py-3">
-      <UiMetricStat :value="formatBingNumber(latest.crawledPages)" label="crawled Pages" />
+      <UiMetricStat :value="formatBingNumber(latest.crawledPages)" label="crawled pages" />
       <UiMetricStat :value="formatBingNumber(latest.inIndex)" label="in index" />
       <UiMetricStat :value="formatBingNumber(latest.inLinks)" label="links" />
       <UiMetricStat :value="formatBingNumber(latest.crawlErrors)" label="crawl errors" />

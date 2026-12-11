@@ -118,7 +118,7 @@ const sitemapState = computed(() => resolveSitemapEmptyState({
             </template>
             <UiSkeleton v-else-if="engineId && !indexNowKey" :lines="1" :base="160" :range="60" />
             <template v-else-if="indexNowKey">
-              <UBadge v-if="indexNowKey.verified" color="success" variant="subtle" class="self-start">
+              <UBadge v-if="indexNowKey.verified" color="neutral" variant="subtle" class="self-start">
                 {{ indexNowKey.label }}
               </UBadge>
               <p v-else class="text-default">

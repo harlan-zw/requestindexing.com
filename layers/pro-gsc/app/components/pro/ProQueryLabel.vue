@@ -146,7 +146,7 @@ const positionSeriesSummary = computed(() => {
 // strings, because Tailwind only emits what it can read in the source.
 const VARIANT_POSITION_CLASS: Record<PositionBand, string> = {
   strong: 'text-default',
-  moderate: 'text-warning',
+  moderate: 'text-muted',
   weak: 'text-error',
 }
 function variantPositionClass(value: number): string {
@@ -180,7 +180,7 @@ function variantPositionClass(value: number): string {
       </button>
       <template #panel>
         <div class="p-3 space-y-2 w-[300px]">
-          <div class="text-label text-muted">
+          <div class="text-xs font-medium text-muted">
             {{ variantCount }} grouped variants
           </div>
           <div class="max-h-[240px] overflow-y-auto">
@@ -188,7 +188,7 @@ function variantPositionClass(value: number): string {
               <UiSkeleton :lines="Math.min(variantCount ?? 3, 6)" :base="180" :range="80" />
             </div>
             <div v-else-if="hasVariantData" class="w-full text-mini tabular-nums">
-              <div class="flex text-label sticky top-0 bg-elevated pb-1">
+              <div class="flex text-xs font-medium text-muted sticky top-0 bg-elevated pb-1">
                 <span class="flex-1 font-medium pr-3">Query</span>
                 <span class="w-12 text-right font-medium px-2">Pos</span>
                 <span class="w-14 text-right font-medium px-2">Clicks</span>
@@ -340,7 +340,7 @@ function variantPositionClass(value: number): string {
 
 .variant-badge--interactive {
   opacity: 0.7;
-  cursor: default;
+  cursor: pointer;
   border-style: dotted;
   border-color: var(--ui-border-accented);
 }
@@ -350,10 +350,11 @@ function variantPositionClass(value: number): string {
   color: var(--ui-text-muted);
 }
 
-/* Semantic tokens only. One tint recipe for all three bands so a change to the
-   scale cannot drift the geometry. */
+/* Neutral for healthy top ranks; semantic colour only for weak or falling ranks. */
 .position-badge {
-  --badge-color: var(--ui-success);
+  --badge-color: var(--ui-text-muted);
+  --badge-bg: var(--ui-bg-muted);
+  --badge-ring: var(--ui-border);
   font-size: 10px;
   line-height: 1;
   font-weight: 700;
@@ -362,18 +363,20 @@ function variantPositionClass(value: number): string {
   border-radius: 4px;
   flex-shrink: 0;
   color: var(--badge-color);
-  background: color-mix(in srgb, var(--badge-color) 10%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--badge-color) 25%, transparent);
+  background: var(--badge-bg);
+  box-shadow: inset 0 0 0 1px var(--badge-ring);
 }
 
-/* Unreachable while the display gate is 7 or better, but the badge should not
-   invert if that gate moves. */
+/* Unreachable while the display gate is 7 or better, but the badge stays neutral
+   if that gate moves. */
 .position-badge--moderate {
-  --badge-color: var(--ui-warning);
+  --badge-color: var(--ui-text-muted);
 }
 
 .position-badge--weak {
   --badge-color: var(--ui-error);
+  --badge-bg: color-mix(in srgb, var(--badge-color) 10%, transparent);
+  --badge-ring: color-mix(in srgb, var(--badge-color) 25%, transparent);
 }
 
 /* Falling: the same box as the rank badge, a different hue and glyph. Warning
@@ -381,6 +384,8 @@ function variantPositionClass(value: number): string {
    already broken. */
 .position-badge--falling {
   --badge-color: var(--ui-warning);
+  --badge-bg: color-mix(in srgb, var(--badge-color) 10%, transparent);
+  --badge-ring: color-mix(in srgb, var(--badge-color) 25%, transparent);
   display: inline-flex;
   align-items: center;
   gap: 1px;

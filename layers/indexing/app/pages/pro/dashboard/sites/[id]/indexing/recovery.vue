@@ -131,9 +131,11 @@ function bucketTo(issueType: string): string {
         </template>
       </UiAlert>
 
-      <UiAlert
+      <UiEmptyState
         v-else-if="hasEvidence && status === 'success' && inspectedCount > 0 && totalRejected === 0"
-        status="success"
+        compact
+        :animated="false"
+        icon="success"
         title="No refusal reasons in the inspected URLs"
         description="The inspected URLs have no crawled-not-indexed, discovered-not-indexed, or soft-404 reasons. Other URLs may have different results."
       />

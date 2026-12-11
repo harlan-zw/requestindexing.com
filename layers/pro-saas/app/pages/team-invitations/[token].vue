@@ -84,14 +84,13 @@ function decline() {
 
 <template>
   <div class="min-h-screen bg-default flex items-center justify-center px-4 py-12">
-    <ProCard variant="default" class="w-full max-w-md">
+    <ProCard class="w-full max-w-md">
       <div v-if="pending" class="py-8 flex justify-center">
         <UiSkeleton class="w-3/4 h-6" />
       </div>
 
       <div v-else-if="error || !inv" class="py-6 text-center">
-        <ProNavIcon icon="i-lucide-mail-x" class="mx-auto" />
-        <h1 class="mt-4 text-lg font-medium text-default">
+        <h1 class="text-lg font-medium text-default">
           Invitation not found
         </h1>
         <p class="mt-2 text-sm text-muted">
@@ -102,8 +101,7 @@ function decline() {
 
       <!-- T3.2 expired -->
       <div v-else-if="inv.expired" class="py-6 text-center">
-        <ProNavIcon icon="i-lucide-clock" class="mx-auto" />
-        <h1 class="mt-4 text-lg font-medium text-default">
+        <h1 class="text-lg font-medium text-default">
           This invitation has expired
         </h1>
         <p class="mt-2 text-sm text-muted">
@@ -114,8 +112,7 @@ function decline() {
 
       <!-- accepted already -->
       <div v-else-if="inv.accepted" class="py-6 text-center">
-        <ProNavIcon icon="i-lucide-check-circle-2" class="mx-auto" />
-        <h1 class="mt-4 text-lg font-medium text-default">
+        <h1 class="text-lg font-medium text-default">
           Invitation already accepted
         </h1>
         <UButton
@@ -129,8 +126,7 @@ function decline() {
       <!-- Valid: T3.1 logged-in matching, T3.3 wrong-account, or logged-out -->
       <div v-else>
         <div class="text-center">
-          <ProNavIcon icon="i-lucide-users" class="mx-auto" />
-          <h1 class="mt-4 text-lg font-medium text-default">
+          <h1 class="text-lg font-medium text-default">
             <span class="font-semibold">{{ inviterName }}</span>
             invited you to
             <span class="font-semibold">{{ inv.team.name }}</span>
@@ -158,18 +154,12 @@ function decline() {
         </ProAlert>
 
         <!-- not logged in -->
-        <ProAlert
-          v-else-if="!loggedIn"
-          class="mt-6"
-          color="info"
-          icon="i-lucide-log-in"
-          title="Sign in to accept"
-          :description="`Sign in with ${inv.email} to join the team.`"
-        >
-          <template #actions>
-            <UButton :to="signInPath" color="info" variant="subtle" label="Sign in" />
-          </template>
-        </ProAlert>
+        <div v-else-if="!loggedIn" class="mt-6 space-y-4 text-center">
+          <p class="text-sm text-muted">
+            Sign in with {{ inv.email }} to join the team.
+          </p>
+          <UButton :to="signInPath" color="primary" label="Sign in" />
+        </div>
 
         <!-- T3.1 valid + matching -->
         <div v-else class="flex justify-end gap-2 mt-6">

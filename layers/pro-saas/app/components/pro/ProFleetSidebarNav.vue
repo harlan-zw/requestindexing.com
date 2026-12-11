@@ -106,7 +106,7 @@ const sidebarRoster = computed(() => selectSidebarSites(siteLinks.value, { activ
     <template #middle>
       <div>
         <div class="mb-0.5 flex items-center justify-between px-1 lg:mb-1.5">
-          <span class="text-sm font-medium tracking-wide text-dimmed lg:text-xs dark:text-muted">Sites</span>
+          <span class="text-sm font-medium text-dimmed lg:text-xs dark:text-muted">Sites</span>
           <NuxtLink
             v-if="addSiteTo"
             :to="addSiteTo"

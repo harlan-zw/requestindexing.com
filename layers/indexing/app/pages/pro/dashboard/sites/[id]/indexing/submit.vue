@@ -207,7 +207,7 @@ function verdictStatus(verdict: string | null) {
 }
 
 function headerCell(label: string) {
-  return () => h('span', { class: 'text-[11px] font-semibold uppercase tracking-[0.1em] text-muted' }, label)
+  return () => h('span', { class: 'text-xs font-medium text-muted' }, label)
 }
 
 type HistoryRow = GscdumpIndexingUrl & { id: string }

@@ -26,7 +26,7 @@ const props = defineProps<{
   metricLabel?: string
   width?: number
   height?: number
-  color?: 'blue' | 'green' | 'lime' | 'orange' | 'neutral'
+  color?: 'neutral' | 'blue' | 'green' | 'lime' | 'orange'
   /**
    * Lower-is-better metric (position, CLS, bounce rate). Forwarded to
    * `UiSparkline` and applied to this cell's own spoken direction — without it a
@@ -180,7 +180,7 @@ const cardStyle = computed(() => {
       :data="data!"
       :width="width || 80"
       :height="height || 28"
-      :color="color || 'blue'"
+      :color="color || 'neutral'"
       :inverted="inverted"
       :interactive="true"
       :hovered="hovered"
@@ -210,7 +210,7 @@ const cardStyle = computed(() => {
             :data="data!"
             :width="256"
             :height="72"
-            :color="color || 'blue'"
+            :color="color || 'neutral'"
             :inverted="inverted"
             :area="true"
             preserve-aspect-ratio="none"

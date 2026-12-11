@@ -174,7 +174,7 @@ it.each([
   expect(host.textContent).toContain('No search activity in this period')
   expect(host.querySelector('a[href="/pro/dashboard/sites/one/indexing"]')?.textContent?.trim()).toBe('Check indexing')
   expect(host.querySelector('[aria-label="Search performance chart"]')).toBeNull()
-  expect(host.textContent).not.toContain('Search Queries')
+  expect(host.textContent).not.toContain('Search queries')
 })
 
 it('keeps the report while comparison resolves or still has activity', async () => {

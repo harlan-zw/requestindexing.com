@@ -7,8 +7,6 @@ const {
   title?: string
   description?: string
   divided?: boolean
-  /** 'default' = solid bg-elevated (forms, settings). 'subtle' = translucent bg (data displays, lists). */
-  variant?: 'default' | 'subtle'
   /** 'xs' = tight (inline/nested). 'sm' = compact (lists, dense tables). 'md' = default. 'lg' = spacious (hero/feature cards). */
   size?: 'xs' | 'sm' | 'md' | 'lg'
 }>()

@@ -149,10 +149,10 @@ function fmtDate(s: string | null) {
 
 <template>
   <section class="space-y-3">
-    <ProSectionHeader title="Connected accounts" icon="link" />
+    <ProSectionHeader title="Connected accounts" />
 
     <div v-if="pending" class="grid min-w-0 gap-3">
-      <ProCard v-for="i in 2" :key="i" variant="default" size="sm" class="min-w-0">
+      <ProCard v-for="i in 2" :key="i" size="sm" class="min-w-0">
         <div class="flex min-w-0 items-start gap-3">
           <UiSkeleton type="bar" :index="i" class="size-10 rounded-2xl shrink-0" />
           <div class="flex-1 min-w-0 space-y-2">
@@ -167,7 +167,7 @@ function fmtDate(s: string | null) {
 
     <div v-else class="grid min-w-0 gap-3">
       <!-- GitHub -->
-      <ProCard variant="default" size="sm" class="min-w-0">
+      <ProCard size="sm" class="min-w-0">
         <div class="flex min-w-0 items-start gap-3">
           <ProNavIcon icon="github" />
           <div class="flex-1 min-w-0">
@@ -220,7 +220,7 @@ function fmtDate(s: string | null) {
       </ProCard>
 
       <!-- Google: three states -->
-      <ProCard variant="default" size="sm" class="min-w-0">
+      <ProCard size="sm" class="min-w-0">
         <div class="flex min-w-0 items-start gap-3">
           <ProNavIcon icon="google" />
           <div class="flex-1 min-w-0">
@@ -321,7 +321,7 @@ function fmtDate(s: string | null) {
             Next sign-in uses {{ remainingProviderLabel || 'your remaining provider' }}.
           </p>
           <p class="text-sm text-dimmed">
-            Your subscription and site data stay unchanged.
+            Your Sites and data stay unchanged.
           </p>
         </div>
       </template>

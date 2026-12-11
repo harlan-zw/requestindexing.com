@@ -217,7 +217,7 @@ const queriesHref = computed(() => `/pro/dashboard/sites/${siteId.value}/search-
         <template #facts>
           <dl class="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3">
             <div class="min-w-0">
-              <dt class="text-label">
+              <dt class="text-xs text-muted">
                 Avg position
               </dt>
               <dd class="mt-0.5 flex items-center text-sm">
@@ -226,7 +226,7 @@ const queriesHref = computed(() => `/pro/dashboard/sites/${siteId.value}/search-
               </dd>
             </div>
             <div class="min-w-0">
-              <dt class="text-label">
+              <dt class="text-xs text-muted">
                 CTR
               </dt>
               <dd class="mt-0.5 text-sm tabular-nums">
@@ -234,7 +234,7 @@ const queriesHref = computed(() => `/pro/dashboard/sites/${siteId.value}/search-
               </dd>
             </div>
             <div class="min-w-0">
-              <dt class="text-label">
+              <dt class="text-xs text-muted">
                 Views
               </dt>
               <dd class="mt-0.5 text-sm tabular-nums">

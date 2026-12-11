@@ -48,7 +48,7 @@ function urlTo(url: string): string {
 <template>
   <div>
     <div class="mb-2.5 flex items-center justify-between gap-3">
-      <span class="text-label text-muted">
+      <span class="text-xs font-medium text-muted">
         <UiHelpLabel v-if="helpTooltip" text="Refused URLs by route" :tooltip="helpTooltip" />
         <template v-else>Refused URLs by route</template>
       </span>
