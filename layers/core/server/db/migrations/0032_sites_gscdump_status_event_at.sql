@@ -1,0 +1,1 @@
+ALTER TABLE `sites` ADD `gscdump_status_event_at` integer;
