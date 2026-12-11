@@ -58,6 +58,11 @@ async function linkedSite(): Promise<string> {
   return site!.id
 }
 
+async function syncedFlags(siteId: string) {
+  const [row] = await db.select({ isSynced: sites.isSynced, lastSynced: sites.lastSynced }).from(sites).where(eq(sites.id, siteId))
+  return row
+}
+
 async function syncStatus(siteId: string) {
   const [row] = await db.select({ status: sites.gscdumpSyncStatus }).from(sites).where(eq(sites.id, siteId))
   return row?.status
@@ -137,6 +142,16 @@ describe('the webhook status mirror', () => {
     await deliver(queued('2026-12-01T00:01:00.000Z'))
 
     expect(await syncStatus(siteId)).toBe('synced')
+  })
+
+  it('records a late sync completion without undoing a newer status', async () => {
+    const siteId = await linkedSite()
+
+    await deliver(authFailed('2026-12-01T00:05:00.000Z'))
+    await deliver(analyticsReady('2026-12-01T00:01:00.000Z'))
+
+    expect(await syncStatus(siteId)).toBe('error')
+    expect(await syncedFlags(siteId)).toMatchObject({ isSynced: true, lastSynced: expect.any(Number) })
   })
 
   it('applies a delivery with the same time as the last one', async () => {
