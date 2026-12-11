@@ -344,7 +344,7 @@ export function mergeFleetQueryRows(
         queryKey,
         variantCount,
         site,
-        detailPath: `${basePath}/search-console/queries/${encodeURIComponent(query)}`,
+        detailPath: `${basePath}/search-console/queries/${encodeURIComponent(queryKey)}`,
         sitePath,
         ...buildRowMetrics(current, previous),
       })
@@ -444,7 +444,10 @@ export function aggregateFleetCountryRows(
       if (!code || seenCodes.has(code))
         continue
       const current = normalizeCurrentTotals(raw)
-      if (!hasCurrentTraffic(current))
+      const previous = canAggregatePrev ? normalizePreviousTotals(raw, true) : null
+      const hasCurrent = hasCurrentTraffic(current)
+      const hasPrevious = previous != null && hasCurrentTraffic(previous)
+      if (!hasCurrent && !hasPrevious)
         continue
       seenCodes.add(code)
 
@@ -461,33 +464,31 @@ export function aggregateFleetCountryRows(
         sites: [],
       }
 
-      acc.clicks += current.clicks
-      acc.impressions += current.impressions
-      if (current.position != null && current.impressions > 0) {
-        acc.weightedPosition += current.position * current.impressions
-        acc.weightedImpressions += current.impressions
+      if (hasCurrent) {
+        acc.clicks += current.clicks
+        acc.impressions += current.impressions
+        if (current.position != null && current.impressions > 0) {
+          acc.weightedPosition += current.position * current.impressions
+          acc.weightedImpressions += current.impressions
+        }
+        acc.sites.push({
+          site,
+          sitePath,
+          clicks: current.clicks,
+          impressions: current.impressions,
+          ctr: current.ctr,
+          position: current.position,
+        })
       }
 
-      if (canAggregatePrev) {
-        const previous = normalizePreviousTotals(raw, true)
-        if (previous) {
-          acc.prevClicks += previous.clicks
-          acc.prevImpressions += previous.impressions
-          if (previous.position != null && previous.impressions > 0) {
-            acc.prevWeightedPosition += previous.position * previous.impressions
-            acc.prevWeightedImpressions += previous.impressions
-          }
+      if (previous) {
+        acc.prevClicks += previous.clicks
+        acc.prevImpressions += previous.impressions
+        if (previous.position != null && previous.impressions > 0) {
+          acc.prevWeightedPosition += previous.position * previous.impressions
+          acc.prevWeightedImpressions += previous.impressions
         }
       }
-
-      acc.sites.push({
-        site,
-        sitePath,
-        clicks: current.clicks,
-        impressions: current.impressions,
-        ctr: current.ctr,
-        position: current.position,
-      })
 
       byCountry.set(code, acc)
     }
@@ -496,6 +497,8 @@ export function aggregateFleetCountryRows(
   const result: FleetCountryRow[] = []
 
   for (const acc of byCountry.values()) {
+    if (acc.sites.length === 0 || (acc.clicks === 0 && acc.impressions === 0))
+      continue
     const sortedSites = [...acc.sites].sort((a, b) =>
       (b.clicks - a.clicks)
       || (b.impressions - a.impressions)

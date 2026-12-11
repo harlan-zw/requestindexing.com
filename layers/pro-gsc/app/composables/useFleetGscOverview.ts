@@ -8,6 +8,7 @@ import { dailyReportRequest } from '../../shared/analytics-requests'
 import {
   FLEET_OVERVIEW_CONCURRENCY,
   isAbortError,
+  readFleetErrorStatus,
   withFleetTransientRetry,
 } from '../../shared/fleet-overview-read'
 import { runWithConcurrency } from '../../shared/fleet-search-console-dimensions'
@@ -131,8 +132,8 @@ export function useFleetGscOverview(options: {
       }
     }
 
-    const effectivePrevious = coverage._tag === 'Complete' ? previous : null
-    const detailOutcome = await withFleetTransientRetry(
+    let effectivePrevious = coverage._tag === 'Complete' ? previous : null
+    let detailOutcome = await withFleetTransientRetry(
       () => gscdump.queryAnalyticsReportDetail({
         params: { siteId: engineId },
         body: dailyReportRequest({ searchType: 'web', range: current, comparisonRange: effectivePrevious }),
@@ -144,6 +145,23 @@ export function useFleetGscOverview(options: {
 
     if (signal.aborted || version !== runVersion)
       return
+
+    // A 409 comparison coverage refusal must not hide current-period traffic.
+    if (detailOutcome._tag === 'err' && effectivePrevious && readFleetErrorStatus(detailOutcome.error) === 409) {
+      coverage = { _tag: 'Incomplete', window: 'comparison' }
+      effectivePrevious = null
+      detailOutcome = await withFleetTransientRetry(
+        () => gscdump.queryAnalyticsReportDetail({
+          params: { siteId: engineId },
+          body: dailyReportRequest({ searchType: 'web', range: current, comparisonRange: null }),
+        }, true, { signal })
+          .then(data => ({ _tag: 'ok' as const, data }))
+          .catch((error: unknown) => ({ _tag: 'err' as const, error })),
+        { signal },
+      )
+      if (signal.aborted || version !== runVersion)
+        return
+    }
 
     if (detailOutcome._tag === 'err') {
       if (isAbortError(detailOutcome.error))

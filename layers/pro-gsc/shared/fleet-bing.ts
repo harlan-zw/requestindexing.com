@@ -1,6 +1,8 @@
 import type { BingDataTotalsV1, BingDataV1, BingSitemapViewV1, BingSiteStateV1 } from '@gscdump/contracts/v1/http'
+import type { DateRangeResult, Period } from '@gscdump/sdk/period'
 import type { MetricDelta } from '@nuxtseo/design-system/app/utils/metric-delta'
 import type { FleetGscTotals, FleetSortDirection } from './fleet-search-console'
+import { isCustomPeriod, periodToDateRange } from '@gscdump/sdk/period'
 import { computeFleetMetricDelta } from './fleet-search-console'
 import { extractPagePath } from './fleet-search-console-dimensions'
 
@@ -349,6 +351,29 @@ export function hasBingTrafficSnapshot(payload: FleetBingTrafficPayload | null |
  * Anchoring preset periods to this date keeps comparisons aligned when Bing
  * reports 1 to 2 days behind UTC today.
  */
+/**
+ * Resolve a Bing reporting date range anchored to `anchorDate` while preserving
+ * calendar preset boundaries (`last-month`, `this-month`, `this-week`, etc.)
+ * and custom ranges.
+ */
+export function resolveFleetBingDateRange(
+  period: Period,
+  anchorDate: string | null,
+): DateRangeResult {
+  if (!anchorDate || isCustomPeriod(period))
+    return periodToDateRange(period, { stableData: false })
+  const anchorMs = Date.parse(`${anchorDate}T12:00:00Z`)
+  if (!Number.isFinite(anchorMs))
+    return periodToDateRange(period, { stableData: false })
+  // `periodToDateRange(..., { stableData: false })` anchors `end` to `today - 1d`,
+  // so advancing `now` by 1 day pins rolling and partial calendar windows to `anchorDate`.
+  return periodToDateRange(period, {
+    stableData: false,
+    timezone: 'UTC',
+    now: new Date(anchorMs + DAY_MS),
+  })
+}
+
 export function resolveFleetBingAnchorDate(
   sites: readonly Pick<FleetBingSiteInput, 'id'>[],
   collectingIds: ReadonlySet<string>,

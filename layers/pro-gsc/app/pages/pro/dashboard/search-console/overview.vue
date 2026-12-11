@@ -14,7 +14,7 @@ import ProFleetSearchConsoleTrend from '#layers/pro-gsc/app/components/fleet/Pro
 import ProDateRangePicker from '#layers/pro-gsc/app/components/pro/ProDateRangePicker.vue'
 import { useFleetGscOverview } from '#layers/pro-gsc/app/composables/useFleetGscOverview'
 import { GSC_COLUMN_TOOLTIPS } from '#layers/pro-gsc/app/composables/useProGscFilters'
-import { toFleetGscSites } from '#layers/pro-gsc/app/utils/fleet-sites'
+import { isFleetGscReadableSite, toFleetGscSites } from '#layers/pro-gsc/app/utils/fleet-sites'
 import {
   canRetryFleetComparison,
   collectRetryableFleetSiteIds,
@@ -41,6 +41,7 @@ providePortfolioChartSync()
 const { data, status: sitesStatus, error: sitesError, refresh: refreshSites } = await fetchSites()
 const rawSites = computed(() => data.value?.sites ?? null)
 const scopedSites = computed(() => toFleetGscSites(rawSites.value ?? []))
+const readableSites = computed(() => toFleetGscSites((rawSites.value ?? []).filter(isFleetGscReadableSite)))
 
 const {
   period,
@@ -89,11 +90,29 @@ function toggleSiteSelect(siteId: string) {
   selectedSiteId.value = selectedSiteId.value === siteId ? null : siteId
 }
 
-const rollup = computed(() => aggregateFleetRollup(scopedSites.value, siteData.value, {
+const rollup = computed(() => aggregateFleetRollup(readableSites.value, siteData.value, {
   compareEnabled: compareMode.value !== 'none',
 }))
 
-const siteRows = computed(() => buildFleetSiteRows(scopedSites.value, siteData.value, {
+/** Unreadable Sites (held, unlinked, or refused) settle as empty rows instead of stalling in loading. */
+const tableSiteData = computed(() => {
+  const readableIds = new Set(readableSites.value.map(site => site.id))
+  const next = new Map(siteData.value)
+  for (const site of scopedSites.value) {
+    if (!readableIds.has(site.id) && !next.has(site.id)) {
+      next.set(site.id, {
+        gsc: null,
+        gscLoading: false,
+        gscError: null,
+        comparisonCoverage: { _tag: 'Disabled' },
+        comparisonCoverageFailed: false,
+      })
+    }
+  }
+  return next
+})
+
+const siteRows = computed(() => buildFleetSiteRows(scopedSites.value, tableSiteData.value, {
   compareEnabled: compareMode.value !== 'none',
   fleetTotals: rollup.value.current,
 }))
@@ -105,7 +124,7 @@ const selectedSiteRow = computed(() => {
 })
 
 const includedComparison = computed(() => resolveIncludedFleetComparison(
-  scopedSites.value.map(site => siteData.value.get(site.id)),
+  readableSites.value.map(site => siteData.value.get(site.id)),
   compareMode.value !== 'none',
 ))
 
@@ -146,7 +165,7 @@ const activeDates = computed(() => {
     const entry = siteData.value.get(selectedSiteRow.value.site.id)
     return entry?.gsc?.dates ? sortFleetDailyRowsAscending(entry.gsc.dates) : []
   }
-  return aggregateFleetDailySeries(scopedSites.value, siteData.value, 'dates') ?? []
+  return aggregateFleetDailySeries(readableSites.value, siteData.value, 'dates') ?? []
 })
 
 const activePrevDates = computed(() => {
@@ -156,7 +175,7 @@ const activePrevDates = computed(() => {
     const entry = siteData.value.get(selectedSiteRow.value.site.id)
     return entry?.gsc?.prevDates ? sortFleetDailyRowsAscending(entry.gsc.prevDates) : null
   }
-  return aggregateFleetDailySeries(scopedSites.value, siteData.value, 'prevDates')
+  return aggregateFleetDailySeries(readableSites.value, siteData.value, 'prevDates')
 })
 
 const isPrimaryLoading = computed(() => selectedSiteRow.value ? false : rollup.value.loadingCount > 0)
@@ -184,7 +203,7 @@ const partialErrorTitle = computed(() => {
 })
 
 const retryableSiteIds = computed(() =>
-  collectRetryableFleetSiteIds(scopedSites.value, siteData.value, compareMode.value !== 'none'),
+  collectRetryableFleetSiteIds(readableSites.value, siteData.value, compareMode.value !== 'none'),
 )
 
 const canRetryComparison = computed(() =>

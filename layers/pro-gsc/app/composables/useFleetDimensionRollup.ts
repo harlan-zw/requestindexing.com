@@ -8,7 +8,7 @@ import type {
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { breakdownRequest } from '../../shared/analytics-requests'
 import { resolveCohortComparisonCoverage } from '../../shared/comparison-coverage'
-import { isAbortError, withFleetTransientRetry } from '../../shared/fleet-overview-read'
+import { isAbortError, readFleetErrorStatus, withFleetTransientRetry } from '../../shared/fleet-overview-read'
 import { runWithConcurrency, summarizeFleetDimensionStatus } from '../../shared/fleet-search-console-dimensions'
 import { isFleetGscReadableSite, toFleetDimensionSites } from '../utils/fleet-sites'
 import { useFleetGscPeriod } from './useFleetGscPeriod'
@@ -33,7 +33,7 @@ export function useFleetDimensionRollup(options: {
     defaultCompareMode: 'previous',
   })
 
-  const limitPerSite = options.limitPerSite ?? (options.dimension === 'country' ? 100 : 50)
+  const limitPerSite = options.limitPerSite ?? (options.dimension === 'country' ? 300 : 50)
   const maxConcurrency = options.maxConcurrency ?? 4
 
   const payloads = shallowRef<Map<string, FleetDimensionSitePayload>>(new Map())
@@ -119,26 +119,53 @@ export function useFleetDimensionRollup(options: {
       setSiteCoverage(site.siteId, { coverage, failed: coverageFailed })
     }
 
-    const effectiveComparison = coverage._tag === 'Complete' ? compareWindow : null
-    const reportOutcome = await withFleetTransientRetry(
-      () => gscdump.queryAnalyticsReport({
-        params: { siteId: engineId },
-        body: breakdownRequest({
-          searchType: 'web',
-          dimension: options.dimension,
-          range: currentWindow,
-          comparisonRange: effectiveComparison,
-          orderBy: { column: 'clicks', dir: 'desc' },
-          rowLimit: limitPerSite,
-        }),
-      }, true, { signal })
-        .then(data => ({ _tag: 'ok' as const, data }))
-        .catch((error: unknown) => ({ _tag: 'err' as const, error })),
-      { signal },
-    )
+    let effectiveComparison = coverage._tag === 'Complete' ? compareWindow : null
+    const fetchDimensionRows = async (comparisonRange: { start: string, end: string } | null) => {
+      const collected: FleetDimensionRawRow[] = []
+      const maxPages = options.dimension === 'country' ? 4 : 1
+      for (let pageIndex = 0; pageIndex < maxPages; pageIndex++) {
+        const startRow = pageIndex * limitPerSite
+        const pageOutcome = await withFleetTransientRetry(
+          () => gscdump.queryAnalyticsReport({
+            params: { siteId: engineId },
+            body: breakdownRequest({
+              searchType: 'web',
+              dimension: options.dimension,
+              range: currentWindow,
+              comparisonRange,
+              orderBy: { column: 'clicks', dir: 'desc' },
+              rowLimit: limitPerSite,
+              ...(startRow > 0 ? { startRow } : {}),
+            }),
+          }, true, { signal })
+            .then(data => ({ _tag: 'ok' as const, data }))
+            .catch((error: unknown) => ({ _tag: 'err' as const, error })),
+          { signal },
+        )
+        if (pageOutcome._tag === 'err')
+          return pageOutcome
+        const batch = (pageOutcome.data.rows ?? []) as FleetDimensionRawRow[]
+        collected.push(...batch)
+        if (batch.length < limitPerSite)
+          break
+      }
+      return { _tag: 'ok' as const, rows: collected }
+    }
+
+    let reportOutcome = await fetchDimensionRows(effectiveComparison)
 
     if (signal.aborted || version !== runVersion)
       return
+
+    // A 409 comparison coverage refusal must not hide current-period rows.
+    if (reportOutcome._tag === 'err' && effectiveComparison && readFleetErrorStatus(reportOutcome.error) === 409) {
+      coverage = { _tag: 'Incomplete', window: 'comparison' }
+      setSiteCoverage(site.siteId, { coverage, failed: false })
+      effectiveComparison = null
+      reportOutcome = await fetchDimensionRows(null)
+      if (signal.aborted || version !== runVersion)
+        return
+    }
 
     if (reportOutcome._tag === 'err') {
       if (isAbortError(reportOutcome.error))
@@ -154,8 +181,8 @@ export function useFleetDimensionRollup(options: {
 
     setSitePayload(site.siteId, {
       status: 'ready',
-      rows: (reportOutcome.data.rows ?? []) as FleetDimensionRawRow[],
-      hasComparison: coverage._tag === 'Complete',
+      rows: reportOutcome.rows,
+      hasComparison: coverage._tag === 'Complete' && effectiveComparison !== null,
       error: null,
     })
   }

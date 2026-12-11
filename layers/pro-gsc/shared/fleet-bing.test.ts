@@ -22,6 +22,7 @@ import {
   mergeFleetBingPageRows,
   mergeFleetBingQueryRows,
   resolveFleetBingAnchorDate,
+  resolveFleetBingDateRange,
   resolveFleetBingFetchWindows,
   resolveFleetBingSetupAction,
   sliceBingTrafficWindow,
@@ -151,6 +152,17 @@ describe('fleet-bing', () => {
       ['site_b', makeTrafficPayload([], { start: '2025-01-01', end: '2026-12-09' })],
     ])
     expect(resolveFleetBingAnchorDate(sites, collectingIds, settled)).toBe('2026-12-09')
+
+    // Anchoring preserves rolling windows AND calendar preset boundaries (`last-month`, `this-month`).
+    const rolling = resolveFleetBingDateRange('28d', '2026-04-12')
+    expect(rolling.start).toBe('2026-03-16')
+    expect(rolling.end).toBe('2026-04-12')
+    const lastMonth = resolveFleetBingDateRange('last-month', '2026-04-12')
+    expect(lastMonth.start).toBe('2026-03-01')
+    expect(lastMonth.end).toBe('2026-03-31')
+    const thisMonth = resolveFleetBingDateRange('this-month', '2026-04-12')
+    expect(thisMonth.start).toBe('2026-04-01')
+    expect(thisMonth.end).toBe('2026-04-12')
   })
 
   it('aggregates traffic honestly across ready, awaiting, and unlinked Sites', () => {

@@ -79,14 +79,26 @@ describe('fleet-search-console', () => {
       ['site_a', { status: 'ready', hasComparison: true, error: null, rows: [{ page: 'https://alpha.example.com/guide', clicks: 30, impressions: 600, ctr: 0.05, position: 3 }] }],
     ])
     const countryPayloads = new Map<string, FleetDimensionSitePayload>([
-      ['site_a', { status: 'ready', hasComparison: true, error: null, rows: [{ country: 'usa', clicks: 40, impressions: 800, ctr: 0.05, position: 2 }] }],
-      ['site_b', { status: 'ready', hasComparison: true, error: null, rows: [{ country: 'usa', clicks: 20, impressions: 200, ctr: 0.1, position: 7 }] }],
+      ['site_a', { status: 'ready', hasComparison: true, error: null, rows: [{ country: 'usa', clicks: 40, impressions: 800, ctr: 0.05, position: 2, prevClicks: 30, prevImpressions: 600, prevPosition: 2.5 }] }],
+      ['site_b', { status: 'ready', hasComparison: true, error: null, rows: [
+        { country: 'usa', clicks: 20, impressions: 200, ctr: 0.1, position: 7, prevClicks: 10, prevImpressions: 100, prevPosition: 6 },
+        // Prior-only contribution for a country that another Site still ranks in: must count toward prior total.
+        { country: 'gbr', clicks: 0, impressions: 0, ctr: 0, position: 0, prevClicks: 25, prevImpressions: 500, prevPosition: 4 },
+      ] }],
     ])
+    countryPayloads.get('site_a')!.rows = [
+      ...countryPayloads.get('site_a')!.rows,
+      { country: 'gbr', clicks: 50, impressions: 1000, ctr: 0.05, position: 3, prevClicks: 25, prevImpressions: 500, prevPosition: 4 },
+    ]
 
     expect(mergeFleetQueryRows([a], queryPayloads, { compareEnabled: true })[0]!.detailPath).toBe('/pro/dashboard/sites/site_a/search-console/queries/nuxt%20seo')
     expect(mergeFleetPageRows([a], pagePayloads, { compareEnabled: true })[0]!.detailPath).toBe('/pro/dashboard/sites/site_a/search-console/pages/https%3A%2F%2Falpha.example.com%2Fguide')
     const countries = aggregateFleetCountryRows([a, b], countryPayloads, { compareEnabled: true })
-    expect(countries[0]!.current.clicks).toBe(60)
-    expect(countries[0]!.current.position).toBe(3)
+    const usa = countries.find(c => c.country === 'usa')!
+    const gbr = countries.find(c => c.country === 'gbr')!
+    expect(usa.current.clicks).toBe(60)
+    expect(usa.current.position).toBe(3)
+    expect(gbr.current.clicks).toBe(50)
+    expect(gbr.previous?.clicks).toBe(50)
   })
 })
