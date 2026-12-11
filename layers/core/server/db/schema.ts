@@ -843,3 +843,12 @@ export type User = typeof users.$inferSelect
 // Pro-saas compatibility aliases (text id semantics → integer userId/teamId surfaces)
 export type Site = SiteSelect
 export type Team = TeamSelect
+
+// One pending Bing consent per browser session. The session key is a SHA-256 digest.
+export const bingBrowserConsents = sqliteTable('bing_browser_consents', {
+  sessionKey: text('session_key').primaryKey(),
+  attempt: text('attempt').notNull(),
+  siteId: text('site_id').notNull(),
+  verifier: text('verifier').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+}, t => [index('bing_browser_consents_expires_at_idx').on(t.expiresAt)])

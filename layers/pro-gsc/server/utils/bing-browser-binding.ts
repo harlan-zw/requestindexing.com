@@ -1,23 +1,19 @@
 import type { H3Event } from 'h3'
-import { z } from 'zod'
-import { bingConsentAttemptSchema } from '#layers/pro-gsc/shared/bing-consent'
+import type { useDrizzle } from '~~/layers/core/server/utils/drizzle'
+import { and, eq, gt, lte } from 'drizzle-orm'
+import { createError } from 'h3'
+import { bingBrowserConsents } from '~~/layers/core/server/db/schema'
 
-/**
- * gscdump ADR-0049: a partner Bing consent finishes only in the browser that
- * started it. The start keeps a fresh verifier in this browser's sealed
- * session and sends gscdump only its SHA-256 challenge. The confirm reads the
- * verifier back from the session the browser returned with. A consent link
- * forwarded to someone else returns to a session without it.
- *
- * One fixed-shape slot per session: a newer start overwrites every field, so
- * only the newest consent can finish, and the slot never grows.
- */
+type Database = ReturnType<typeof useDrizzle>
 
-const storedConsentSchema = z.object({
-  attempt: bingConsentAttemptSchema,
-  siteId: z.string().min(1),
-  verifier: z.string().regex(/^[\w-]{43}$/),
-})
+interface PendingBingConsent {
+  sessionKey: string
+  attempt: string
+  siteId: string
+  verifier: string
+  browserChallenge: string
+  expiresAt: number
+}
 
 function base64Url(bytes: Uint8Array): string {
   let binary = ''
@@ -26,33 +22,39 @@ function base64Url(bytes: Uint8Array): string {
   return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 }
 
-/**
- * Start one authorization for the engine Site `siteId`. Returns the attempt id
- * for the return URL and the challenge for gscdump. The verifier stays in
- * this browser's session.
- */
-export async function startBingBrowserBinding(event: H3Event, siteId: string): Promise<{ attempt: string, browserChallenge: string }> {
+async function sessionKey(event: H3Event): Promise<string> {
+  const session = await getUserSession(event)
+  if (!session.id || !session.user)
+    throw createError({ statusCode: 401, statusMessage: 'unauthorized' })
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${session.user.id}:${session.id}`))
+  return base64Url(new Uint8Array(digest))
+}
+
+/** Prepare a challenge without replacing any accepted consent. Never write a session cookie. */
+export async function startBingBrowserBinding(event: H3Event, siteId: string): Promise<PendingBingConsent> {
+  const key = await sessionKey(event)
   const attempt = base64Url(crypto.getRandomValues(new Uint8Array(16)))
   const verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)))
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
-  await setUserSession(event, { secure: { bingPartnerConsent: { attempt, siteId, verifier } } })
-  return { attempt, browserChallenge: base64Url(new Uint8Array(digest)) }
+  return { sessionKey: key, attempt, siteId, verifier, browserChallenge: base64Url(new Uint8Array(digest)), expiresAt: Date.now() + 10 * 60 * 1000 }
 }
 
-/**
- * Read and delete the verifier for `attempt`. Returns null when this session
- * holds no consent for that attempt, and then leaves the session alone: an
- * older consent's late return must not spend a newer consent's verifier.
- *
- * `setUserSession(event, { secure: { key: undefined } })` cannot delete: it
- * drops `undefined` and deep-merges over the stored data. Empty strings do
- * overwrite, and an empty slot never parses as a verifier.
- */
-export async function takeBingBrowserVerifier(event: H3Event, attempt: string): Promise<{ siteId: string, verifier: string } | null> {
-  const session = await getUserSession(event)
-  const stored = storedConsentSchema.safeParse(session.secure?.bingPartnerConsent)
-  if (!stored.success || stored.data.attempt !== attempt)
-    return null
-  await setUserSession(event, { secure: { bingPartnerConsent: { attempt: '', siteId: '', verifier: '' } } })
-  return { siteId: stored.data.siteId, verifier: stored.data.verifier }
+/** Save only after the engine accepts the authorization. Keep one slot per browser session. */
+export async function saveBingBrowserBinding(db: Database, pending: PendingBingConsent): Promise<void> {
+  const { browserChallenge: _challenge, ...row } = pending
+  await db.batch([
+    db.delete(bingBrowserConsents).where(lte(bingBrowserConsents.expiresAt, Date.now())),
+    db.insert(bingBrowserConsents).values(row).onConflictDoUpdate({ target: bingBrowserConsents.sessionKey, set: row }),
+  ])
+}
+
+/** Atomically consume the matching attempt. A late response cannot overwrite a newer consent cookie. */
+export async function takeBingBrowserVerifier(event: H3Event, attempt: string, db: Database): Promise<{ siteId: string, verifier: string } | null> {
+  const key = await sessionKey(event)
+  const taken = await db.delete(bingBrowserConsents).where(and(
+    eq(bingBrowserConsents.sessionKey, key),
+    eq(bingBrowserConsents.attempt, attempt),
+    gt(bingBrowserConsents.expiresAt, Date.now()),
+  )).returning({ siteId: bingBrowserConsents.siteId, verifier: bingBrowserConsents.verifier }).get()
+  return taken ?? null
 }

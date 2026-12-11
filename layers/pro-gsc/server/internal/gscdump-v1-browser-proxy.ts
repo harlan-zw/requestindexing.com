@@ -172,7 +172,7 @@ export function isBingAuthorizationStart(operation: GscdumpV1ProxyOperation): bo
 /**
  * The consent binding the host made for this browser (gscdump ADR-0049): the
  * attempt id the return URL carries, and the challenge of the verifier the
- * host keeps in this browser's session.
+ * host keeps server-side for this browser session.
  */
 export interface BingConsentBinding {
   attempt: string
@@ -196,7 +196,7 @@ export function selectGscdumpV1ProxyBody(
     case protocol.surfaces.realtime.operations.createTicket.id:
       return empty ? { _tag: 'Ok', body: { origin: context.origin } } : { _tag: 'Err' }
     case protocol.surfaces.partner.operations.createSiteBingAuthorization.id:
-      if (!empty || !context.bingConsent)
+      if (!empty || !context.bingConsent || context.origin !== new URL(BING_AUTHORIZATION_RETURN_URL).origin)
         return { _tag: 'Err' }
       return {
         _tag: 'Ok',

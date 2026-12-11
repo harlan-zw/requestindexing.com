@@ -19,6 +19,8 @@ binding = "CF_VERSION_METADATA"
 
 [observability]
 enabled = true
+# Remove callback handoffs before Cloudflare stores invocation logs and traces.
+redact_query_string = true
 
 # 100% on purpose. Wide events are written to stdout, so Workers Logs is where
 # the per-request records are read. Sampling them below 1 loses the telemetry.

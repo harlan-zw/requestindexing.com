@@ -1,7 +1,7 @@
 // gscdump ADR-0049: a partner Bing consent finishes only in the browser that
 // started it. gscdump returns that browser to Integrations with
 // `?bing=confirm&handoff=<h>`, and this app's server pairs the handoff with
-// the verifier it kept in the same browser's session.
+// the verifier it stored server-side for the same browser session.
 
 import type { BingAuthorizationConfirmResultV1 } from '@gscdump/contracts/v1/http'
 import { z } from 'zod'

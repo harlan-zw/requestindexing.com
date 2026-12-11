@@ -1,94 +1,75 @@
 import type { H3Event } from 'h3'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { d1Database, migratedSqlite } from '../../../../tests/utils/pro-database'
+import { saveBingBrowserBinding, startBingBrowserBinding, takeBingBrowserVerifier } from './bing-browser-binding'
 
-// nuxt-auth-utils merges `setUserSession` data over the stored session with
-// `defu`, after a JSON round trip. So `undefined` never deletes a key. This
-// fake keeps that behaviour, which the confirm depends on.
-function merge(next: Record<string, unknown>, old: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...old }
-  for (const [key, value] of Object.entries(next)) {
-    const prior = old[key]
-    out[key] = value && typeof value === 'object' && !Array.isArray(value) && prior && typeof prior === 'object'
-      ? merge(value as Record<string, unknown>, prior as Record<string, unknown>)
-      : value
-  }
-  return out
-}
-
-const h = vi.hoisted(() => ({ session: {} as Record<string, unknown> }))
-
-vi.stubGlobal('getUserSession', async () => h.session)
-vi.stubGlobal('setUserSession', async (_event: unknown, data: Record<string, unknown>) => {
-  h.session = merge(JSON.parse(JSON.stringify(data)), h.session)
-  return h.session
-})
-
-const { startBingBrowserBinding, takeBingBrowserVerifier } = await import('./bing-browser-binding')
-
+let sqlite: ReturnType<typeof migratedSqlite>
+let db: ReturnType<typeof d1Database>
 const event = {} as H3Event
 
-function stored(): { attempt: string, siteId: string, verifier: string } {
-  return (h.session.secure as { bingPartnerConsent: { attempt: string, siteId: string, verifier: string } }).bingPartnerConsent
-}
-
-async function challengeOf(verifier: string): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
-  return Buffer.from(digest).toString('base64url')
-}
-
 beforeEach(() => {
-  h.session = { user: { id: 1 }, secure: { googleOauthState: 'kept' } }
+  sqlite = migratedSqlite()
+  db = d1Database(sqlite)
+  vi.stubGlobal('getUserSession', async () => ({ id: 'browser-one', user: { id: 1 } }))
+})
+afterEach(() => {
+  sqlite.close()
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
-describe('the Bing browser binding (gscdump ADR-0049)', () => {
-  it('keeps a fresh verifier in this session and gives out only its S256 challenge', async () => {
-    const { attempt, browserChallenge } = await startBingBrowserBinding(event, 's_site-1')
+async function accepted(siteId = 's_site-1') {
+  const pending = await startBingBrowserBinding(event, siteId)
+  await saveBingBrowserBinding(db, pending)
+  return pending
+}
 
-    const slot = stored()
-    expect(slot.siteId).toBe('s_site-1')
-    expect(slot.attempt).toBe(attempt)
-    expect(attempt).toMatch(/^[\w-]{22}$/)
-    expect(slot.verifier).toMatch(/^[\w-]{43}$/)
-    expect(browserChallenge).toMatch(/^[\w-]{43}$/)
-    expect(browserChallenge).toBe(await challengeOf(slot.verifier))
-    expect(browserChallenge).not.toBe(slot.verifier)
-    // Other secure session data survives.
-    expect((h.session.secure as Record<string, unknown>).googleOauthState).toBe('kept')
+describe('server-side Bing consent', () => {
+  it('gives the engine a challenge and consumes its verifier once', async () => {
+    const pending = await accepted()
+    const taken = await takeBingBrowserVerifier(event, pending.attempt, db)
+    expect(taken?.siteId).toBe('s_site-1')
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(taken!.verifier))
+    expect(Buffer.from(digest).toString('base64url')).toBe(pending.browserChallenge)
+    expect(await takeBingBrowserVerifier(event, pending.attempt, db)).toBeNull()
   })
 
-  it('replaces the verifier of an earlier authorization, so only the newest can confirm', async () => {
-    const first = await startBingBrowserBinding(event, 's_site-1')
-    const firstVerifier = stored().verifier
-    const second = await startBingBrowserBinding(event, 's_site-2')
-
-    expect(second.attempt).not.toBe(first.attempt)
-    const secondVerifier = stored().verifier
-    expect(secondVerifier).not.toBe(firstVerifier)
-    expect(await takeBingBrowserVerifier(event, first.attempt)).toBeNull()
-    expect(await takeBingBrowserVerifier(event, second.attempt)).toEqual({ siteId: 's_site-2', verifier: secondVerifier })
+  it('preserves accepted consent when a replacement was not saved', async () => {
+    const first = await accepted()
+    await startBingBrowserBinding(event, 's_other')
+    expect(await takeBingBrowserVerifier(event, first.attempt, db)).toMatchObject({ siteId: 's_site-1' })
   })
 
-  it('confirms once: the take reads and clears the verifier', async () => {
-    const { attempt } = await startBingBrowserBinding(event, 's_site-1')
-    const verifier = stored().verifier
-
-    expect(await takeBingBrowserVerifier(event, attempt)).toEqual({ siteId: 's_site-1', verifier })
-    expect(stored()).toEqual({ attempt: '', siteId: '', verifier: '' })
-    expect(await takeBingBrowserVerifier(event, attempt)).toBeNull()
+  it('consumes only once across concurrent requests with the same session snapshot', async () => {
+    const pending = await accepted()
+    const results = await Promise.all([
+      takeBingBrowserVerifier(event, pending.attempt, db),
+      takeBingBrowserVerifier(event, pending.attempt, db),
+    ])
+    expect(results.filter(Boolean)).toHaveLength(1)
   })
 
-  it('leaves a newer verifier alone when an older attempt returns', async () => {
-    const older = await startBingBrowserBinding(event, 's_site-1')
-    const newer = await startBingBrowserBinding(event, 's_site-1')
-    const verifier = stored().verifier
-
-    expect(await takeBingBrowserVerifier(event, older.attempt)).toBeNull()
-    expect(stored().verifier).toBe(verifier)
-    expect(await takeBingBrowserVerifier(event, newer.attempt)).toEqual({ siteId: 's_site-1', verifier })
+  it('preserves a newer start when an older confirm finishes late', async () => {
+    const older = await accepted()
+    const oldResponse = takeBingBrowserVerifier(event, older.attempt, db)
+    const newer = await accepted('s_newer')
+    await oldResponse
+    expect(await takeBingBrowserVerifier(event, older.attempt, db)).toBeNull()
+    expect(await takeBingBrowserVerifier(event, newer.attempt, db)).toMatchObject({ siteId: 's_newer' })
   })
 
-  it('finds nothing in a session that started no consent', async () => {
-    expect(await takeBingBrowserVerifier(event, 'AAAAAAAAAAAAAAAAAAAAAA')).toBeNull()
-    expect(h.session).toEqual({ user: { id: 1 }, secure: { googleOauthState: 'kept' } })
+  it('rejects a different browser even for the same user', async () => {
+    const pending = await accepted()
+    vi.stubGlobal('getUserSession', async () => ({ id: 'browser-two', user: { id: 1 } }))
+    expect(await takeBingBrowserVerifier(event, pending.attempt, db)).toBeNull()
+    vi.stubGlobal('getUserSession', async () => ({ id: 'browser-one', user: { id: 1 } }))
+    expect(await takeBingBrowserVerifier(event, pending.attempt, db)).toMatchObject({ siteId: 's_site-1' })
+  })
+
+  it('expires pending consent', async () => {
+    vi.useFakeTimers()
+    const pending = await accepted()
+    vi.advanceTimersByTime(11 * 60 * 1000)
+    expect(await takeBingBrowserVerifier(event, pending.attempt, db)).toBeNull()
   })
 })

@@ -14,6 +14,7 @@ import { createError, getQuery, getRequestHeader, getRequestURL, readBody } from
 import { teamSites } from '~~/layers/core/server/db/schema'
 import { readProFeatureFlags } from '#layers/pro-features/shared/manifest'
 import {
+  BING_AUTHORIZATION_RETURN_URL,
   extractSiteIndexingEvidenceObservation,
   isBingAuthorizationStart,
   isSiteIndexingEvidenceOperation,
@@ -22,7 +23,7 @@ import {
   selectGscdumpV1ProxyTarget,
   selectGscdumpV1SiteAccess,
 } from '#layers/pro-gsc/server/internal/gscdump-v1-browser-proxy'
-import { startBingBrowserBinding } from '#layers/pro-gsc/server/utils/bing-browser-binding'
+import { saveBingBrowserBinding, startBingBrowserBinding } from '#layers/pro-gsc/server/utils/bing-browser-binding'
 import { assertGscdumpBrowserUnsafeMethodOrigin } from '#layers/pro-gsc/server/utils/gscdump-browser-origin'
 import { useGscdumpClient } from '#layers/pro-gsc/server/utils/gscdump-client'
 import { getGscdumpApiUrl } from '#layers/pro-gsc/server/utils/gscdump-origin'
@@ -211,6 +212,10 @@ export async function handleGscdumpV1BrowserProxy(input: {
     throw createError({ statusCode: 404, statusMessage: 'not_found' })
   const descriptor = operation.operation
 
+  // Reject preview starts before creating consent or calling the engine.
+  if (isBingAuthorizationStart(operation) && getRequestURL(event).origin !== new URL(BING_AUTHORIZATION_RETURN_URL).origin)
+    throw createError({ statusCode: 400, statusMessage: 'invalid_request' })
+
   const credentialRow = await db.select({
     apiKey: users.gscdumpApiKey,
     userId: users.gscdumpUserId,
@@ -234,8 +239,7 @@ export async function handleGscdumpV1BrowserProxy(input: {
   const upstream = new URL(`${getGscdumpApiUrl(event)}/${operation.surface.name}/v1/${target.path}`)
   upstream.search = proxyQuery(event, descriptor).toString()
 
-  // gscdump ADR-0049: bind a Bing consent to this browser before it leaves.
-  // The verifier stays in this browser's session; gscdump gets its challenge.
+  // Prepare the challenge. Persist the verifier only after an accepted start.
   const bingConsent = target._tag === 'site' && isBingAuthorizationStart(operation)
     ? await startBingBrowserBinding(event, target.siteId)
     : undefined
@@ -258,6 +262,9 @@ export async function handleGscdumpV1BrowserProxy(input: {
       ...(body === undefined ? {} : { 'content-type': 'application/json' }),
     },
   })
+
+  if (response.ok && bingConsent)
+    await saveBingBrowserBinding(db, bingConsent)
 
   // Record the first-time `site_evidence_viewed` milestone only when a Site
   // indexing read returns real URL Inspection evidence. Skip cloning the body
