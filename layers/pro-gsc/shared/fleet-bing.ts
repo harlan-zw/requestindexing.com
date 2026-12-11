@@ -343,14 +343,27 @@ function clampBingFetchWindow(start: string, end: string): BingFetchDateWindow {
   return { startDate: shiftIsoDate(end, 1 - MAX_BING_FETCH_DAYS), endDate: end }
 }
 
+/**
+ * True when a Bing dataset payload has completed at least one successful sync,
+ * even when Bing returned zero rows (`providerStartDate` / `providerEndDate` null).
+ */
+export function hasBingCompletedSync(
+  payload: Pick<FleetBingTrafficPayload, 'status' | 'sync'> | null | undefined,
+): boolean {
+  if (!payload || payload.status !== 'ready' || !payload.sync)
+    return false
+  if (payload.sync._tag === 'ready' || payload.sync._tag === 'unavailable')
+    return Boolean(payload.sync.observedAt)
+  return false
+}
+
 /** True when a Bing payload has a stored snapshot with provider bounds. */
 export function hasBingTrafficSnapshot(
   payload: Pick<FleetBingTrafficPayload, 'status' | 'sync'> | null | undefined,
 ): boolean {
   return Boolean(
-    payload
-    && payload.status === 'ready'
-    && payload.sync
+    hasBingCompletedSync(payload)
+    && payload?.sync
     && payload.sync._tag !== 'missing'
     && payload.sync.providerStartDate
     && payload.sync.providerEndDate,
@@ -476,16 +489,27 @@ function fetchedCoversRange(
   return windows.some(win => win.startDate <= range.start && win.endDate >= range.end)
 }
 
-function fetchedOverlapsRange(
+/**
+ * True when `window`, the Site's Bing provider bounds, and at least one
+ * successful fetch window share at least one common ISO date.
+ */
+export function bingWindowHasSharedCoverage(
+  sync: BingDataV1['sync'] | null | undefined,
   fetched: BingFetchDateWindow | readonly BingFetchDateWindow[] | null | undefined,
-  range: { start: string, end: string },
+  window: { start: string, end: string },
 ): boolean {
+  if (!sync || sync._tag === 'missing' || !sync.providerStartDate || !sync.providerEndDate)
+    return false
+  const overlapStart = sync.providerStartDate > window.start ? sync.providerStartDate : window.start
+  const overlapEnd = sync.providerEndDate < window.end ? sync.providerEndDate : window.end
+  if (overlapStart > overlapEnd)
+    return false
   if (!fetched)
     return true
   const windows = Array.isArray(fetched) ? fetched : [fetched]
   if (!windows.length)
     return false
-  return windows.some(win => win.startDate <= range.end && win.endDate >= range.start)
+  return windows.some(win => win.startDate <= overlapEnd && win.endDate >= overlapStart)
 }
 
 /** True when a Site's Bing provider bounds overlap `[start, end]` by at least one day. */
@@ -494,11 +518,7 @@ export function bingSyncOverlapsWindow(
   start: string,
   end: string,
 ): boolean {
-  if (!sync || sync._tag === 'missing')
-    return false
-  if (!sync.providerStartDate || !sync.providerEndDate)
-    return false
-  return sync.providerStartDate <= end && sync.providerEndDate >= start
+  return bingWindowHasSharedCoverage(sync, null, { start, end })
 }
 
 /** True when a Site's Bing provider bounds cover `[start, end]` inclusively. */
@@ -704,7 +724,7 @@ export function aggregateFleetBingRollup(
       errorCount++
       continue
     }
-    if (!hasBingTrafficSnapshot(payload)) {
+    if (!hasBingCompletedSync(payload)) {
       awaitingCount++
       continue
     }
@@ -714,8 +734,7 @@ export function aggregateFleetBingRollup(
     if (payload.comparisonFailed)
       comparisonFailedCount++
     const siteFetched = payload.fetchedWindows ?? options.fetchedWindow
-    const overlapsCurrent = fetchedOverlapsRange(siteFetched, options.window)
-      && bingSyncOverlapsWindow(payload.sync, options.window.start, options.window.end)
+    const overlapsCurrent = bingWindowHasSharedCoverage(payload.sync, siteFetched, options.window)
     if (!fetchedCoversRange(siteFetched, options.window) || !bingSyncCoversWindow(payload.sync, options.window.start, options.window.end))
       allReadyCoverCurrent = false
     if (overlapsCurrent) {
@@ -920,7 +939,7 @@ export function buildFleetBingSiteRows(
       }
     }
 
-    if (!hasBingTrafficSnapshot(payload)) {
+    if (!hasBingCompletedSync(payload)) {
       return {
         site,
         status: 'awaiting',
@@ -938,8 +957,7 @@ export function buildFleetBingSiteRows(
     }
 
     const siteFetched = payload.fetchedWindows ?? options.fetchedWindow
-    const overlapsCurrent = fetchedOverlapsRange(siteFetched, options.window)
-      && bingSyncOverlapsWindow(payload.sync, options.window.start, options.window.end)
+    const overlapsCurrent = bingWindowHasSharedCoverage(payload.sync, siteFetched, options.window)
     if (!overlapsCurrent) {
       return {
         site,
@@ -1079,7 +1097,7 @@ export function summarizeFleetBingDimensionStatus(
       failedSites.push({ site, error: entry.error })
       continue
     }
-    if (!hasBingTrafficSnapshot(entry)) {
+    if (!hasBingCompletedSync(entry)) {
       awaitingSites++
       continue
     }

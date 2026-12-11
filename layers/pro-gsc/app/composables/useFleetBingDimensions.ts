@@ -7,7 +7,7 @@ import type {
   FleetBingSiteInput,
 } from '../../shared/fleet-bing'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
-import { resolveFleetBingAnchorDate, summarizeFleetBingDimensionStatus } from '../../shared/fleet-bing'
+import { summarizeFleetBingDimensionStatus } from '../../shared/fleet-bing'
 import { isAbortError, withFleetTransientRetry } from '../../shared/fleet-overview-read'
 import { runWithConcurrency } from '../../shared/fleet-search-console-dimensions'
 import { toFleetBingSites } from '../utils/fleet-sites'
@@ -60,21 +60,12 @@ export function useFleetBingDimensions(options: {
   const collectingSites = computed(() =>
     fleetSites.value.filter(site => Boolean(site.gscdumpSiteId) && bingStates.value.get(site.id)?._tag === 'collecting'),
   )
-  const collectingIds = computed(() => new Set(collectingSites.value.map(site => site.id)))
   const cohortKey = computed(() => collectingSites.value.map(site => site.id).join(','))
 
-  const { period, compareMode, stableData, anchorDate, setAnchorDate, range } = useFleetBingPeriod({
+  // Read the daily traffic anchor for this Site scope without letting weekly
+  // keyword/page snapshots overwrite it across tabs.
+  const { period, compareMode, stableData, range } = useFleetBingPeriod({
     cohortKey,
-  })
-
-  watch(payloads, (nextPayloads) => {
-    const resolved = resolveFleetBingAnchorDate(
-      collectingSites.value,
-      collectingIds.value,
-      nextPayloads,
-    )
-    if (resolved && resolved !== anchorDate.value)
-      setAnchorDate(resolved)
   })
 
   function setSitePayload(siteId: string, entry: FleetBingDimensionPayload) {
