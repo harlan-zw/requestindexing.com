@@ -6,7 +6,7 @@
 // branches inline in the template; here they are a pure function, so the
 // wizard's skip and the template read one answer.
 
-import { detectPreviewSiteSignals, isKnownPreviewHost } from '@nuxtseo/pro-shell/shared/preview-site'
+import { detectPreviewSiteSignals, isFreeProductionHost } from '@nuxtseo/pro-shell/shared/preview-site'
 import { isVerifiedGscPermission } from 'gscdump'
 import { pagePropertyCoversUrl } from '#layers/pro-saas/shared/page-task'
 import { parseSiteUrlInput } from '#layers/pro-saas/shared/site-url'
@@ -92,21 +92,10 @@ export function pathScopedPropertyNote(siteUrl: string): string {
 }
 
 // AI builder previews. A site there is a draft even with no custom domain.
+// `@nuxtseo/pro-shell` knows `.lovable.app` but not `.bolt.host`.
 const EXTRA_PREVIEW_SUFFIXES = [
   '.lovable.app',
   '.bolt.host',
-] as const
-
-// Free hosts where a real site often lives. gscdump.com reads one as a
-// mirror only when the same account also lists a custom domain.
-const FREE_HOST_SUFFIXES = [
-  '.github.io',
-  '.pages.dev',
-  '.netlify.app',
-  '.web.app',
-  '.webflow.io',
-  '.framer.website',
-  '.gitlab.io',
 ] as const
 
 function normalizeHost(host: string): string {
@@ -117,15 +106,12 @@ function hasHostSuffix(host: string, suffixes: readonly string[]): boolean {
   return suffixes.some(suffix => host.endsWith(suffix) && host.length > suffix.length)
 }
 
-function isCustomDomain(host: string): boolean {
-  const lower = normalizeHost(host)
-  return !!lower && !hasHostSuffix(lower, EXTRA_PREVIEW_SUFFIXES) && !isKnownPreviewHost(lower)
-}
-
 /**
  * True when a host looks like an ephemeral preview or staging mirror.
  * `listedHosts` are the hosts of every property in the account, connected or
- * not: a free host is a mirror only next to a custom domain.
+ * not: a free host such as `*.github.io` is a mirror only next to a custom
+ * domain, as on gscdump.com. Another free host or an AI builder draft is not
+ * a custom domain.
  */
 export function isPreviewMirrorHost(host: string, listedHosts: readonly string[]): boolean {
   const lower = normalizeHost(host)
@@ -133,11 +119,12 @@ export function isPreviewMirrorHost(host: string, listedHosts: readonly string[]
     return false
   if (hasHostSuffix(lower, EXTRA_PREVIEW_SUFFIXES))
     return true
-  if (hasHostSuffix(lower, FREE_HOST_SUFFIXES))
-    return listedHosts.some(isCustomDomain)
-  if (isKnownPreviewHost(lower))
-    return true
-  return detectPreviewSiteSignals({ url: lower }).classification === 'likely_preview'
+  // Sibling hosts decide only for a free host. Elsewhere they would turn a
+  // live `beta.` or `dev.` subdomain next to its apex into a preview.
+  const teamSiteUrls = isFreeProductionHost(lower)
+    ? listedHosts.filter(listed => !hasHostSuffix(normalizeHost(listed), EXTRA_PREVIEW_SUFFIXES))
+    : undefined
+  return detectPreviewSiteSignals({ url: lower, teamSiteUrls }).classification === 'likely_preview'
 }
 
 function bareHost(domain: string): string {

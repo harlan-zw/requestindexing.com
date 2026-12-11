@@ -494,6 +494,14 @@ describe('indexNow page', () => {
     expect(automaticSwitch(host).disabled).toBe(false)
   })
 
+  it('submits from a lone free-host Site without a preview confirmation', async () => {
+    connectionData.value = { _tag: 'connected', host: 'demo-app.github.io', keyLocation: 'https://demo-app.github.io/abc12345.txt', verifiedAt: '2026-09-30T12:00:00.000Z' }
+    const host = mount()
+    await fill(host.querySelector('textarea')!, 'https://demo-app.github.io/new')
+    expect(host.querySelector('[data-testid="indexnow-preview-risk"]')).toBeNull()
+    expect(button(host, 'Submit URLs').disabled).toBe(false)
+  })
+
   it('keeps automatic sending off on key verify for a staging host, while still allowing turning it off when already on', async () => {
     connectionData.value = { _tag: 'verification-required', host: 'staging.example.com', keyLocation: 'https://staging.example.com/abc12345.txt', reason: null }
     fixture.verify.mockResolvedValueOnce({ _tag: 'connected', host: 'staging.example.com', keyLocation: 'https://staging.example.com/abc12345.txt', verifiedAt: '2026-09-30T12:00:00.000Z' })
@@ -676,7 +684,9 @@ describe('indexNow page', () => {
     connectionData.value = { _tag: 'disconnected', host: 'demo-app.lovable.app' }
     const lovableHost = mount()
     await nextTick()
-    const key = lovableHost.querySelector('input')!.value
+    // A Lovable draft is a preview host, so the confirmation checkbox comes first.
+    expect(lovableHost.querySelector('[data-testid="indexnow-preview-risk"]')).not.toBeNull()
+    const key = lovableHost.querySelector<HTMLInputElement>('input:not([type="checkbox"])')!.value
     const chatPrompt = lovableHost.querySelector('[data-testid="indexnow-chat-builder-prompt"]')?.textContent ?? ''
     expect(chatPrompt).toContain(`public/${key}.txt`)
     expect(chatPrompt.toLowerCase()).not.toContain('curl')

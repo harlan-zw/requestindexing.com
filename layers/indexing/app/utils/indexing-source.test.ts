@@ -10,8 +10,19 @@ describe('toIndexingSite', () => {
 
   it('flags staging and preview hosts as preview', () => {
     expect(toIndexingSite({ ...site, url: 'https://csland-staging.fun/' }).preview).toBe(true)
-    expect(toIndexingSite({ ...site, url: 'https://demo-app.netlify.app/' }).preview).toBe(true)
+    expect(toIndexingSite({ ...site, url: 'https://demo-app.vercel.app/' }).preview).toBe(true)
+    expect(toIndexingSite({ ...site, url: 'https://deploy-preview-42--demo-app.netlify.app/' }).preview).toBe(true)
     expect(toIndexingSite({ ...site, url: 'https://mdream.dev/' }).preview).toBe(false)
+  })
+
+  // A lone free-host Site is often the real site, so IndexNow stays open for it.
+  it.each([
+    'https://demo-app.netlify.app/',
+    'https://demo-app.github.io/',
+    'https://demo-app.pages.dev/',
+    'https://demo-app.web.app/',
+  ])('reads a lone free-host Site %s as production', (url) => {
+    expect(toIndexingSite({ ...site, url }).preview).toBe(false)
   })
 
   it('reads nothing for a Site with no Search Console link', () => {
