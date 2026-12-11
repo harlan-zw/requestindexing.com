@@ -72,6 +72,40 @@ it('stores a bug report with its diagnostics where the admin feedback resources 
   }))
 })
 
+it('sanitizes clientErrors server-side before storing metadata and alerting the operator', async () => {
+  const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U'
+  const nearLimit = `${'a'.repeat(480)} token=x`
+  expect(await send({
+    intent: 'bug',
+    path: '/pro/dashboard/sites/s_1',
+    comment: 'Sync error',
+    clientErrors: [
+      `GET https://requestindexing.com/api/pro/sites?token=secret123#frag failed for alice@example.com`,
+      `Authorization: Bearer super-secret-value jwt=${jwt} keys gsc_live_123456 nsp_prod_abcdef sk_live_51ABC123 ghp_1234567890abcdef`,
+      `api_key=mykey123 password=hunter2 cookie: sid=abc; csrf=def`,
+      nearLimit,
+    ],
+  })).toEqual({ _tag: 'Recorded' })
+  await Promise.all(pendingWaitUntil)
+
+  const storedErrors = rows()[0]?.metadata.clientErrors as string[]
+  expect(storedErrors).toHaveLength(4)
+  expect(storedErrors[0]).toBe('GET https://requestindexing.com/api/pro/sites failed for [redacted]')
+  expect(storedErrors[1]).toBe('Authorization: [redacted] jwt=[redacted] keys [redacted] [redacted] [redacted] [redacted]')
+  expect(storedErrors[2]).toBe('api_key=[redacted] password=[redacted] cookie: [redacted]')
+  expect(storedErrors[3]?.length).toBeLessThanOrEqual(500)
+
+  const serialized = JSON.stringify(storedErrors)
+  for (const leaked of ['secret123', '#frag', 'alice@example.com', 'super-secret-value', jwt, 'gsc_live_123456', 'nsp_prod_abcdef', 'sk_live_51ABC123', 'ghp_1234567890abcdef', 'mykey123', 'hunter2', 'sid=abc', 'csrf=def'])
+    expect(serialized).not.toContain(leaked)
+
+  const emailText = sendEmailMock.mock.calls[0]?.[0]?.textBody as string
+  expect(emailText).toContain('GET https://requestindexing.com/api/pro/sites failed for [redacted]')
+  expect(emailText).not.toContain('secret123')
+  expect(emailText).not.toContain('super-secret-value')
+  expect(emailText).not.toContain('alice@example.com')
+})
+
 it('uses caller.user.email directly without re-querying users', async () => {
   expect(await send({ intent: 'bug', path: '/pro/dashboard', comment: 'Identity email test' }, 'identity@example.test')).toEqual({ _tag: 'Recorded' })
   await Promise.all(pendingWaitUntil)

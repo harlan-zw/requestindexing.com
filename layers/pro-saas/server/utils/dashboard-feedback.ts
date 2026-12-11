@@ -8,6 +8,7 @@ import type { FeedbackHistoryResponse, FeedbackStatus, FeedbackTriagePatch } fro
 import { feedbackIntentSchema, feedbackSentimentSchema } from '@nuxtseo/pro-shell/shared/contracts'
 import { desc, eq, sql } from 'drizzle-orm'
 import { logWarn } from '~~/shared/logging'
+import { sanitizeClientErrorEntries } from '../../shared/client-diagnostics'
 import { feedbackHistoryResponseSchema, resolveFeedbackStatus, resolveFeedbackTimestamp } from '../../shared/feedback'
 import { feedback } from '../database/_surface'
 
@@ -56,10 +57,13 @@ export function toDashboardFeedbackRow(input: FeedbackSubmitInput, author: Dashb
     teamId: author.teamId,
     intent: input.intent ?? 'other',
   }
-  for (const key of ['sentiment', 'featureId', 'stabilityTier', 'siteId', 'userAgent', 'viewport', 'clientErrors'] as const) {
+  for (const key of ['sentiment', 'featureId', 'stabilityTier', 'siteId', 'userAgent', 'viewport'] as const) {
     if (input[key] !== undefined)
       metadata[key] = input[key]
   }
+  const clientErrors = sanitizeClientErrorEntries(input.clientErrors)
+  if (clientErrors && clientErrors.length > 0)
+    metadata.clientErrors = clientErrors
   return { path: input.path, thumb: thumbOf(input.sentiment), comment, metadata, userId: author.userId }
 }
 
