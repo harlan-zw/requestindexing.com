@@ -23,8 +23,6 @@ jobs:
       routine: daily-checkin
       state-key: daily-checkin
       verify: pnpm test
-      script-env: |
-        CHECKIN_WHEN=changed
       collect-command: |
         set -euo pipefail
         export SENTRY_ORG=harlan-zw
@@ -66,7 +64,7 @@ jobs:
                 console.error(`Cloudflare version API returned HTTP ${vRes.status}`)
               }
             }
-            const id = tag || latest?.annotations?.["workers/message"] || versionId
+            const id = tag || versionId
             process.stdout.write(id)
           })().catch((err) => {
             console.error(`Failed to resolve active Worker deployment: ${err instanceof Error ? err.message : String(err)}`)
