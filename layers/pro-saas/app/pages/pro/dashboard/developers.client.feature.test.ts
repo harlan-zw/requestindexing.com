@@ -11,6 +11,8 @@ const fixture = vi.hoisted(() => ({
   gscConnected: true,
   /** What `/api/pro/gsc-properties` answers. */
   properties: [] as Record<string, unknown>[],
+  /** What `/api/pro/developer/api-keys` returns for `keys`. */
+  keys: [] as Record<string, unknown>[],
 }))
 
 // The Add and verify dialog has its own test.
@@ -34,7 +36,7 @@ Object.assign(globalThis, {
     status: ref('success'),
   }),
   useFetch: async () => ({
-    data: ref({ _tag: 'Ready', keys: [] }),
+    data: ref({ _tag: 'Ready', keys: fixture.keys }),
     status: ref('success'),
     error: ref(null),
     refresh: vi.fn(),
@@ -110,6 +112,8 @@ beforeEach(() => {
   fixture.sites = [LINKED_SITE]
   fixture.gscConnected = true
   fixture.properties = [{ siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner' }]
+  fixture.keys = []
+  localStorage.clear()
 })
 
 afterEach(() => {
@@ -224,5 +228,19 @@ describe('developers page', () => {
 
     expect(host.querySelector('#developers-first-step')?.textContent?.trim()).toBe('Connect Search Console first')
     expect(fixture.proFetch).not.toHaveBeenCalled()
+  })
+
+  it('shows the agent onboarding guide in zero state and hides it when dismissed or when keys exist', async () => {
+    const host = await mount()
+    expect(host.querySelector('[data-testid="developers-agent-guide"]')).not.toBeNull()
+
+    host.querySelector<HTMLButtonElement>('[data-testid="developers-hide-agent-guide"]')!.click()
+    await flush()
+    expect(host.querySelector('[data-testid="developers-agent-guide"]')).toBeNull()
+
+    localStorage.clear()
+    fixture.keys = [{ keyId: 'ak_1', label: 'CI', preview: 'gsd_user_…1234', createdAt: 0, lastUsedAt: null }]
+    const hostWithKeys = await mount()
+    expect(hostWithKeys.querySelector('[data-testid="developers-agent-guide"]')).toBeNull()
   })
 })

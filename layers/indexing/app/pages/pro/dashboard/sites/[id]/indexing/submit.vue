@@ -12,7 +12,6 @@ import { nanoid } from 'nanoid'
 import { h } from 'vue'
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
 import { UiStatusBadge, UiUrlLabel } from '#components'
-import IndexingChannelsCard from '#layers/indexing/app/internal/components/indexing/IndexingChannelsCard.vue'
 import { attemptAfterReceipt, describeReceipt, describeSubmissionRefusal, readIndexingGrantRefusal, readSubmissionRefusal, resolveSubmitAction, submissionAttemptFor } from '#layers/indexing/app/utils/indexing-grant'
 import { INDEXING_API_UNAVAILABLE } from '#layers/indexing/shared/indexing-copy'
 import { GOOGLE_RECEIPT_LABELS, SUBMISSIONS_COPY } from '#layers/indexing/shared/submissions-copy'
@@ -252,16 +251,31 @@ const submissionsRoute = computed(() => expandProSiteRoute(proSiteFeatureManifes
       </UiButton>
       <UiCard emphasis size="lg">
         <div class="min-w-0">
-          <h2 class="text-2xl font-strong text-default">
-            Tell Google a page changed
-          </h2>
-          <p class="mt-2 max-w-2xl text-sm text-muted">
-            This sends one URL to Google's Indexing API. Google decides whether
-            to crawl it, and when.
-          </p>
+          <div class="flex items-center gap-1.5">
+            <h2 class="text-2xl font-strong text-default">
+              Tell Google a page changed
+            </h2>
+            <UPopover>
+              <UButton
+                icon="i-lucide-circle-help"
+                variant="ghost"
+                color="neutral"
+                size="xs"
+                class="min-h-11 min-w-11 justify-center sm:min-h-8 sm:min-w-8"
+                aria-label="How Google submissions work"
+              />
+              <template #content>
+                <div class="max-w-xs space-y-2 p-3 text-sm text-muted">
+                  <p>Sends one URL to Google's Indexing API. Google decides whether to crawl or index it.</p>
+                  <p>Indexing status comes from the Search Console URL Inspection API on a schedule.</p>
+                  <p>Each Site can send {{ GOOGLE_SUBMISSION_SITE_DAILY_LIMIT }} Submissions a day. Accepted URLs can be submitted again after 7 days.</p>
+                </div>
+              </template>
+            </UPopover>
+          </div>
           <!-- A warning, never a gate: the person decides which URLs to send.
                Evidence: GOOGLE-01 in VERIFIED-CLAIMS.md. -->
-          <p class="mt-3 flex max-w-2xl gap-2 text-sm text-default">
+          <p class="mt-2.5 flex max-w-2xl gap-2 text-sm text-muted">
             <UiIcon name="warning" class="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
             <span>
               Google documents the Indexing API for job posting and livestream
@@ -416,58 +430,44 @@ const submissionsRoute = computed(() => expandProSiteRoute(proSiteFeatureManifes
     </ProPageZone>
 
     <ProPageZone tier="secondary">
-      <ProSecondaryGrid layout="wide-narrow">
-        <UiCard title="Recently inspected URLs" size="sm">
-          <UiEmptyState
-            v-if="!hasSyncedSite"
-            compact
-            icon="link"
-            title="No indexing history yet"
-            description="Connect this Site to Search Console to see whether Google crawled a URL you submitted."
+      <UiCard title="Recently inspected URLs" size="sm">
+        <UiEmptyState
+          v-if="!hasSyncedSite"
+          compact
+          icon="link"
+          title="No indexing history yet"
+          description="Connect this Site to Search Console to see whether Google crawled a URL you submitted."
+        />
+        <UiEmptyState
+          v-else-if="historyError"
+          compact
+          icon="caution"
+          title="Indexing history unavailable"
+          description="Retry to load the latest inspection results."
+        >
+          <UiButton purpose="secondary" class="!min-h-11" @click="refreshHistory()">
+            Retry
+          </UiButton>
+        </UiEmptyState>
+        <UiSkeleton v-else-if="(historyStatus === 'idle' || historyStatus === 'pending') && !historyRows.length" :lines="4" :base="240" :range="80" />
+        <UiEmptyState
+          v-else-if="!historyRows.length"
+          compact
+          icon="link"
+          title="No inspected URLs yet"
+          description="Inspection results appear after the first indexing sync finishes."
+        />
+        <template v-else>
+          <UiTable
+            :data="tableData"
+            :columns="columns"
+            label="Recently inspected URLs"
           />
-          <UiEmptyState
-            v-else-if="historyError"
-            compact
-            icon="caution"
-            title="Indexing history unavailable"
-            description="Retry to load the latest inspection results."
-          >
-            <UiButton purpose="secondary" class="!min-h-11" @click="refreshHistory()">
-              Retry
-            </UiButton>
-          </UiEmptyState>
-          <UiSkeleton v-else-if="(historyStatus === 'idle' || historyStatus === 'pending') && !historyRows.length" :lines="4" :base="240" :range="80" />
-          <UiEmptyState
-            v-else-if="!historyRows.length"
-            compact
-            icon="link"
-            title="No inspected URLs yet"
-            description="Inspection results appear after the first indexing sync finishes."
-          />
-          <template v-else>
-            <UiTable
-              :data="tableData"
-              :columns="columns"
-              label="Recently inspected URLs"
-            />
-            <UiButton :to="urlsRoute" purpose="link" trailing-icon="next" class="mt-3 min-h-11">
-              View every inspected URL
-            </UiButton>
-          </template>
-        </UiCard>
-
-        <UiCard title="How this works" variant="subtle" size="sm">
-          <div class="space-y-2 text-sm text-muted">
-            <p>A Submission tells Google that the page is new or changed. Google decides whether to index it.</p>
-            <p>Indexing status comes from the Search Console URL Inspection API, re-checked on a schedule.</p>
-            <p>Each Site can send {{ GOOGLE_SUBMISSION_SITE_DAILY_LIMIT }} Submissions a day. After Google accepts a URL, you can submit it again after 7 days.</p>
-          </div>
-        </UiCard>
-      </ProSecondaryGrid>
-    </ProPageZone>
-
-    <ProPageZone tier="secondary">
-      <IndexingChannelsCard current="google" :site-id="siteId" />
+          <UiButton :to="urlsRoute" purpose="link" trailing-icon="next" class="mt-3 min-h-11">
+            View every inspected URL
+          </UiButton>
+        </template>
+      </UiCard>
     </ProPageZone>
   </ProPageStates>
 </template>

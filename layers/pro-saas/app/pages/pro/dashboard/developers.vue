@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import type { AgentSetupRoute } from '#layers/pro-gsc/shared/agent-setup'
 import type { CreatedDeveloperApiKey, DeveloperApiKey, DeveloperApiKeysState } from '#layers/pro-gsc/shared/developer-api-keys'
+import { useLocalStorage } from '@vueuse/core'
 import { fetchSites } from '~~/layers/core/app/composables/fetch'
 import ProAgentSetupPanel from '~~/layers/pro-saas/app/components/pro/ProAgentSetupPanel.vue'
 import ProOnboardingStepGuide from '~~/layers/pro-saas/app/components/pro/ProOnboardingStepGuide.vue'
@@ -72,6 +73,11 @@ const { data: keysState, status: keysStatus, error: keysError, refresh: refreshK
 })
 
 const keys = computed<DeveloperApiKey[]>(() => keysState.value?._tag === 'Ready' ? keysState.value.keys : [])
+
+// Show the onboarding guide conditionally while the user has no API keys yet
+// and has not dismissed it.
+const agentGuideDismissed = useLocalStorage('ri:developers:agent-guide-dismissed', false)
+const showAgentGuide = computed(() => !agentGuideDismissed.value && keys.value.length === 0)
 
 // The newest raw key this visit created. It lives only in this ref, and the
 // HTTP example reads it, so the example works as copied (UX replay A14).
@@ -205,17 +211,13 @@ onMounted(() => {
       </UiButton>
     </section>
 
-    <!-- The main column, then the guide card: beside it from xl, after it
-         below. At lg the sidebar leaves the column narrower than the card. -->
-    <div class="grid gap-8 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start">
+    <!-- Show the onboarding guide beside the main column only in zero state. -->
+    <div :class="showAgentGuide ? 'grid gap-8 xl:grid-cols-[minmax(0,1fr)_20rem] xl:items-start' : 'max-w-3xl'">
       <div class="min-w-0 space-y-10">
         <section id="agents" aria-labelledby="agents-heading" class="scroll-mt-20 space-y-3" data-testid="developers-agents">
           <h2 id="agents-heading" class="sr-only">
             {{ copy.agentsHeading }}
           </h2>
-          <p class="rounded-(--ui-radius) border border-default bg-elevated px-4 py-2.5 text-sm text-muted dark:border-accented">
-            {{ copy.lead }}
-          </p>
           <ProAgentSetupPanel place="developers" :route="openRoute" @choose="toggleRow">
             <template #actions="{ option, open }">
               <UiButton
@@ -277,7 +279,7 @@ onMounted(() => {
             class="divide-y divide-default overflow-hidden rounded-(--ui-radius) border border-default bg-elevated shadow-(--elevation-raised) dark:divide-accented dark:border-accented"
           >
             <form class="p-4" @submit.prevent="createKey()">
-              <UFormField label="Key name" :error="createError || undefined" help="Use a name that tells you where the key is used.">
+              <UFormField label="Key name" :error="createError || undefined">
                 <div class="flex flex-col gap-2 sm:flex-row">
                   <UiInput
                     :model-value="label" class="min-w-0 grow"
@@ -389,8 +391,17 @@ onMounted(() => {
         </section>
       </div>
 
-      <!-- The Agent setup guide: what the reader can ask, and how agents sign in. -->
-      <div class="xl:sticky xl:top-20">
+      <!-- Conditional onboarding guide: hidden once keys exist or dismissed. -->
+      <div v-if="showAgentGuide" class="relative xl:sticky xl:top-20" data-testid="developers-agent-guide">
+        <UiButton
+          purpose="quiet"
+          size="xs"
+          icon="close"
+          aria-label="Hide agent guide"
+          data-testid="developers-hide-agent-guide"
+          class="absolute top-3 right-3 z-10 min-h-11 min-w-11 justify-center sm:min-h-8 sm:min-w-8"
+          @click="agentGuideDismissed = true"
+        />
         <ProOnboardingStepGuide :guide="DEVELOPERS_AGENT_GUIDE" name="developers" />
       </div>
     </div>
