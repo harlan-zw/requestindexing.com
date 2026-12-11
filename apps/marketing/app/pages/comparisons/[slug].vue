@@ -70,11 +70,8 @@ useSchemaOrg([
     <div class="hidden xl:block max-w-75 w-full">
       <div class="pt-11 pl-10 gap-5 flex flex-col">
         <div v-if="(page?.body?.toc?.links?.length ?? 0) > 1">
-          <div class="mb-5 flex items-center gap-2 text-[var(--ui-text-accented)]">
-            <UIcon name="i-heroicons-list-bullet" class="size-4" />
-            <div class="text-xs font-medium">
-              On this page
-            </div>
+          <div class="mb-5 text-xs font-medium text-[var(--ui-text-accented)]">
+            On this page
           </div>
           <TableOfContents :links="page!.body!.toc!.links" />
         </div>

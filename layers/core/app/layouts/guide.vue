@@ -46,19 +46,14 @@ const breadcrumbs = useBreadcrumbItems({
 <template>
   <div>
     <UMain class="relative mb-20 px-5">
-      <!-- Ambient glow -->
-      <div class="absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-primary/[0.07] to-transparent pointer-events-none" />
-      <div class="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] max-w-full h-px bg-gradient-to-r from-transparent via-primary/40 to-transparent" />
-
       <div class="max-w-[1400px] mx-auto lg:pt-5 relative">
         <UPage :ui="{ left: 'lg:col-span-3 xl:col-span-2', center: 'col-span-5 lg:col-span-7 xl:col-span-8' }">
           <template #left>
             <UPageAside class="max-w-[280px]">
               <div class="flex flex-col pt-4">
                 <!-- Header -->
-                <div class="flex items-center gap-2 mb-4 px-1">
-                  <UIcon name="i-heroicons-book-open" class="size-4 text-primary" />
-                  <span class="text-sm font-semibold text-[var(--ui-text-highlighted)]">Indexing Guides</span>
+                <div class="mb-4 px-1">
+                  <span class="text-sm font-semibold text-[var(--ui-text-highlighted)]">Indexing guides</span>
                 </div>
 
                 <!-- Navigation -->

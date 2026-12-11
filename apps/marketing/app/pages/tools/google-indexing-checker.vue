@@ -118,7 +118,7 @@ onMounted(() => {
       description="Check whether a URL appears in Google search results."
     />
 
-    <ToolsToolInputGlow :loading="loading">
+    <ToolsToolInputGlow>
       <ToolsToolUrlInput
         v-model="urlInput"
         label="Page URL"
@@ -160,7 +160,7 @@ onMounted(() => {
                 class="font-title text-2xl font-bold"
                 :class="result.indexed ? 'text-success' : 'text-error'"
               >
-                {{ result.indexed ? 'Indexed' : 'Not Indexed' }}
+                {{ result.indexed ? 'Indexed' : 'Not indexed' }}
               </h2>
               <UBadge v-if="result.cached" color="neutral" variant="subtle" size="xs">
                 Cached
@@ -189,36 +189,26 @@ onMounted(() => {
       <!-- Next steps -->
       <div v-if="!result.indexed" class="grid sm:grid-cols-2 gap-4">
         <UiCard variant="default">
-          <div class="flex items-start gap-3">
-            <UIcon name="i-heroicons-question-mark-circle" class="size-5 text-primary shrink-0 mt-0.5" />
-            <div>
-              <h3 class="font-semibold text-highlighted mb-1">
-                Find out why Google left it out
-              </h3>
-              <p class="text-sm text-muted mb-3">
-                Read what each Search Console reason means and the first fix to try before requesting a recrawl.
-              </p>
-              <UButton to="/why-is-my-page-not-indexed" size="sm" variant="outline" color="neutral">
-                Read the reasons
-              </UButton>
-            </div>
-          </div>
+          <h3 class="font-semibold text-highlighted mb-1">
+            Find out why Google left it out
+          </h3>
+          <p class="text-sm text-muted mb-3">
+            Read what each Search Console reason means and the first fix to try before requesting a recrawl.
+          </p>
+          <UButton to="/why-is-my-page-not-indexed" size="sm" variant="outline" color="neutral">
+            Read the reasons
+          </UButton>
         </UiCard>
         <UiCard variant="default">
-          <div class="flex items-start gap-3">
-            <UIcon name="i-heroicons-book-open" class="size-5 text-primary shrink-0 mt-0.5" />
-            <div>
-              <h3 class="font-semibold text-highlighted mb-1">
-                Request indexing in Search Console
-              </h3>
-              <p class="text-sm text-muted mb-3">
-                Google recommends URL Inspection for a few URLs and a sitemap for many. The Indexing API covers job posting and livestream pages only.
-              </p>
-              <UButton to="/request-indexing-google-search-console" size="sm" variant="outline" color="neutral">
-                Read the URL Inspection steps
-              </UButton>
-            </div>
-          </div>
+          <h3 class="font-semibold text-highlighted mb-1">
+            Request indexing in Search Console
+          </h3>
+          <p class="text-sm text-muted mb-3">
+            Google recommends URL Inspection for a few URLs and a sitemap for many. The Indexing API covers job posting and livestream pages only.
+          </p>
+          <UButton to="/request-indexing-google-search-console" size="sm" variant="outline" color="neutral">
+            Read the URL Inspection steps
+          </UButton>
         </UiCard>
       </div>
 

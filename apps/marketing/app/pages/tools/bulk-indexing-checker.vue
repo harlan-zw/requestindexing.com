@@ -80,16 +80,10 @@ function rowStatus(row: BulkCheckRow): RowStatus {
   return row.indexed ? 'indexed' : 'not-indexed'
 }
 
-const STATUS_ICON: Record<RowStatus, { name: string, class: string }> = {
-  'indexed': { name: 'i-heroicons-check-circle', class: 'text-success' },
-  'not-indexed': { name: 'i-heroicons-x-circle', class: 'text-error' },
-  'not-checked': { name: 'i-heroicons-minus-circle', class: 'text-dimmed' },
-}
-
 const STATUS_CSV: Record<RowStatus, string> = {
   'indexed': 'Indexed',
-  'not-indexed': 'Not Indexed',
-  'not-checked': 'Not Checked',
+  'not-indexed': 'Not indexed',
+  'not-checked': 'Not checked',
 }
 
 const sortedResults = computed(() => {
@@ -114,8 +108,8 @@ const notCheckedNotice = computed(() => {
   if (count === 0)
     return null
   return count === 1
-    ? 'Search data was unavailable for 1 URL, so it shows Not Checked. Check that URL again shortly.'
-    : `Search data was unavailable for ${count} URLs, so they show Not Checked. Check those URLs again shortly.`
+    ? 'Search data was unavailable for 1 URL, so it shows Not checked. Check that URL again shortly.'
+    : `Search data was unavailable for ${count} URLs, so they show Not checked. Check those URLs again shortly.`
 })
 
 const notIndexedHeading = computed(() => {
@@ -180,7 +174,7 @@ function exportCsv() {
   if (!result.value)
     return
   trackToolFathomEvent('tool:bulk-check:export-csv')
-  const header = 'URL,Status (Indexed and Not Indexed are site: search estimates),Matched URL\n'
+  const header = 'URL,Status (Indexed and Not indexed are site: search estimates),Matched URL\n'
   const rows = result.value.results
     .map(r => [
       escapeCsvCell(r.url),
@@ -215,7 +209,7 @@ onMounted(() => {
       :description="`Check up to ${BULK_CHECK_URL_LIMIT} URLs at once. Paste a list or give it your sitemap URL.`"
     />
 
-    <ToolsToolInputGlow :loading="loading">
+    <ToolsToolInputGlow>
       <form class="space-y-4" @submit.prevent="runCheck">
         <!-- Mode Toggle -->
         <div class="flex items-center gap-2">
@@ -285,7 +279,7 @@ onMounted(() => {
             :disabled="loading"
           />
           <p class="text-xs text-dimmed">
-            The checker runs on the first {{ BULK_CHECK_URL_LIMIT }} URLs in the sitemap.
+            Checks the first {{ BULK_CHECK_URL_LIMIT }} sitemap URLs.
           </p>
         </div>
 
@@ -309,7 +303,7 @@ onMounted(() => {
     <!-- Results -->
     <div v-if="result">
       <p class="text-sm text-toned mb-4">
-        Indexed and Not Indexed are estimates from a Google <span class="whitespace-nowrap"><code>site:</code> search</span> for that URL.
+        Indexed and Not indexed are estimates from a Google <span class="whitespace-nowrap"><code>site:</code> search</span> for that URL.
       </p>
 
       <!-- Summary Cards -->
@@ -323,7 +317,7 @@ onMounted(() => {
           </div>
         </div>
         <div class="p-4 rounded-xl bg-elevated border border-default text-center">
-          <div class="text-2xl font-bold text-success tabular-nums">
+          <div class="text-2xl font-bold text-default tabular-nums">
             {{ result.summary.indexed }}
           </div>
           <div class="text-xs text-muted mt-0.5">
@@ -335,7 +329,7 @@ onMounted(() => {
             {{ result.summary.notIndexed }}
           </div>
           <div class="text-xs text-muted mt-0.5">
-            Not Indexed
+            Not indexed
           </div>
         </div>
       </div>
@@ -348,7 +342,7 @@ onMounted(() => {
         </div>
         <div class="h-2.5 rounded-full overflow-hidden flex bg-accented">
           <div
-            class="bg-success rounded-full transition-all duration-500"
+            class="bg-primary rounded-full transition-all duration-500"
             :style="{ width: `${result.summary.indexRate}%` }"
           />
         </div>
@@ -397,11 +391,6 @@ onMounted(() => {
             :key="item.url"
             class="flex items-center gap-3 px-4 py-3 text-sm hover:bg-muted/50 transition-colors"
           >
-            <UIcon
-              :name="STATUS_ICON[rowStatus(item)].name"
-              class="size-4 shrink-0"
-              :class="STATUS_ICON[rowStatus(item)].class"
-            />
             <span class="flex-1 truncate font-mono text-xs text-muted">
               {{ item.url }}
             </span>

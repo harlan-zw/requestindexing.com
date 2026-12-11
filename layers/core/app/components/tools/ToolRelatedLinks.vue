@@ -24,7 +24,7 @@ const links = computed(() => {
 
 <template>
   <section class="mt-14 pt-8 border-t border-default">
-    <h2 class="text-xs font-semibold text-muted uppercase tracking-[0.15em] mb-4">
+    <h2 class="text-sm font-medium text-muted mb-3">
       More indexing checkers
     </h2>
     <div class="flex flex-wrap gap-2">

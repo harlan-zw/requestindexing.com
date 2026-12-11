@@ -13,8 +13,7 @@ const categories = GUIDE_NAV_CATEGORIES
       :class="[catIdx < categories.length - 1 ? 'border-r border-default' : '']"
     >
       <div class="px-4 pt-4 pb-1.5">
-        <span class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted">
-          <span class="w-1 h-1 rounded-full bg-[var(--ui-color-primary-400)]" />
+        <span class="block text-xs font-medium text-muted">
           {{ category.label }}
         </span>
         <p class="text-[10px] text-dimmed mt-0.5">

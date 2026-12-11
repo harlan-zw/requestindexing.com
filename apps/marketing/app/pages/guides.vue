@@ -41,19 +41,6 @@ useSchemaOrg([
     'description': 'Check why pages are not indexed, request indexing in Search Console, set up IndexNow, and use the Google Indexing API where supported.',
   }),
 ])
-
-const iconMap: Record<string, string> = {
-  'i-heroicons-book-open': 'i-heroicons-book-open',
-  'i-heroicons-academic-cap': 'i-heroicons-academic-cap',
-  'i-simple-icons-nodedotjs': 'i-simple-icons-nodedotjs',
-  'i-heroicons-arrow-up-tray': 'i-heroicons-arrow-up-tray',
-  'i-heroicons-exclamation-triangle': 'i-heroicons-exclamation-triangle',
-  'i-heroicons-chart-bar': 'i-heroicons-chart-bar',
-  'i-heroicons-document-magnifying-glass': 'i-heroicons-document-magnifying-glass',
-  'i-heroicons-paper-airplane': 'i-heroicons-paper-airplane',
-  'i-heroicons-question-mark-circle': 'i-heroicons-question-mark-circle',
-  'i-heroicons-globe-alt': 'i-heroicons-globe-alt',
-}
 </script>
 
 <template>
@@ -73,7 +60,7 @@ const iconMap: Record<string, string> = {
           :key="guide.path"
           :title="guide.title"
           :description="guide.description"
-          :icon="iconMap[guide.icon as string] || 'i-heroicons-document-text'"
+          :icon="(guide.icon as string) || 'i-heroicons-document-text'"
           :to="guide.path"
           spotlight
           spotlight-color="primary"

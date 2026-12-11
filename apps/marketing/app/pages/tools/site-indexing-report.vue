@@ -151,7 +151,7 @@ const recommendationColor = {
       description="Get an indexing report for any domain: estimated indexed pages, organic traffic, ranking keywords, and recommendations."
     />
 
-    <ToolsToolInputGlow :loading="loading">
+    <ToolsToolInputGlow>
       <ToolsToolUrlInput
         v-model="domainInput"
         label="Domain"
@@ -195,7 +195,7 @@ const recommendationColor = {
           >
             {{ result.healthScore }}
           </div>
-          <div class="text-xs text-muted font-medium uppercase tracking-wider">
+          <div class="text-xs text-muted mt-0.5">
             Health score
           </div>
         </div>
@@ -282,7 +282,6 @@ const recommendationColor = {
               <span class="text-xs text-dimmed font-mono w-6 text-right tabular-nums">
                 {{ i + 1 }}
               </span>
-              <UIcon name="i-heroicons-check-circle" class="size-4 text-primary shrink-0" />
               <span class="flex-1 truncate font-mono text-xs text-muted">
                 {{ page.url }}
               </span>
