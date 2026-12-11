@@ -392,17 +392,13 @@ onMounted(() => {
       </div>
 
       <!-- Conditional onboarding guide: hidden once keys exist or dismissed. -->
-      <div v-if="showAgentGuide" class="relative xl:sticky xl:top-20" data-testid="developers-agent-guide">
-        <UiButton
-          purpose="quiet"
-          size="xs"
-          icon="close"
-          aria-label="Hide agent guide"
-          data-testid="developers-hide-agent-guide"
-          class="absolute top-3 right-3 z-10 min-h-11 min-w-11 justify-center sm:min-h-8 sm:min-w-8"
-          @click="agentGuideDismissed = true"
+      <div v-if="showAgentGuide" class="xl:sticky xl:top-20" data-testid="developers-agent-guide">
+        <ProOnboardingStepGuide
+          :guide="DEVELOPERS_AGENT_GUIDE"
+          name="developers"
+          dismissible
+          @dismiss="agentGuideDismissed = true"
         />
-        <ProOnboardingStepGuide :guide="DEVELOPERS_AGENT_GUIDE" name="developers" />
       </div>
     </div>
 
