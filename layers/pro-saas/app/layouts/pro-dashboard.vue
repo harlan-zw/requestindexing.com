@@ -172,14 +172,10 @@ provide('refreshSite', refreshSiteLookup)
 const feedback = useProFeedback()
 feedback.registerDrawerHost()
 const feedbackOpen = feedback.isOpen
-const feedbackContext = computed<FeedbackDrawerContext>(() => {
-  const siteId = feedback.siteId.value ?? (routeSiteId.value ? (site.value?.publicId ?? routeSiteId.value) : undefined)
-  return {
-    path: feedback.path.value ?? route.path,
-    intent: feedback.intent.value,
-    ...(siteId ? { siteId } : {}),
-  }
-})
+const feedbackContext = computed<FeedbackDrawerContext>(() => feedback.resolveContext({
+  path: route.path,
+  siteId: routeSiteId.value ? (site.value?.publicId ?? routeSiteId.value) : undefined,
+}))
 const feedbackAccount = computed(() => session.value?.user
   ? { email: session.value.user.email ?? null, id: session.value.user.id != null ? String(session.value.user.id) : null }
   : null)

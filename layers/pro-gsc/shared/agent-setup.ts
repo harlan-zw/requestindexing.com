@@ -231,7 +231,7 @@ function buildCodingAgentPrompt(place: AgentSetupPlace): string {
    Never run \`gscdump indexing inspect\`. It uses my Free allowance and Google's daily URL Inspection quota.
 
 If a command fails twice, report it once, then tell me what blocked you:
-   gscdump papercut --command "<the command>" --agent "<your name>" --comment "<report>" --origin requestindexing.com --product requestindexing --surface cli --yes --json
+   gscdump feedback submit --command "<the command>" --agent "<your name>" --comment "<report>" --origin requestindexing.com --product requestindexing --surface cli --yes --json
 ${PAPERCUT_RULES}`
 }
 

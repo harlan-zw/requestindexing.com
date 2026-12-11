@@ -14,6 +14,7 @@ export interface ProFeedbackState {
   intent: FeedbackIntent | undefined
   path: string | undefined
   siteId: string | undefined
+  openCount: number
 }
 
 export interface ToastBugReportInput {
@@ -29,6 +30,7 @@ export function useProFeedbackState(): Ref<ProFeedbackState> {
     intent: undefined,
     path: undefined,
     siteId: undefined,
+    openCount: 0,
   }))
 }
 
@@ -38,18 +40,20 @@ export function openProFeedbackState(state: Ref<ProFeedbackState>, context?: Pro
     intent: context?.intent,
     path: context?.path,
     siteId: context?.siteId,
+    openCount: state.value.openCount + 1,
   }
 }
 
 /**
- * Sanitizes each toast field independently before joining so URL or secret
- * patterns at the end of a title do not consume the separator or description.
+ * Sanitizes each toast field independently and joins with ` | ` so secret
+ * key-value patterns (`token:`, `password:`, etc.) cannot cross the field
+ * boundary when diagnostics are re-sanitized on the client or server.
  */
 export function formatToastBugDiagnostic(toast: ToastBugReportInput): string {
   return [toast.title, toast.description]
     .map(part => typeof part === 'string' ? sanitizeClientDiagnosticText(part) : '')
     .filter(Boolean)
-    .join(': ')
+    .join(' | ')
 }
 
 export function recordToastBugError(toast: ToastBugReportInput): void {
