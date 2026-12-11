@@ -15,7 +15,7 @@ definePageMeta({
   title: SEARCH_CONSOLE.label,
   icon: SEARCH_CONSOLE.icon,
 })
-useSeoMeta({ title: 'Search Console pages' })
+useSeoMeta({ title: 'Search Console Pages' })
 
 const { data, status: sitesStatus, error: sitesError, refresh: refreshSites } = await fetchSites()
 const rawSites = computed(() => data.value?.sites ?? null)
@@ -28,6 +28,7 @@ const {
   dimensionSites,
   payloads,
   status,
+  cohortComparisonCoverage,
   retryAll,
   retryFailed,
 } = useFleetDimensionRollup({
@@ -63,10 +64,16 @@ const scopeTooltip = computed(() => buildFleetScopeTooltip({
   <div class="flex flex-col gap-3 tabular-nums">
     <ProFleetSearchConsoleTabs />
 
-    <UiAlert v-if="sitesError" :animated="false" status="error" title="Could not load Sites">
+    <UiAlert
+      v-if="sitesError"
+      :animated="false"
+      status="error"
+      title="Could not load Sites"
+      description="Request Indexing could not load your Sites. Retry loading to try again."
+    >
       <template #action>
         <UiButton size="xs" purpose="secondary" @click="refreshSites()">
-          Retry
+          Retry loading
         </UiButton>
       </template>
     </UiAlert>
@@ -77,14 +84,26 @@ const scopeTooltip = computed(() => buildFleetScopeTooltip({
     </div>
 
     <UiEmptyState
-      v-else-if="!dimensionSites.length"
+      v-else-if="!(rawSites?.length)"
       :animated="false"
       icon="google"
       title="No Sites yet"
-      description="Connect a Google Search Console property to compare pages across your Sites."
+      description="Connect a Site to compare pages across your Sites."
     >
       <UiButton to="/pro/dashboard/sites/connect" purpose="cta" icon="add">
         Connect a Site
+      </UiButton>
+    </UiEmptyState>
+
+    <UiEmptyState
+      v-else-if="!dimensionSites.length"
+      :animated="false"
+      icon="google"
+      title="No synced Search Console Sites yet"
+      description="Your connected Sites are held or waiting for Search Console linking."
+    >
+      <UiButton to="/pro/dashboard/sites" purpose="secondary">
+        Manage Sites
       </UiButton>
     </UiEmptyState>
 
@@ -104,22 +123,22 @@ const scopeTooltip = computed(() => buildFleetScopeTooltip({
         </ClientOnly>
         <UiHelpLabel
           :text="rangeLabel"
-          tooltip-title="Report scope"
           :tooltip="scopeTooltip"
-          class="text-sm text-muted"
+          class="min-h-11 text-sm text-muted sm:min-h-0"
         />
       </div>
 
       <ProFleetSearchConsoleDimensionTable
         :rows="rows"
         :status="status"
+        :comparison-coverage="cohortComparisonCoverage"
         dimension-label="Page"
         item-label="pages"
         table-label="Search Console pages across Sites"
         search-placeholder="Filter pages or Sites"
         empty-icon="file-text"
         empty-title="No pages in this period"
-        empty-description="No Google Search pages recorded clicks or impressions in the selected window."
+        empty-description="No page data was returned for this period. Try a wider date range."
         :show-site-column="dimensionSites.length > 1"
         @retry-all="retryAll"
         @retry-failed="retryFailed"

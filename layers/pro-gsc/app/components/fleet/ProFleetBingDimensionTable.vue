@@ -170,7 +170,7 @@ const countSummary = computed(() => {
     >
       <template #meta>
         <UiButton size="xs" purpose="secondary" @click="emit('retryFailed')">
-          Retry
+          Retry loading
         </UiButton>
       </template>
     </UiSummaryStrip>
@@ -180,11 +180,11 @@ const countSummary = computed(() => {
       :animated="false"
       status="error"
       :title="`Could not load Bing ${itemLabel}`"
-      description="Every linked Site in this scope failed to load. Retry to fetch Bing data again."
+      description="Request Indexing could not load Bing data for your linked Sites. Retry loading to try again."
     >
       <template #action>
         <UiButton size="xs" purpose="secondary" @click="emit('retryAll')">
-          Retry
+          Retry loading
         </UiButton>
       </template>
     </UiAlert>
@@ -405,7 +405,7 @@ const countSummary = computed(() => {
           Showing {{ formatNumber(visibleRows.length) }} of {{ formatNumber(sortedRows.length) }} {{ itemLabel }}
         </p>
         <UiButton size="sm" purpose="secondary" @click="showMore">
-          Show more
+          Show more {{ itemLabel }}
         </UiButton>
       </div>
     </template>

@@ -2,7 +2,7 @@ import type { BingDataV1, BingSiteStateV1 } from '@gscdump/contracts/v1/http'
 import type { Ref } from 'vue'
 import type { SiteFleetRow } from '~~/layers/core/app/types/data'
 import type { BingFetchDateWindow, FleetBingSiteInput, FleetBingTrafficPayload } from '../../shared/fleet-bing'
-import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { resolveFleetBingAnchorDate } from '../../shared/fleet-bing'
 import { isAbortError, withFleetTransientRetry } from '../../shared/fleet-overview-read'
 import { runWithConcurrency } from '../../shared/fleet-search-console-dimensions'
@@ -66,16 +66,11 @@ export function useFleetBingPerformance(options: {
     fleetSites.value.filter(site => Boolean(site.gscdumpSiteId) && bingStates.value.get(site.id)?._tag === 'collecting'),
   )
   const collectingIds = computed(() => new Set(collectingSites.value.map(site => site.id)))
+  const cohortKey = computed(() => collectingSites.value.map(site => site.id).join(','))
 
-  const anchorDate = ref<string | null>(null)
-
-  watch(
-    () => collectingSites.value.map(site => site.id).join(','),
-    (nextKey, prevKey) => {
-      if (prevKey && nextKey !== prevKey)
-        anchorDate.value = null
-    },
-  )
+  const { period, compareMode, stableData, anchorDate, setAnchorDate, range, comparison, trafficFetchWindows } = useFleetBingPeriod({
+    cohortKey,
+  })
 
   watch(payloads, (nextPayloads) => {
     const resolved = resolveFleetBingAnchorDate(
@@ -84,11 +79,7 @@ export function useFleetBingPerformance(options: {
       nextPayloads,
     )
     if (resolved && resolved !== anchorDate.value)
-      anchorDate.value = resolved
-  })
-
-  const { period, compareMode, stableData, range, comparison, trafficFetchWindows } = useFleetBingPeriod({
-    anchorDate,
+      setAnchorDate(resolved)
   })
 
   function setSitePayload(siteId: string, entry: FleetBingTrafficPayload) {
@@ -133,35 +124,64 @@ export function useFleetBingPerformance(options: {
     if (signal.aborted || version !== runVersion)
       return
 
-    const readyResults: Extract<BingDataV1, { dataset: 'traffic' }>[] = []
-    for (const outcome of outcomes) {
+    const primaryOutcome = outcomes[0]
+    if (!primaryOutcome) {
+      setSitePayload(site.id, {
+        status: 'error',
+        sync: null,
+        rows: [],
+        error: new Error('Missing Bing traffic window'),
+      })
+      return
+    }
+    if (primaryOutcome._tag === 'err') {
+      if (isAbortError(primaryOutcome.error))
+        return
+      setSitePayload(site.id, {
+        status: 'error',
+        sync: null,
+        rows: [],
+        error: primaryOutcome.error,
+      })
+      return
+    }
+    if (primaryOutcome.data.dataset !== 'traffic') {
+      setSitePayload(site.id, {
+        status: 'error',
+        sync: null,
+        rows: [],
+        error: new Error(`Unexpected Bing dataset: ${primaryOutcome.data.dataset}`),
+      })
+      return
+    }
+
+    // Keep current-window rows if a separate comparison-window fetch fails.
+    const readyResults: Extract<BingDataV1, { dataset: 'traffic' }>[] = [primaryOutcome.data]
+    const succeededWindows: BingFetchDateWindow[] = [windows[0]!]
+    let comparisonFailed = false
+    for (let i = 1; i < outcomes.length; i++) {
+      const outcome = outcomes[i]!
       if (outcome._tag === 'err') {
         if (isAbortError(outcome.error))
           return
-        setSitePayload(site.id, {
-          status: 'error',
-          sync: null,
-          rows: [],
-          error: outcome.error,
-        })
-        return
+        comparisonFailed = true
+        continue
       }
       if (outcome.data.dataset !== 'traffic') {
-        setSitePayload(site.id, {
-          status: 'error',
-          sync: null,
-          rows: [],
-          error: new Error(`Unexpected Bing dataset: ${outcome.data.dataset}`),
-        })
-        return
+        comparisonFailed = true
+        continue
       }
       readyResults.push(outcome.data)
+      if (windows[i])
+        succeededWindows.push(windows[i]!)
     }
 
     setSitePayload(site.id, {
       status: 'ready',
       sync: readyResults[0]!.sync,
       rows: mergeTrafficRows(readyResults.map(result => result.rows)),
+      fetchedWindows: succeededWindows,
+      comparisonFailed,
       error: null,
     })
   }
@@ -225,7 +245,10 @@ export function useFleetBingPerformance(options: {
 
   function retryFailed() {
     const failedIds = collectingSites.value
-      .filter(site => payloads.value.get(site.id)?.status === 'error')
+      .filter((site) => {
+        const payload = payloads.value.get(site.id)
+        return payload?.status === 'error' || payload?.comparisonFailed === true
+      })
       .map(site => site.id)
     return retrySites(failedIds)
   }

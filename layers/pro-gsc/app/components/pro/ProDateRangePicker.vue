@@ -100,7 +100,9 @@ function selectPeriod(p: Period) {
     <!-- Trigger -->
     <button
       type="button"
-      :aria-label="`Date range: ${getPeriodLabel(period)}`"
+      :aria-label="showCompare && compareMode !== 'none'
+        ? `Date range: ${getPeriodLabel(period)} vs ${compareMode === 'year' ? 'YoY' : 'prev'}`
+        : `Date range: ${getPeriodLabel(period)}`"
       :aria-expanded="open"
       class="min-h-11 sm:min-h-0 sm:h-8 cursor-pointer inline-flex items-center gap-2 px-2.5 rounded-lg text-xs font-medium transition-colors duration-150 border outline-none focus-visible:ring-2 focus-visible:ring-primary"
       :class="[

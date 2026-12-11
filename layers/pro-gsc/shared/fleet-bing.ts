@@ -78,11 +78,15 @@ export interface FleetBingTrafficPayload {
   status: 'loading' | 'ready' | 'error'
   sync: BingDataV1['sync'] | null
   rows: readonly { date: string, clicks: number, impressions: number }[]
+  /** Windows that succeeded for this Site; narrower than requested when a comparison fetch failed. */
+  fetchedWindows?: readonly BingFetchDateWindow[]
+  /** True when the current window succeeded but a separate comparison window fetch failed. */
+  comparisonFailed?: boolean
   error: unknown
 }
 
 export interface FleetBingSetupAction {
-  verb: 'Connect' | 'Link' | 'Verify' | 'Reconnect'
+  verb: 'Connect Bing' | 'Link Site' | 'Verify' | 'Reconnect Bing'
   label: string
   tone: 'neutral' | 'warning'
   to: string
@@ -106,6 +110,7 @@ export interface FleetBingRollup {
   unlinkedCount: number
   totalCount: number
   delayedCount: number
+  comparisonFailedCount: number
   canCompare: boolean
   complete: boolean
   partial: boolean
@@ -201,6 +206,8 @@ export interface FleetBingIndexingTotals {
   inIndexChange7d: number | null
   crawledPages7d: number
   crawlErrors7d: number
+  /** Number of reported days included in `crawledPages7d` and `crawlErrors7d` (1..7). */
+  crawlWindowDays: number
   blockedByRobotsTxt: number
   inLinks: number
 }
@@ -231,6 +238,7 @@ export interface FleetBingIndexingSiteRow {
   inIndexSharePct: number | null
   crawledPages7d: number | null
   crawlErrors7d: number | null
+  crawlWindowDays: number | null
   blockedByRobotsTxt: number | null
   inLinks: number | null
   sitemap: BingSitemapViewV1 | null
@@ -334,8 +342,10 @@ function clampBingFetchWindow(start: string, end: string): BingFetchDateWindow {
   return { startDate: shiftIsoDate(end, 1 - MAX_BING_FETCH_DAYS), endDate: end }
 }
 
-/** True when a traffic payload has a stored Bing snapshot with provider bounds. */
-export function hasBingTrafficSnapshot(payload: FleetBingTrafficPayload | null | undefined): boolean {
+/** True when a Bing payload has a stored snapshot with provider bounds. */
+export function hasBingTrafficSnapshot(
+  payload: Pick<FleetBingTrafficPayload, 'status' | 'sync'> | null | undefined,
+): boolean {
   return Boolean(
     payload
     && payload.status === 'ready'
@@ -377,7 +387,7 @@ export function resolveFleetBingDateRange(
 export function resolveFleetBingAnchorDate(
   sites: readonly Pick<FleetBingSiteInput, 'id'>[],
   collectingIds: ReadonlySet<string>,
-  payloads: ReadonlyMap<string, FleetBingTrafficPayload>,
+  payloads: ReadonlyMap<string, Pick<FleetBingTrafficPayload, 'status' | 'sync'>>,
 ): string | null {
   let minEnd: string | null = null
   for (const site of sites) {
@@ -483,25 +493,25 @@ export function resolveFleetBingSetupAction(
       }
     case 'reauthorization-required':
       return {
-        verb: 'Reconnect',
+        verb: 'Reconnect Bing',
         label: 'Reconnect Bing',
         tone: 'warning',
         to: BING_INTEGRATION_PATH,
       }
     case 'linkable':
       return {
-        verb: 'Link',
+        verb: 'Link Site',
         label: 'Ready to link',
         tone: 'neutral',
         to: BING_INTEGRATION_PATH,
       }
     case 'grant-required':
       return state.reason === 'reauthorization-required'
-        ? { verb: 'Reconnect', label: 'Reconnect Bing', tone: 'warning', to: BING_INTEGRATION_PATH }
-        : { verb: 'Connect', label: 'Bing not connected', tone: 'neutral', to: BING_INTEGRATION_PATH }
+        ? { verb: 'Reconnect Bing', label: 'Reconnect Bing', tone: 'warning', to: BING_INTEGRATION_PATH }
+        : { verb: 'Connect Bing', label: 'Bing not connected', tone: 'neutral', to: BING_INTEGRATION_PATH }
     default:
       return {
-        verb: 'Connect',
+        verb: 'Connect Bing',
         label: 'Not linked to Bing',
         tone: 'neutral',
         to: BING_INTEGRATION_PATH,
@@ -616,13 +626,13 @@ export function aggregateFleetBingRollup(
   let loadingCount = 0
   let errorCount = 0
   let delayedCount = 0
+  let comparisonFailedCount = 0
   let clicks = 0
   let impressions = 0
   let prevClicks = 0
   let prevImpressions = 0
   let allReadyCoverCurrent = true
   let allReadyCoverCompare = options.compareWindow !== null
-  const fetchedCoversCurrent = fetchedCoversRange(options.fetchedWindow, options.window)
 
   for (const site of sites) {
     if (!collectingIds.has(site.id))
@@ -644,13 +654,16 @@ export function aggregateFleetBingRollup(
     readyCount++
     if (payload.sync?._tag === 'unavailable')
       delayedCount++
-    if (!fetchedCoversCurrent || !bingSyncCoversWindow(payload.sync, options.window.start, options.window.end))
+    if (payload.comparisonFailed)
+      comparisonFailedCount++
+    const siteFetched = payload.fetchedWindows ?? options.fetchedWindow
+    if (!fetchedCoversRange(siteFetched, options.window) || !bingSyncCoversWindow(payload.sync, options.window.start, options.window.end))
       allReadyCoverCurrent = false
     const currentSlice = sliceBingTrafficWindow(payload.rows, options.window.start, options.window.end)
     clicks += currentSlice.totals.clicks
     impressions += currentSlice.totals.impressions
     if (options.compareWindow) {
-      if (bingCoversComparisonWindows(payload.sync, options.window, options.compareWindow, options.fetchedWindow)) {
+      if (!payload.comparisonFailed && bingCoversComparisonWindows(payload.sync, options.window, options.compareWindow, siteFetched)) {
         const prevSlice = sliceBingTrafficWindow(payload.rows, options.compareWindow.start, options.compareWindow.end)
         prevClicks += prevSlice.totals.clicks
         prevImpressions += prevSlice.totals.impressions
@@ -680,6 +693,7 @@ export function aggregateFleetBingRollup(
       unlinkedCount,
       totalCount,
       delayedCount,
+      comparisonFailedCount,
       canCompare: false,
       complete,
       partial,
@@ -712,6 +726,7 @@ export function aggregateFleetBingRollup(
     unlinkedCount,
     totalCount,
     delayedCount,
+    comparisonFailedCount,
     canCompare,
     complete,
     partial,
@@ -861,8 +876,10 @@ export function buildFleetBingSiteRows(
     }
 
     const currentSlice = sliceBingTrafficWindow(payload.rows, options.window.start, options.window.end)
+    const siteFetched = payload.fetchedWindows ?? options.fetchedWindow
     const canCompareSite = options.compareWindow !== null
-      && bingCoversComparisonWindows(payload.sync, options.window, options.compareWindow, options.fetchedWindow)
+      && !payload.comparisonFailed
+      && bingCoversComparisonWindows(payload.sync, options.window, options.compareWindow, siteFetched)
     const prevSlice = canCompareSite && options.compareWindow
       ? sliceBingTrafficWindow(payload.rows, options.compareWindow.start, options.compareWindow.end)
       : null
@@ -952,7 +969,7 @@ export function buildFleetBingScopeTooltip(options: {
   const parts = [`${scopePart}.`]
   if (options.compareCaption)
     parts.push(`Compared ${options.compareCaption}.`)
-  parts.push('Totals read Bing Webmaster Tools snapshots for verified linked Sites.')
+  parts.push('Totals read recorded Bing Webmaster Tools data for linked Sites.')
   if (options.note)
     parts.push(options.note)
   return parts.join(' ')
@@ -1144,6 +1161,7 @@ function summarizeSiteCrawl(rows: FleetBingCrawlData['rows']) {
 
   let crawledPages7d = 0
   let crawlErrors7d = 0
+  let crawlWindowDays = 0
   let baselineRow: FleetBingCrawlData['rows'][number] | null = null
 
   for (const row of ordered) {
@@ -1151,6 +1169,7 @@ function summarizeSiteCrawl(rows: FleetBingCrawlData['rows']) {
     if (cutoff7dMs !== null && Number.isFinite(ms) && ms >= cutoff7dMs) {
       crawledPages7d += nonNegative(row.crawledPages)
       crawlErrors7d += nonNegative(row.crawlErrors)
+      crawlWindowDays++
     }
     if (baselineTargetMs !== null && Number.isFinite(ms) && ms === baselineTargetMs)
       baselineRow = row
@@ -1163,6 +1182,7 @@ function summarizeSiteCrawl(rows: FleetBingCrawlData['rows']) {
     inIndexChange7d: baselineRow ? nonNegative(latest.inIndex) - nonNegative(baselineRow.inIndex) : null,
     crawledPages7d,
     crawlErrors7d,
+    crawlWindowDays,
     blockedByRobotsTxt: nonNegative(latest.blockedByRobotsTxt),
     inLinks: nonNegative(latest.inLinks),
   }
@@ -1315,11 +1335,13 @@ export function aggregateFleetBingIndexingRollup(
 
     let crawledPages7d = 0
     let crawlErrors7d = 0
+    let crawlWindowDays = 0
     for (const row of daily) {
       const ms = Date.parse(`${row.date}T00:00:00Z`)
       if (cutoff7dMs !== null && Number.isFinite(ms) && ms >= cutoff7dMs && ms <= latestMs) {
         crawledPages7d += row.crawledPages
         crawlErrors7d += row.crawlErrors
+        crawlWindowDays++
       }
     }
 
@@ -1328,6 +1350,7 @@ export function aggregateFleetBingIndexingRollup(
       inIndexChange7d: baselineRow ? latestCommon.inIndex - baselineRow.inIndex : null,
       crawledPages7d,
       crawlErrors7d,
+      crawlWindowDays,
       blockedByRobotsTxt: latestCommon.blockedByRobotsTxt,
       inLinks,
     }
@@ -1390,6 +1413,7 @@ export function buildFleetBingIndexingSiteRows(
         inIndexSharePct: null,
         crawledPages7d: null,
         crawlErrors7d: null,
+        crawlWindowDays: null,
         blockedByRobotsTxt: null,
         inLinks: null,
         sitemap: null,
@@ -1411,6 +1435,7 @@ export function buildFleetBingIndexingSiteRows(
         inIndexSharePct: null,
         crawledPages7d: null,
         crawlErrors7d: null,
+        crawlWindowDays: null,
         blockedByRobotsTxt: null,
         inLinks: null,
         sitemap,
@@ -1431,6 +1456,7 @@ export function buildFleetBingIndexingSiteRows(
         inIndexSharePct: null,
         crawledPages7d: null,
         crawlErrors7d: null,
+        crawlWindowDays: null,
         blockedByRobotsTxt: null,
         inLinks: null,
         sitemap,
@@ -1453,6 +1479,7 @@ export function buildFleetBingIndexingSiteRows(
         inIndexSharePct: null,
         crawledPages7d: null,
         crawlErrors7d: null,
+        crawlWindowDays: null,
         blockedByRobotsTxt: null,
         inLinks: null,
         sitemap,
@@ -1485,6 +1512,7 @@ export function buildFleetBingIndexingSiteRows(
       inIndexSharePct: sharePercent(summary.inIndex, shareDenominator),
       crawledPages7d: summary.crawledPages7d,
       crawlErrors7d: summary.crawlErrors7d,
+      crawlWindowDays: summary.crawlWindowDays,
       blockedByRobotsTxt: summary.blockedByRobotsTxt,
       inLinks: summary.inLinks,
       sitemap,

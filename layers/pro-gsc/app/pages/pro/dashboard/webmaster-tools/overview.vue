@@ -154,17 +154,27 @@ const comparisonUnavailableNote = computed(() => {
   return !rollup.value.canCompare
 })
 
+const comparisonReadFailed = computed(() =>
+  compareMode.value !== 'none'
+  && rollup.value.loadingCount === 0
+  && rollup.value.readyCount > 0
+  && !selectedSiteRow.value
+  && rollup.value.comparisonFailedCount > 0,
+)
+
 const scopeNote = computed(() => {
   const notes: string[] = []
   if (rollup.value.awaitingCount > 0 && rollup.value.readyCount > 0 && !selectedSiteRow.value) {
     notes.push(rollup.value.awaitingCount === 1
-      ? '1 linked Site is awaiting its first Bing snapshot.'
-      : `${rollup.value.awaitingCount} linked Sites are awaiting their first Bing snapshots.`)
+      ? '1 linked Site is awaiting its first Bing sync.'
+      : `${rollup.value.awaitingCount} linked Sites are awaiting their first Bing sync.`)
   }
   if (rollup.value.partialCoverage && !selectedSiteRow.value)
-    notes.push('The Fleet trend plots only dates covered by every ready linked Site.')
-  if (comparisonUnavailableNote.value)
-    notes.push('Comparison is hidden because Bing does not retain both windows for every linked Site.')
+    notes.push('The trend plots only dates covered by every ready linked Site.')
+  if (comparisonReadFailed.value)
+    notes.push('Comparison data could not load for every linked Site.')
+  else if (comparisonUnavailableNote.value)
+    notes.push('Comparison unavailable. Bing does not have full prior-period data for every linked Site.')
   return notes.length ? notes.join(' ') : null
 })
 
@@ -268,18 +278,30 @@ const clickShareSegments = computed<SegmentedBarItem[]>(() => {
   <div class="flex flex-col gap-3 tabular-nums">
     <ProFleetBingTabs />
 
-    <UiAlert v-if="sitesError" :animated="false" status="error" title="Could not load Sites">
+    <UiAlert
+      v-if="sitesError"
+      :animated="false"
+      status="error"
+      title="Could not load Sites"
+      description="Request Indexing could not load your Sites. Retry loading to try again."
+    >
       <template #action>
         <UiButton size="xs" purpose="secondary" @click="refreshSites()">
-          Retry
+          Retry loading
         </UiButton>
       </template>
     </UiAlert>
-    <UiEmptyState v-else-if="bing.state.value._tag === 'unavailable' || bing.state.value._tag === 'not-offered'" :animated="false" icon="bing" title="Bing is unavailable" />
-    <UiAlert v-else-if="bing.state.value._tag === 'read-failed'" :animated="false" status="error" title="Bing connection failed">
+    <UiEmptyState v-else-if="bing.state.value._tag === 'unavailable' || bing.state.value._tag === 'not-offered'" :animated="false" icon="bing" title="Bing Webmaster Tools is unavailable" />
+    <UiAlert
+      v-else-if="bing.state.value._tag === 'read-failed'"
+      :animated="false"
+      status="error"
+      title="Bing status could not load"
+      description="Request Indexing could not check your Bing Webmaster Tools connection. Retry loading to try again."
+    >
       <template #action>
         <UiButton size="xs" purpose="secondary" @click="bing.refresh()">
-          Retry
+          Retry loading
         </UiButton>
       </template>
     </UiAlert>
@@ -338,9 +360,8 @@ const clickShareSegments = computed<SegmentedBarItem[]>(() => {
             </UiButton>
             <UiHelpLabel
               :text="rangeLabel"
-              tooltip-title="Report scope"
               :tooltip="scopeTooltip"
-              class="text-sm text-muted"
+              class="min-h-11 text-sm text-muted sm:min-h-0"
             />
           </div>
         </template>
@@ -363,7 +384,19 @@ const clickShareSegments = computed<SegmentedBarItem[]>(() => {
       >
         <template #meta>
           <UiButton size="xs" purpose="secondary" :loading="retryingFailed" @click="handleRetryFailed">
-            Retry
+            Retry loading
+          </UiButton>
+        </template>
+      </UiSummaryStrip>
+
+      <UiSummaryStrip
+        v-else-if="comparisonReadFailed"
+        status="warning"
+        title="Comparison data could not load. Growth values are hidden."
+      >
+        <template #meta>
+          <UiButton size="xs" purpose="secondary" :loading="retryingFailed" @click="handleRetryFailed">
+            Retry loading
           </UiButton>
         </template>
       </UiSummaryStrip>
@@ -379,13 +412,13 @@ const clickShareSegments = computed<SegmentedBarItem[]>(() => {
       <UiSummaryStrip
         v-else-if="rollup.partialCoverage && !selectedSiteRow && !isPrimaryLoading"
         status="info"
-        title="Partial Bing coverage. Trend plots only dates shared by every ready Site."
+        title="Partial Bing coverage. The trend plots only dates shared by every ready linked Site."
       />
 
       <UiSummaryStrip
         v-else-if="comparisonUnavailableNote"
         status="info"
-        title="Comparison hidden. Bing lacks full prior-window data for every Site."
+        title="Comparison unavailable. Bing does not have full prior-period data for every linked Site."
       />
 
       <div class="mt-1 min-w-0 space-y-5">

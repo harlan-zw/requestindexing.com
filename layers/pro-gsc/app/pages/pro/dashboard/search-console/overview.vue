@@ -258,10 +258,16 @@ const clickShareSegments = computed<SegmentedBarItem[]>(() => {
   <div class="flex flex-col gap-3 tabular-nums">
     <ProFleetSearchConsoleTabs />
 
-    <UiAlert v-if="sitesError" :animated="false" status="error" title="Could not load Sites">
+    <UiAlert
+      v-if="sitesError"
+      :animated="false"
+      status="error"
+      title="Could not load Sites"
+      description="Request Indexing could not load your Sites. Retry loading to try again."
+    >
       <template #action>
         <UiButton size="xs" purpose="secondary" @click="refreshSites()">
-          Retry
+          Retry loading
         </UiButton>
       </template>
     </UiAlert>
@@ -276,10 +282,22 @@ const clickShareSegments = computed<SegmentedBarItem[]>(() => {
       :animated="false"
       icon="google"
       title="No Sites yet"
-      description="Connect a Google Search Console property to review Search Console performance across your Sites."
+      description="Connect a Site to review Search Console performance across your Sites."
     >
       <UiButton to="/pro/dashboard/sites/connect" purpose="cta" icon="add">
         Connect a Site
+      </UiButton>
+    </UiEmptyState>
+
+    <UiEmptyState
+      v-else-if="!readableSites.length"
+      :animated="false"
+      icon="google"
+      title="No synced Search Console Sites yet"
+      description="Your connected Sites are held or waiting for Search Console linking."
+    >
+      <UiButton to="/pro/dashboard/sites" purpose="secondary">
+        Manage Sites
       </UiButton>
     </UiEmptyState>
 
@@ -317,9 +335,8 @@ const clickShareSegments = computed<SegmentedBarItem[]>(() => {
             </UiButton>
             <UiHelpLabel
               :text="rangeLabel"
-              tooltip-title="Report scope"
               :tooltip="scopeTooltip"
-              class="text-sm text-muted"
+              class="min-h-11 text-sm text-muted sm:min-h-0"
             />
           </div>
         </template>
@@ -342,22 +359,28 @@ const clickShareSegments = computed<SegmentedBarItem[]>(() => {
       >
         <template #meta>
           <UiButton size="xs" purpose="secondary" :loading="retryingBatch" @click="handleRetryFailed">
-            Retry
+            Retry loading
           </UiButton>
         </template>
       </UiSummaryStrip>
 
       <UiSummaryStrip
         v-else-if="canRetryComparison"
-        status="info"
-        title="Comparison coverage could not be verified for every Site. Growth values are hidden."
+        status="warning"
+        title="Comparison data could not load. Growth values are hidden."
       >
         <template #meta>
           <UiButton size="xs" purpose="secondary" :loading="retryingBatch" @click="handleRetryFailed">
-            Retry
+            Retry loading
           </UiButton>
         </template>
       </UiSummaryStrip>
+
+      <UiSummaryStrip
+        v-else-if="compareMode !== 'none' && !selectedSiteRow && rollup.loadingCount === 0 && rollup.readyCount > 0 && includedComparison.coverage._tag === 'Incomplete'"
+        status="info"
+        title="Comparison unavailable. Both periods need complete recorded Search Console data."
+      />
 
       <div class="mt-1 min-w-0 space-y-5">
         <ProFleetSearchConsoleTrend

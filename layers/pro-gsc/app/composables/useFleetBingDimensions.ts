@@ -7,7 +7,7 @@ import type {
   FleetBingSiteInput,
 } from '../../shared/fleet-bing'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
-import { summarizeFleetBingDimensionStatus } from '../../shared/fleet-bing'
+import { resolveFleetBingAnchorDate, summarizeFleetBingDimensionStatus } from '../../shared/fleet-bing'
 import { isAbortError, withFleetTransientRetry } from '../../shared/fleet-overview-read'
 import { runWithConcurrency } from '../../shared/fleet-search-console-dimensions'
 import { toFleetBingSites } from '../utils/fleet-sites'
@@ -32,7 +32,6 @@ export function useFleetBingDimensions(options: {
   const gscdump = useProGscdump()
   const rawSites = computed(() => options.scopedSites.value ?? [])
   const bing = useProBingIntegration(rawSites)
-  const { period, compareMode, stableData, range } = useFleetBingPeriod()
 
   const limitPerSite = options.limitPerSite ?? 50
   const maxConcurrency = options.maxConcurrency ?? 4
@@ -61,6 +60,22 @@ export function useFleetBingDimensions(options: {
   const collectingSites = computed(() =>
     fleetSites.value.filter(site => Boolean(site.gscdumpSiteId) && bingStates.value.get(site.id)?._tag === 'collecting'),
   )
+  const collectingIds = computed(() => new Set(collectingSites.value.map(site => site.id)))
+  const cohortKey = computed(() => collectingSites.value.map(site => site.id).join(','))
+
+  const { period, compareMode, stableData, anchorDate, setAnchorDate, range } = useFleetBingPeriod({
+    cohortKey,
+  })
+
+  watch(payloads, (nextPayloads) => {
+    const resolved = resolveFleetBingAnchorDate(
+      collectingSites.value,
+      collectingIds.value,
+      nextPayloads,
+    )
+    if (resolved && resolved !== anchorDate.value)
+      setAnchorDate(resolved)
+  })
 
   function setSitePayload(siteId: string, entry: FleetBingDimensionPayload) {
     const next = new Map(payloads.value)

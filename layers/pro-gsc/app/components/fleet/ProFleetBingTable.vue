@@ -123,7 +123,7 @@ function siteBingPath(siteId: string): string {
       ]"
       @click="row.status === 'ready' && emit('select', row.site.id)"
     >
-      <UiTableTd row-header class="font-medium">
+      <UiTableTd row-header class="max-w-44 font-medium sm:max-w-none">
         <div class="flex min-w-0 items-center gap-2.5">
           <UiFavicon :domain="row.site.hostname" :size="16" decorative class="shrink-0" />
           <NuxtLink
@@ -163,8 +163,13 @@ function siteBingPath(siteId: string): string {
 
       <template v-else-if="row.status === 'error'">
         <UiTableTd numeric>
-          <UiButton size="xs" purpose="secondary" @click.stop="emit('retry', row.site.id)">
-            Retry
+          <UiButton
+            size="xs"
+            purpose="secondary"
+            :aria-label="`Retry loading ${row.site.hostname}`"
+            @click.stop="emit('retry', row.site.id)"
+          >
+            Retry loading
           </UiButton>
         </UiTableTd>
         <UiTableTd visible-from="sm" />
@@ -192,7 +197,7 @@ function siteBingPath(siteId: string): string {
         <UiTableTd numeric>
           <NuxtLink
             :to="row.setup.to"
-            class="inline-flex min-h-11 items-center rounded border px-3 py-1 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary sm:min-h-0 sm:px-2.5 sm:py-0.5 md:hidden"
+            class="inline-flex min-h-11 items-center whitespace-nowrap rounded border px-2.5 py-1 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary sm:min-h-0 sm:py-0.5 md:hidden"
             :class="row.setup.tone === 'warning'
               ? 'border-warning/40 bg-warning/10 text-warning hover:bg-warning/15'
               : 'border-(--ui-border-control) bg-default text-default hover:border-accented'"
@@ -223,7 +228,7 @@ function siteBingPath(siteId: string): string {
       </template>
 
       <template v-else>
-        <UiTableTd numeric no-padding class="min-w-36 px-2 sm:min-w-44">
+        <UiTableTd numeric no-padding class="min-w-28 px-2 sm:min-w-44">
           <UiBarCell
             :percent="row.clicksSharePct ?? 0"
             :bar-class="gscMetricColors.clicks.bg"
@@ -231,7 +236,7 @@ function siteBingPath(siteId: string): string {
           >
             <span
               class="relative z-10 inline-flex items-baseline justify-end gap-1.5 font-mono text-sm"
-              :title="row.clicksSharePct != null ? `${row.clicksSharePct}% of Fleet Bing clicks` : undefined"
+              :title="row.clicksSharePct != null ? `${row.clicksSharePct}% of Bing clicks across your Sites` : undefined"
             >
               <span class="font-medium text-highlighted">{{ formatCell('clicks', row.current?.clicks) }}</span>
               <UiTrend v-if="row.previous" :delta="row.deltas.clicks" :colored="false" size="2xs" />

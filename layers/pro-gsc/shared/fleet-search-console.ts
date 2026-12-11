@@ -485,7 +485,7 @@ export function resolveFleetSiteFreshness(
   if (site.needsReauth) {
     return {
       _tag: 'reauth-required',
-      label: 'Paused · Reconnect',
+      label: 'Reconnect Google',
       tone: 'warning',
       sortKey: site.newestDateSynced ?? '',
     }
@@ -707,7 +707,7 @@ export function buildFleetScopeTooltip(options: {
   const parts = [`${scopePart}.`]
   if (options.compareCaption)
     parts.push(`Compared ${options.compareCaption}.`)
-  parts.push('Totals use each Site\'s exact registered host scope.')
+  parts.push('Totals use each connected Site\'s exact host scope.')
   if (options.note)
     parts.push(options.note)
   return parts.join(' ')

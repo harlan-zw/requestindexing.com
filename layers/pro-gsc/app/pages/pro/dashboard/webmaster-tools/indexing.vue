@@ -18,7 +18,7 @@ definePageMeta({
   title: 'Bing Indexing',
   icon: 'bing',
 })
-useSeoMeta({ title: 'Bing indexing' })
+useSeoMeta({ title: 'Bing Indexing' })
 
 const { data, status: sitesStatus, error: sitesError, refresh: refreshSites } = await fetchSites()
 const rawSites = computed(() => data.value?.sites ?? null)
@@ -114,6 +114,10 @@ function statSparkline(key: FleetBingIndexingMetricKey) {
 const stats = computed<UiStatProps[]>(() => {
   const totals = activeRollup.value.totals
   const loading = isPrimaryLoading.value
+  const crawlDays = totals?.crawlWindowDays ?? 7
+  const crawlDaysPhrase = crawlDays === 7
+    ? 'over the last 7 reported days'
+    : `across ${crawlDays} reported ${crawlDays === 1 ? 'day' : 'days'} in the last 7 days`
   return [
     {
       title: 'Pages in index',
@@ -125,15 +129,15 @@ const stats = computed<UiStatProps[]>(() => {
       loading,
     },
     {
-      title: 'Crawled pages (7d)',
-      tooltip: 'Total pages Bing crawled over the last 7 reported days across linked Sites.',
+      title: `Crawled pages (${crawlDays}d)`,
+      tooltip: `Total pages Bing crawled ${crawlDaysPhrase} across linked Sites.`,
       value: totals ? formatNumber(totals.crawledPages7d) : null,
       sparkline: statSparkline('crawledPages'),
       loading,
     },
     {
-      title: 'Crawl errors (7d)',
-      tooltip: 'Total Bing crawl errors over the last 7 reported days across linked Sites.',
+      title: `Crawl errors (${crawlDays}d)`,
+      tooltip: `Total Bing crawl errors ${crawlDaysPhrase} across linked Sites.`,
       value: totals ? formatNumber(totals.crawlErrors7d) : null,
       valueClass: totals && totals.crawlErrors7d > 0 ? 'text-warning' : undefined,
       sparkline: statSparkline('crawlErrors'),
@@ -201,18 +205,30 @@ const indexShareSegments = computed<SegmentedBarItem[]>(() => {
 
 <template>
   <div class="flex flex-col gap-5 tabular-nums">
-    <UiAlert v-if="sitesError" :animated="false" status="error" title="Could not load Sites">
+    <UiAlert
+      v-if="sitesError"
+      :animated="false"
+      status="error"
+      title="Could not load Sites"
+      description="Request Indexing could not load your Sites. Retry loading to try again."
+    >
       <template #action>
         <UiButton size="xs" purpose="secondary" @click="refreshSites()">
-          Retry
+          Retry loading
         </UiButton>
       </template>
     </UiAlert>
-    <UiEmptyState v-else-if="bing.state.value._tag === 'unavailable' || bing.state.value._tag === 'not-offered'" :animated="false" icon="bing" title="Bing is unavailable" />
-    <UiAlert v-else-if="bing.state.value._tag === 'read-failed'" :animated="false" status="error" title="Bing connection failed">
+    <UiEmptyState v-else-if="bing.state.value._tag === 'unavailable' || bing.state.value._tag === 'not-offered'" :animated="false" icon="bing" title="Bing Webmaster Tools is unavailable" />
+    <UiAlert
+      v-else-if="bing.state.value._tag === 'read-failed'"
+      :animated="false"
+      status="error"
+      title="Bing status could not load"
+      description="Request Indexing could not check your Bing Webmaster Tools connection. Retry loading to try again."
+    >
       <template #action>
         <UiButton size="xs" purpose="secondary" @click="bing.refresh()">
-          Retry
+          Retry loading
         </UiButton>
       </template>
     </UiAlert>
@@ -249,7 +265,7 @@ const indexShareSegments = computed<SegmentedBarItem[]>(() => {
       >
         <template #meta>
           <UiButton size="xs" purpose="secondary" :loading="retryingFailed" @click="handleRetryFailed">
-            Retry
+            Retry loading
           </UiButton>
         </template>
       </UiSummaryStrip>
@@ -267,11 +283,11 @@ const indexShareSegments = computed<SegmentedBarItem[]>(() => {
         :animated="false"
         status="error"
         title="Could not load Bing indexing stats"
-        description="Every linked Site in this scope failed to load. Retry to fetch Bing crawl stats again."
+        description="Request Indexing could not load Bing crawl stats for your linked Sites. Retry loading to try again."
       >
         <template #action>
           <UiButton size="xs" purpose="secondary" @click="refresh()">
-            Retry
+            Retry loading
           </UiButton>
         </template>
       </UiAlert>

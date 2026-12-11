@@ -179,7 +179,7 @@ function toggleBing() {
         </div>
 
         <div v-if="showAcrossSites" class="shrink-0">
-          <div class="mb-1 px-2 text-xs font-medium text-dimmed">
+          <div class="mb-1 px-2 text-sm font-medium text-dimmed lg:text-xs dark:text-muted">
             Across Sites
           </div>
           <nav aria-label="Across Sites" class="space-y-0.5">

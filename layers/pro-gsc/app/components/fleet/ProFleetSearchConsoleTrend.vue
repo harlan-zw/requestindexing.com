@@ -137,11 +137,11 @@ const isChartRefreshing = computed(() => refreshing || (loading && ascendingDate
           :animated="false"
           status="error"
           title="Could not load Search Console trend"
-          description="Every Site in this scope failed to load. Retry to fetch Search Console data again."
+          description="Request Indexing could not load Search Console data for your Sites. Retry loading to try again."
         >
           <template #action>
             <UiButton size="xs" purpose="secondary" @click="emit('retryAll')">
-              Retry
+              Retry loading
             </UiButton>
           </template>
         </UiAlert>

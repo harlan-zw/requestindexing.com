@@ -160,11 +160,11 @@ const isChartRefreshing = computed(() => refreshing || (loading && trendDays.val
           :animated="false"
           status="error"
           title="Could not load Bing trend"
-          description="Every linked Site in this scope failed to load. Retry to fetch Bing data again."
+          description="Request Indexing could not load Bing data for your linked Sites. Retry loading to try again."
         >
           <template #action>
             <UiButton size="xs" purpose="secondary" @click="emit('retryAll')">
-              Retry
+              Retry loading
             </UiButton>
           </template>
         </UiAlert>

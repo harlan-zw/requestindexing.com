@@ -12,6 +12,7 @@ import {
   withFleetTransientRetry,
 } from '../../shared/fleet-overview-read'
 import { runWithConcurrency } from '../../shared/fleet-search-console-dimensions'
+import { useGscInvalidationMap } from '../internal/composables/useGscInvalidation'
 import { isFleetGscReadableSite } from '../utils/fleet-sites'
 import { useFleetGscPeriod } from './useFleetGscPeriod'
 import { useProGscdump } from './useProGscdump'
@@ -55,6 +56,7 @@ export function useFleetGscOverview(options: {
   maxConcurrency?: number
 }) {
   const gscdump = useProGscdump()
+  const invalidation = useGscInvalidationMap()
   const { period, compareMode, stableData, range, comparison } = useFleetGscPeriod({
     defaultPeriod: '28d',
     defaultCompareMode: 'previous',
@@ -257,6 +259,18 @@ export function useFleetGscOverview(options: {
     },
     { immediate: true },
   )
+
+  watch(invalidation, (next, prev) => {
+    const affectedIds = readableSites.value
+      .filter((site) => {
+        if (!site.gscdumpSiteId)
+          return false
+        return (next[site.gscdumpSiteId] ?? 0) !== (prev?.[site.gscdumpSiteId] ?? 0)
+      })
+      .map(site => site.siteId)
+    if (affectedIds.length)
+      void retrySites(affectedIds)
+  })
 
   onScopeDispose(() => {
     activeController?.abort()

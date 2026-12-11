@@ -209,8 +209,34 @@ describe('fleet-bing', () => {
     )
     expect(rows.map(r => r.status)).toEqual(['ready', 'awaiting', 'unlinked'])
     expect(rows[2]!.setup?.to).toBe('/pro/dashboard/sites/site_c/webmaster-tools/crawl')
+    expect(resolveFleetBingSetupAction(c, { _tag: 'linkable', reason: 'not-linked' })?.verb).toBe('Link Site')
     expect(resolveFleetBingSetupAction(c, { _tag: 'linkable', reason: 'not-linked' })?.to).toBe('/pro/dashboard/integrations#bing')
+    expect(resolveFleetBingSetupAction(c, { _tag: 'reauthorization-required', remoteSiteUrl: 'https://gamma.example.com/' })?.verb).toBe('Reconnect Bing')
     expect(buildFleetBingScopeTooltip({ readyCount: 1, collectingCount: 2, totalCount: 3 })).toContain('1 of 2 linked Sites (3 total)')
+
+    // Failed comparison window fetch preserves current traffic and marks comparison unavailable.
+    const partialComparePayloads = new Map<string, FleetBingTrafficPayload>([
+      ['site_a', {
+        ...makeTrafficPayload([
+          { date: '2026-12-01', clicks: 100, impressions: 1000 },
+          { date: '2026-12-02', clicks: 150, impressions: 1500 },
+        ], { start: '2025-11-01', end: '2026-12-10' }),
+        fetchedWindows: [{ startDate: '2026-12-01', endDate: '2026-12-02' }],
+        comparisonFailed: true,
+      }],
+    ])
+    const compareRollup = aggregateFleetBingRollup([a], new Set(['site_a']), partialComparePayloads, {
+      window: { start: '2026-12-01', end: '2026-12-02' },
+      compareWindow: { start: '2025-12-01', end: '2025-12-02' },
+      fetchedWindow: [
+        { startDate: '2026-12-01', endDate: '2026-12-02' },
+        { startDate: '2025-12-01', endDate: '2025-12-02' },
+      ],
+    })
+    expect(compareRollup.current?.clicks).toBe(250)
+    expect(compareRollup.previous).toBeNull()
+    expect(compareRollup.canCompare).toBe(false)
+    expect(compareRollup.comparisonFailedCount).toBe(1)
   })
 
   it('merges Bing queries and pages with Request Indexing Site links', () => {
@@ -233,6 +259,7 @@ describe('fleet-bing', () => {
     ])
     expect(mergeFleetBingQueryRows([a], queryPayloads)[0]!.sitePath).toBe('/pro/dashboard/sites/site_a/webmaster-tools')
     expect(mergeFleetBingPageRows([a], pagePayloads)[0]!.displayPath).toBe('/docs/intro')
+    expect(resolveFleetBingAnchorDate([a], new Set(['site_a']), queryPayloads)).toBe('2026-12-10')
   })
 
   it('aggregates Bing indexing on common dates and keeps Site shares within 0-100%', () => {
@@ -257,6 +284,7 @@ describe('fleet-bing', () => {
     expect(rollup.latestDate).toBe('2026-12-08')
     expect(rollup.totals?.inIndex).toBe(200)
     expect(rollup.totals?.inIndexChange7d).toBe(40)
+    expect(rollup.totals?.crawlWindowDays).toBe(1)
 
     const rows = sortFleetBingIndexingSiteRows(
       buildFleetBingIndexingSiteRows([b, a], bingStates, payloads, {
@@ -268,6 +296,7 @@ describe('fleet-bing', () => {
     )
     expect(rows.map(r => r.site.id)).toEqual(['site_a', 'site_b'])
     expect(rows[0]!.inIndexSharePct).toBe(70)
+    expect(rows[0]!.crawlWindowDays).toBe(1)
     expect(rows[1]!.inIndexSharePct).toBe(30)
   })
 })

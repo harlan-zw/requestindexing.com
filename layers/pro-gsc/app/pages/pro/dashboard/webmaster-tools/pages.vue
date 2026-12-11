@@ -15,7 +15,7 @@ definePageMeta({
   title: WEBMASTER_TOOLS.label,
   icon: WEBMASTER_TOOLS.icon,
 })
-useSeoMeta({ title: 'Bing pages' })
+useSeoMeta({ title: 'Bing Pages' })
 
 const { data, status: sitesStatus, error: sitesError, refresh: refreshSites } = await fetchSites()
 const rawSites = computed(() => data.value?.sites ?? null)
@@ -60,18 +60,30 @@ const scopeTooltip = computed(() => buildFleetBingScopeTooltip({
   <div class="flex flex-col gap-3 tabular-nums">
     <ProFleetBingTabs />
 
-    <UiAlert v-if="sitesError" :animated="false" status="error" title="Could not load Sites">
+    <UiAlert
+      v-if="sitesError"
+      :animated="false"
+      status="error"
+      title="Could not load Sites"
+      description="Request Indexing could not load your Sites. Retry loading to try again."
+    >
       <template #action>
         <UiButton size="xs" purpose="secondary" @click="refreshSites()">
-          Retry
+          Retry loading
         </UiButton>
       </template>
     </UiAlert>
-    <UiEmptyState v-else-if="bing.state.value._tag === 'unavailable' || bing.state.value._tag === 'not-offered'" :animated="false" icon="bing" title="Bing is unavailable" />
-    <UiAlert v-else-if="bing.state.value._tag === 'read-failed'" :animated="false" status="error" title="Bing connection failed">
+    <UiEmptyState v-else-if="bing.state.value._tag === 'unavailable' || bing.state.value._tag === 'not-offered'" :animated="false" icon="bing" title="Bing Webmaster Tools is unavailable" />
+    <UiAlert
+      v-else-if="bing.state.value._tag === 'read-failed'"
+      :animated="false"
+      status="error"
+      title="Bing status could not load"
+      description="Request Indexing could not check your Bing Webmaster Tools connection. Retry loading to try again."
+    >
       <template #action>
         <UiButton size="xs" purpose="secondary" @click="bing.refresh()">
-          Retry
+          Retry loading
         </UiButton>
       </template>
     </UiAlert>
@@ -112,9 +124,8 @@ const scopeTooltip = computed(() => buildFleetBingScopeTooltip({
         </ClientOnly>
         <UiHelpLabel
           :text="rangeLabel"
-          tooltip-title="Report scope"
           :tooltip="scopeTooltip"
-          class="text-sm text-muted"
+          class="min-h-11 text-sm text-muted sm:min-h-0"
         />
       </div>
 

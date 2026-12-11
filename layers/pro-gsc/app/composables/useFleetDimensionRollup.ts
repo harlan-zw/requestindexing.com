@@ -10,6 +10,7 @@ import { breakdownRequest } from '../../shared/analytics-requests'
 import { resolveCohortComparisonCoverage } from '../../shared/comparison-coverage'
 import { isAbortError, readFleetErrorStatus, withFleetTransientRetry } from '../../shared/fleet-overview-read'
 import { runWithConcurrency, summarizeFleetDimensionStatus } from '../../shared/fleet-search-console-dimensions'
+import { useGscInvalidationMap } from '../internal/composables/useGscInvalidation'
 import { isFleetGscReadableSite, toFleetDimensionSites } from '../utils/fleet-sites'
 import { useFleetGscPeriod } from './useFleetGscPeriod'
 import { useProGscdump } from './useProGscdump'
@@ -28,6 +29,7 @@ export function useFleetDimensionRollup(options: {
   maxConcurrency?: number
 }) {
   const gscdump = useProGscdump()
+  const invalidation = useGscInvalidationMap()
   const { period, compareMode, stableData, range, comparison } = useFleetGscPeriod({
     defaultPeriod: '28d',
     defaultCompareMode: 'previous',
@@ -221,15 +223,11 @@ export function useFleetDimensionRollup(options: {
     )
   }
 
-  async function retryFailed() {
-    if (!import.meta.client)
+  async function retrySites(siteIds: readonly string[]) {
+    if (!import.meta.client || !siteIds.length)
       return
-    const failedIds = new Set(
-      readableSites.value
-        .filter(site => payloads.value.get(site.siteId)?.status === 'error')
-        .map(site => site.siteId),
-    )
-    const targets = readableSites.value.filter(site => failedIds.has(site.siteId))
+    const idSet = new Set(siteIds)
+    const targets = readableSites.value.filter(site => idSet.has(site.siteId))
     if (!targets.length)
       return
     const version = runVersion
@@ -241,6 +239,18 @@ export function useFleetDimensionRollup(options: {
       site => fetchOneSite(site, version, controller.signal),
       controller.signal,
     )
+  }
+
+  async function retryFailed() {
+    if (!import.meta.client)
+      return
+    const failedIds = readableSites.value
+      .filter(site =>
+        payloads.value.get(site.siteId)?.status === 'error'
+        || (compareMode.value !== 'none' && coverageMap.value.get(site.siteId)?.failed === true),
+      )
+      .map(site => site.siteId)
+    return retrySites(failedIds)
   }
 
   watch(
@@ -256,6 +266,18 @@ export function useFleetDimensionRollup(options: {
     },
     { immediate: true },
   )
+
+  watch(invalidation, (next, prev) => {
+    const affectedIds = readableSites.value
+      .filter((site) => {
+        if (!site.gscdumpSiteId)
+          return false
+        return (next[site.gscdumpSiteId] ?? 0) !== (prev?.[site.gscdumpSiteId] ?? 0)
+      })
+      .map(site => site.siteId)
+    if (affectedIds.length)
+      void retrySites(affectedIds)
+  })
 
   onScopeDispose(() => {
     activeController?.abort()

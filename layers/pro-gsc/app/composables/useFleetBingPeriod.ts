@@ -2,7 +2,7 @@ import type { CompareMode, DateRangeResult, Period } from '@gscdump/sdk/period'
 import type { Ref } from 'vue'
 import type { BingFetchDateWindow } from '../../shared/fleet-bing'
 import { compareRange } from '@gscdump/sdk/period'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { resolveFleetBingDateRange, resolveFleetBingFetchWindows } from '../../shared/fleet-bing'
 import { useProUrlSyncedFilter } from './useProUrlSyncedFilter'
 
@@ -16,13 +16,50 @@ function shiftIsoDays(isoDate: string, deltaDays: number): string {
   return new Date(ms + deltaDays * DAY_MS).toISOString().slice(0, 10)
 }
 
-export function useFleetBingPeriod(options: { anchorDate?: Ref<string | null> } = {}) {
+interface SharedBingAnchorState {
+  cohortKey: string
+  date: string | null
+}
+
+export function useFleetBingPeriod(options: {
+  anchorDate?: Ref<string | null>
+  cohortKey?: Ref<string>
+} = {}) {
   const period = useProUrlSyncedFilter<Period>('period', 'pro:fleet-bing-period', '28d')
   const compareMode = useProUrlSyncedFilter<CompareMode>('compare', 'pro:fleet-bing-compare', 'previous')
   const stableData = ref(false)
 
+  // Shared across Performance, Queries, and Pages so all three tabs keep one provider date anchor.
+  const sharedAnchor = useState<SharedBingAnchorState>('pro:fleet-bing-anchor', () => ({
+    cohortKey: '',
+    date: null,
+  }))
+
+  if (options.cohortKey) {
+    watch(options.cohortKey, (nextKey) => {
+      if (nextKey && sharedAnchor.value.cohortKey && sharedAnchor.value.cohortKey !== nextKey)
+        sharedAnchor.value = { cohortKey: nextKey, date: null }
+    }, { immediate: true })
+  }
+
+  const resolvedAnchorDate = computed<string | null>(() => {
+    if (options.anchorDate)
+      return options.anchorDate.value
+    const key = options.cohortKey?.value ?? ''
+    if (key && sharedAnchor.value.cohortKey && sharedAnchor.value.cohortKey !== key)
+      return null
+    return sharedAnchor.value.date
+  })
+
+  function setAnchorDate(date: string | null) {
+    const key = options.cohortKey?.value ?? sharedAnchor.value.cohortKey
+    if (sharedAnchor.value.cohortKey === key && sharedAnchor.value.date === date)
+      return
+    sharedAnchor.value = { cohortKey: key, date }
+  }
+
   const range = computed<DateRangeResult>(() =>
-    resolveFleetBingDateRange(period.value, options.anchorDate?.value ?? null),
+    resolveFleetBingDateRange(period.value, resolvedAnchorDate.value),
   )
 
   const comparison = computed<{ start: string, end: string } | null>(() =>
@@ -31,7 +68,7 @@ export function useFleetBingPeriod(options: { anchorDate?: Ref<string | null> } 
 
   const trafficFetchWindows = computed<BingFetchDateWindow[]>(() => {
     const today = new Date().toISOString().slice(0, 10)
-    const endDate = options.anchorDate?.value ?? today
+    const endDate = resolvedAnchorDate.value ?? today
     const anchor: BingFetchDateWindow = {
       startDate: shiftIsoDays(endDate, -BING_FETCH_SPAN_DAYS),
       endDate,
@@ -47,6 +84,8 @@ export function useFleetBingPeriod(options: { anchorDate?: Ref<string | null> } 
     period,
     compareMode,
     stableData,
+    anchorDate: resolvedAnchorDate,
+    setAnchorDate,
     range,
     comparison,
     trafficFetchWindows,

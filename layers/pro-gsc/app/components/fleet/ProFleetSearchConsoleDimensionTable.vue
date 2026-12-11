@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ComparisonCoverage } from '../../../shared/comparison-coverage'
 import type { FleetSortDirection } from '../../../shared/fleet-search-console'
 import type {
   FleetCountryBySiteRow,
@@ -34,6 +35,7 @@ const {
   emptyDescription,
   showSiteColumn = true,
   siteColumnLabel = 'Site',
+  comparisonCoverage = null,
 } = defineProps<{
   rows: readonly FleetDimensionDisplayRow[]
   status: FleetDimensionRollupStatus
@@ -46,6 +48,7 @@ const {
   emptyDescription: string
   showSiteColumn?: boolean
   siteColumnLabel?: string
+  comparisonCoverage?: ComparisonCoverage | null
 }>()
 
 const emit = defineEmits<{
@@ -179,21 +182,39 @@ const countSummary = computed(() => {
     >
       <template #meta>
         <UiButton size="xs" purpose="secondary" @click="emit('retryFailed')">
-          Retry
+          Retry loading
         </UiButton>
       </template>
     </UiSummaryStrip>
+
+    <UiSummaryStrip
+      v-else-if="status.loadingSites === 0 && !status.allFailed && comparisonCoverage?._tag === 'Unavailable'"
+      status="warning"
+      title="Comparison data could not load. Growth values are hidden."
+    >
+      <template #meta>
+        <UiButton size="xs" purpose="secondary" @click="emit('retryFailed')">
+          Retry loading
+        </UiButton>
+      </template>
+    </UiSummaryStrip>
+
+    <UiSummaryStrip
+      v-else-if="status.loadingSites === 0 && !status.allFailed && comparisonCoverage?._tag === 'Incomplete'"
+      status="info"
+      title="Comparison unavailable. Both periods need complete recorded Search Console data."
+    />
 
     <UiAlert
       v-if="status.allFailed"
       :animated="false"
       status="error"
       :title="`Could not load ${itemLabel}`"
-      description="Every Site in this scope failed to load. Retry to fetch Search Console data again."
+      description="Request Indexing could not load Search Console data for your Sites. Retry loading to try again."
     >
       <template #action>
         <UiButton size="xs" purpose="secondary" @click="emit('retryAll')">
-          Retry
+          Retry loading
         </UiButton>
       </template>
     </UiAlert>
@@ -376,12 +397,13 @@ const countSummary = computed(() => {
 
             <div v-else class="flex min-w-0 flex-col">
               <div class="flex min-w-0 items-center gap-2">
-                <UIcon
+                <span
                   v-if="item.countryCode"
-                  :name="`i-circle-flags-${item.countryCode}`"
-                  class="size-4 shrink-0"
+                  class="w-6 shrink-0 font-mono text-sm uppercase text-dimmed"
                   aria-hidden="true"
-                />
+                >
+                  {{ item.countryCode }}
+                </span>
                 <span class="truncate text-sm font-medium text-default">{{ item.countryName }}</span>
               </div>
               <span v-if="showSiteColumn && item._tag === 'country-site'" class="truncate text-sm text-muted sm:hidden">
@@ -452,7 +474,7 @@ const countSummary = computed(() => {
           Showing {{ formatNumber(visibleRows.length) }} of {{ formatNumber(sortedRows.length) }} {{ itemLabel }}
         </p>
         <UiButton size="sm" purpose="secondary" @click="showMore">
-          Show more
+          Show more {{ itemLabel }}
         </UiButton>
       </div>
     </template>

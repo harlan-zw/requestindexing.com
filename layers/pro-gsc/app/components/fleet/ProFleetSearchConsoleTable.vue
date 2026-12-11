@@ -71,7 +71,7 @@ function freshnessTooltip(row: FleetSiteScoreboardRow): string {
   if (row.freshness._tag === 'permission-lost')
     return `Access lost for ${row.site.hostname}`
   if (row.freshness._tag === 'reauth-required')
-    return `Sync paused for ${row.site.hostname}. Reconnect Google.`
+    return `Search Console sync stopped for ${row.site.hostname}. Reconnect Google.`
   if (row.freshness._tag === 'syncing')
     return `${row.freshness.label} ${row.site.hostname}`
   if (row.freshness._tag === 'synced')
@@ -156,7 +156,7 @@ function siteSearchConsolePath(siteId: string): string {
       ]"
       @click="row.status === 'ready' && emit('select', row.site.id)"
     >
-      <UiTableTd row-header class="font-medium">
+      <UiTableTd row-header class="max-w-44 font-medium sm:max-w-none">
         <div class="flex min-w-0 items-center gap-2.5">
           <UiFavicon :domain="row.site.hostname" :size="16" decorative class="shrink-0" />
           <NuxtLink
@@ -203,8 +203,13 @@ function siteSearchConsolePath(siteId: string): string {
 
       <template v-else-if="row.status === 'error'">
         <UiTableTd numeric>
-          <UiButton size="xs" purpose="secondary" @click.stop="emit('retry', row.site.id)">
-            Retry
+          <UiButton
+            size="xs"
+            purpose="secondary"
+            :aria-label="`Retry loading ${row.site.hostname}`"
+            @click.stop="emit('retry', row.site.id)"
+          >
+            Retry loading
           </UiButton>
         </UiTableTd>
         <UiTableTd visible-from="sm" />
@@ -232,7 +237,7 @@ function siteSearchConsolePath(siteId: string): string {
       </template>
 
       <template v-else>
-        <UiTableTd numeric no-padding class="min-w-36 px-2 sm:min-w-44">
+        <UiTableTd numeric no-padding class="min-w-28 px-2 sm:min-w-44">
           <UiBarCell
             :percent="row.clicksSharePct ?? 0"
             :bar-class="gscMetricColors.clicks.bg"
@@ -240,7 +245,7 @@ function siteSearchConsolePath(siteId: string): string {
           >
             <span
               class="relative z-10 inline-flex items-baseline justify-end gap-1.5 font-mono text-sm"
-              :title="row.clicksSharePct != null ? `${row.clicksSharePct}% of Fleet clicks` : undefined"
+              :title="row.clicksSharePct != null ? `${row.clicksSharePct}% of clicks across your Sites` : undefined"
             >
               <span class="font-medium text-highlighted">{{ formatCell('clicks', row.current?.clicks) }}</span>
               <UiTrend v-if="row.previous" :delta="row.deltas.clicks" :colored="false" size="2xs" />
