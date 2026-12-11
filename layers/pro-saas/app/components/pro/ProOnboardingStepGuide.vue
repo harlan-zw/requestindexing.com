@@ -8,11 +8,15 @@ import type { OnboardingStepGuide } from '#layers/pro-saas/shared/onboarding-ste
 // over the page, mixed solid so the setup backdrop does not show through. The
 // full elevated tone reads as a muddy olive in dark mode. In dark mode the
 // default border matches the fill, so the card takes the accented border.
-const { guide, name } = defineProps<{
+const { guide, name, dismissible = false } = defineProps<{
   guide: OnboardingStepGuide
   /** The step, or the page, that shows this guide. It names the heading. */
   name: string
+  /** Show a close control so the reader can hide the guide. */
+  dismissible?: boolean
 }>()
+
+const emit = defineEmits<{ dismiss: [] }>()
 
 // One step guide shows at a time, so its name names the heading.
 const headingId = computed(() => `step-guide-${name}-title`)
@@ -25,9 +29,21 @@ const headingId = computed(() => `step-guide-${name}-title`)
     class="space-y-4 rounded-(--ui-radius) border border-default bg-elevated p-5 shadow-(--elevation-raised) dark:border-accented"
   >
     <div class="space-y-1.5">
-      <h2 :id="headingId" class="text-base font-medium text-highlighted">
-        {{ guide.title }}
-      </h2>
+      <div class="flex items-start justify-between gap-2">
+        <h2 :id="headingId" class="text-base font-medium text-highlighted">
+          {{ guide.title }}
+        </h2>
+        <button
+          v-if="dismissible"
+          type="button"
+          class="-mr-1 -mt-1 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-dimmed transition-colors hover:bg-muted hover:text-highlighted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          aria-label="Hide guide"
+          data-testid="step-guide-dismiss"
+          @click="emit('dismiss')"
+        >
+          <UiIcon name="close" class="size-4" aria-hidden="true" />
+        </button>
+      </div>
       <p class="text-sm text-muted">
         {{ guide.why }}
       </p>

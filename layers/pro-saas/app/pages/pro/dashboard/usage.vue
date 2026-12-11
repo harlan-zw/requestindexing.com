@@ -16,7 +16,6 @@ definePageMeta({
   settingsRail: true,
   title: 'Usage',
   icon: 'i-ph-gauge-duotone',
-  description: 'Your Free allowance, counted for your account across every Site.',
 })
 
 // The realtime resync re-reads every Nuxt data key a few seconds after load.
@@ -55,7 +54,10 @@ const pending = computed(() => !data.value && status.value !== 'error')
         <dl v-else class="grid grid-cols-1 gap-6 md:grid-cols-3">
           <div v-for="meter in meters" :key="meter.key" class="min-w-0">
             <dt class="text-sm text-muted">
-              {{ meter.label }}
+              <UiHelpLabel v-if="meter.help" :text="meter.label" :tooltip="meter.help" />
+              <template v-else>
+                {{ meter.label }}
+              </template>
             </dt>
             <dd class="mt-1 space-y-2">
               <div class="text-2xl tabular-nums text-highlighted">
@@ -68,7 +70,7 @@ const pending = computed(() => !data.value && status.value !== 'error')
                 size="sm"
                 :aria-label="`${meter.label}: ${meter.value}`"
               />
-              <p class="text-xs text-muted">
+              <p v-if="meter.detail" class="text-xs text-muted">
                 {{ meter.detail }}
               </p>
             </dd>

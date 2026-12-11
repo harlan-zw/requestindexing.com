@@ -407,11 +407,10 @@ async function removeSite() {
     <UModal
       v-model:open="confirmOpen"
       title="Remove this Site?"
-      :description="`${siteToRemove?.label ?? 'This Site'} and everything archived for it will be deleted.`"
     >
       <template #body>
         <p class="text-sm text-muted">
-          Removing a Site deletes its archived Search Console data and its indexing history. You can connect it again later, but the archive does not come back.
+          Removing {{ siteToRemove?.label ?? 'this Site' }} deletes its archived Search Console data and indexing history. You can connect it again later, but the archive does not come back.
         </p>
       </template>
       <template #footer>

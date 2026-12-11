@@ -115,6 +115,12 @@ const flow = useProShellOnboardingFlow({
   finish: () => finish(),
 })
 const currentStep = computed(() => parseOnboardingStep(flow.current.value?.id) ?? 'connect')
+const guideDismissed = ref(false)
+const activeGuide = computed(() => {
+  if (guideDismissed.value || currentStep.value === 'help' || (currentStep.value === 'sync' && !hasSites.value))
+    return null
+  return { name: currentStep.value, guide: ONBOARDING_STEP_GUIDES[currentStep.value] }
+})
 // Agent setup has its own exit, Skip agent setup, so the exit question
 // shows on the web steps only.
 const feedbackStep = computed(() => currentStep.value === 'agent' || currentStep.value === 'help' ? null : currentStep.value)
@@ -183,7 +189,7 @@ useSeoMeta({ title: 'Set up Request Indexing' })
 <template>
   <ProShellOnboardingFrame
     :flow="flow"
-    :aside="currentStep !== 'help' && (currentStep !== 'sync' || hasSites)"
+    :aside="!!activeGuide"
     :next-disabled="currentStep === 'sync' && !hasSites"
     :next-loading="finishing"
   >
@@ -229,10 +235,9 @@ useSeoMeta({ title: 'Set up Request Indexing' })
         </div>
 
         <template v-else>
-          <!-- Variant F of the gscdump.com Google access lab: what Google will
-               ask for, then the one action, then the data it leads to, open
-               in the column. The access facts live in the consent preview and
-               the step guide, so the step has no disclosure rows. -->
+          <!-- What Google will ask for, then the one action. Access facts live
+               in the consent preview and the step guide, so the step has no
+               disclosure rows. -->
           <ProGscConsentPreview :scope-missing="gsc._tag === 'ScopeMissing'" />
           <!-- Google's sign-in branding: the full-colour G sits on white, so it
                keeps its colours on the primary button. -->
@@ -251,7 +256,6 @@ useSeoMeta({ title: 'Set up Request Indexing' })
               </span>
             </template>
           </UButton>
-          <ProSetupExample layout="panel" :record-view="false" />
         </template>
       </div>
 
@@ -336,8 +340,8 @@ useSeoMeta({ title: 'Set up Request Indexing' })
     <!-- Native 2-column grid from `lg` (1024px) via ProShellOnboardingFrame's `#aside`
          slot so 1280px laptops and wider desktops keep the step guide beside the step. -->
     <template #aside>
-      <div v-if="currentStep !== 'help' && (currentStep !== 'sync' || hasSites)" class="mt-6 lg:mt-0 lg:sticky lg:top-6">
-        <ProOnboardingStepGuide :guide="ONBOARDING_STEP_GUIDES[currentStep]" :name="currentStep" />
+      <div v-if="activeGuide" class="mt-6 lg:mt-0 lg:sticky lg:top-6">
+        <ProOnboardingStepGuide :guide="activeGuide.guide" :name="activeGuide.name" dismissible @dismiss="guideDismissed = true" />
       </div>
     </template>
   </ProShellOnboardingFrame>

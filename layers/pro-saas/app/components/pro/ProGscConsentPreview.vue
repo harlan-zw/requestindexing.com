@@ -42,7 +42,7 @@ const googleUser = computed(() => {
     <div
       data-testid="gsc-consent-checkbox"
       class="mt-2 flex items-start gap-3 rounded-lg border px-3.5 py-3"
-      :class="scopeMissing ? 'border-warning/60 bg-warning/10' : 'border-warning/35 bg-warning/5'"
+      :class="scopeMissing ? 'border-warning/60 bg-warning/10' : 'border-default bg-default'"
     >
       <span class="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-sm bg-primary text-inverted" aria-hidden="true">
         <UiIcon name="check" class="size-3.5" />
@@ -50,7 +50,7 @@ const googleUser = computed(() => {
       <p class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1 text-base text-highlighted">
         <span>{{ copy.consent.scope }}</span>
         <span class="rounded-md border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-xs font-medium text-warning">{{ copy.consent.required }}</span>
-        <span class="rounded-md border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">{{ copy.consent.readOnly }}</span>
+        <span class="rounded-md border border-default bg-muted px-1.5 py-0.5 text-xs font-medium text-muted">{{ copy.consent.readOnly }}</span>
       </p>
     </div>
     <!-- The Read-only chip states the access, so no sentence repeats it.

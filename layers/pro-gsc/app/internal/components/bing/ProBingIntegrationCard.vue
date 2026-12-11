@@ -12,7 +12,7 @@ import type { SemanticStatus } from '@nuxtseo/design-system/app/composables/sema
 import type { useProBingIntegration } from '#layers/pro-gsc/app/composables/useProGscdump'
 import type { BingIntegrationRow, BingIntegrationSiteRef } from '#layers/pro-gsc/app/utils/bing-integration-view'
 import { cleanDomain, siteLabel } from '~~/layers/core/app/utils/site-format'
-import { NuxtLink, UiAlert, UiButton, UiFavicon, UiRelativeTime, UiSkeleton, UiStatusBadge, UiTableShell, UiTableTd, UiTableTh } from '#components'
+import { NuxtLink, UiAlert, UiButton, UiFavicon, UiHelpLabel, UiRelativeTime, UiSkeleton, UiStatusBadge, UiTableShell, UiTableTd, UiTableTh } from '#components'
 import { useProBingAuthorize } from '#layers/pro-gsc/app/composables/useProGscdump'
 import {
   bingLinkOutcomeMessage,
@@ -51,6 +51,9 @@ const linkableSites = computed(() => openRows.value
   .filter(row => row._tag === 'linkable' && row.canAct)
   .map(row => row.site))
 const ownerOnly = computed(() => openRows.value.some(row => !row.canAct))
+const unlinkedHelp = computed(() => bing.grantTarget.value?.reason === 'grant-missing'
+  ? 'Connect Bing once. Every Site then links without another Microsoft sign in. Linking adds the Site to your Bing Webmaster Tools account when it is not there yet.'
+  : 'Linking adds the Site to your Bing Webmaster Tools account when it is not there yet.')
 const needsSearchConsoleCount = computed(() => rows.value
   .filter(row => row._tag === 'unavailable' && row.reason === 'needs-search-console')
   .length)
@@ -317,7 +320,7 @@ onMounted(() => {
 
       <div v-if="openRows.length" class="mt-4">
         <p class="mb-2 text-xs font-medium text-muted">
-          Unlinked Sites
+          <UiHelpLabel text="Unlinked Sites" :tooltip="unlinkedHelp" />
         </p>
         <ul class="space-y-1.5">
           <li v-for="row in openRows" :key="row.site.siteId" class="flex min-h-7 items-center gap-2">
@@ -351,14 +354,8 @@ onMounted(() => {
             />
           </li>
         </ul>
-        <p class="mt-3 text-xs text-muted">
-          <template v-if="bing.grantTarget.value?.reason === 'grant-missing'">
-            Connect Bing once. Every Site above then links without another Microsoft sign in.
-          </template>
-          Linking adds the Site to your Bing Webmaster Tools account when it is not there yet.
-          <template v-if="ownerOnly">
-            Only the owner of a Site can link it.
-          </template>
+        <p v-if="ownerOnly" class="mt-3 text-xs text-muted">
+          Only the owner of a Site can link it.
         </p>
       </div>
 

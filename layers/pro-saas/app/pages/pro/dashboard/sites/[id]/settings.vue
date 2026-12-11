@@ -214,7 +214,7 @@ async function removeSite() {
       <CardTitle>Remove Site</CardTitle>
       <UCard :ui="{ root: 'ring-error/30' }">
         <p class="mb-4 text-sm text-muted">
-          Removing a Site deletes its archived Search Console data and its indexing history. You can connect it again later, but the archive does not come back.
+          Disconnect {{ siteName }} and delete its archived data.
         </p>
         <UButton color="error" variant="soft" @click="confirmOpen = true">
           Remove Site
@@ -225,8 +225,12 @@ async function removeSite() {
     <UModal
       v-model:open="confirmOpen"
       title="Remove this Site?"
-      :description="`${siteName} and everything archived for it will be deleted.`"
     >
+      <template #body>
+        <p class="text-sm text-muted">
+          Removing {{ siteName }} deletes its archived Search Console data and indexing history. You can connect it again later, but the archive does not come back.
+        </p>
+      </template>
       <template #footer="{ close }">
         <div class="flex justify-end gap-3">
           <UButton color="neutral" variant="ghost" :disabled="removing" @click="close()">

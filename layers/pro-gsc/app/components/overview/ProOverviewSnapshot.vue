@@ -94,9 +94,6 @@ function signed(value: number, digits = 0): string {
                 <span v-if="card.deltaPoints != null" class="text-xs" :class="card.deltaPoints > 0 ? 'text-success' : 'text-error'">{{ signed(card.deltaPoints, 1) }}pp</span>
               </p>
               <UiSparkline v-if="card.spark.length" :data="card.spark" size="sm" color="ctr" width="100%" :height="32" preserve-aspect-ratio="none" class="mt-3" />
-              <p v-else class="mt-3 text-xs text-dimmed">
-                clicks per impression
-              </p>
             </template>
 
             <template v-else-if="card.key === 'position'">
@@ -106,17 +103,13 @@ function signed(value: number, digits = 0): string {
                 <span v-if="card.delta != null" class="text-xs" :class="card.delta < 0 ? 'text-success' : 'text-error'">{{ signed(card.delta, 1) }}</span>
               </p>
               <UiSparkline v-if="card.spark.length" :data="card.spark" size="sm" color="green" inverted width="100%" :height="32" preserve-aspect-ratio="none" class="mt-3" />
-              <p v-else class="mt-3 text-xs text-dimmed">
-                impressions-weighted
-              </p>
             </template>
 
             <template v-else-if="card.key === 'indexed'">
               <p class="mt-1 tabular-nums">
                 <span class="text-xl font-semibold text-highlighted">{{ Math.round(card.averagePercent) }}%</span>
               </p>
-              <!-- Per-Site distribution, ranked. A cross-Site read, not a trend,
-                 so a single Site keeps the caption instead. -->
+              <!-- Per-Site distribution, ranked across multiple Sites. -->
               <div v-if="card.bars.length > 1" class="mt-3 flex h-8 items-end gap-1" aria-hidden="true">
                 <span
                   v-for="bar in card.bars.slice(0, 12)"
@@ -126,17 +119,11 @@ function signed(value: number, digits = 0): string {
                   :title="`${bar.label}: ${Math.round(bar.percent)}%`"
                 />
               </div>
-              <p v-else class="mt-3 text-xs text-dimmed">
-                of known pages
-              </p>
             </template>
 
             <template v-else>
               <p class="mt-1 tabular-nums">
                 <span class="text-xl font-semibold text-highlighted">{{ formatNumber(card.total) }}</span>
-              </p>
-              <p class="mt-3 text-xs text-dimmed">
-                known URLs outside Google's index
               </p>
             </template>
           </component>

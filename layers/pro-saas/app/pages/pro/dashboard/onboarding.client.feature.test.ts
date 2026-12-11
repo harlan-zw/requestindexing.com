@@ -218,6 +218,19 @@ it('shows the Search Console box to tick, marked Required, before the reader lea
   expect(box?.textContent).toContain('View Search Console data for your verified sites')
   expect(box?.textContent).toContain('Required')
   expect(box?.textContent).toContain('Read-only')
+  expect(box?.className).toContain('border-default')
+  expect(box?.className).not.toContain('border-warning')
+  route.query = { step: 'sync' }
+})
+
+it('lets the reader dismiss the step guide aside', async () => {
+  route.query = { step: 'connect' }
+  session.value = { hasSites: false, gscdumpConnected: false }
+  const host = await mount()
+  expect(host.querySelector('[data-step-guide="connect"]')).not.toBeNull()
+  host.querySelector<HTMLButtonElement>('[data-testid="step-guide-dismiss"]')!.click()
+  await nextTick()
+  expect(host.querySelector('[data-step-guide]')).toBeNull()
   route.query = { step: 'sync' }
 })
 

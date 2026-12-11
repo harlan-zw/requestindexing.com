@@ -64,6 +64,10 @@ function mount(onBlocked = vi.fn(), { suspense = true, targetUrl = undefined as 
     props: ['label'],
     setup: props => () => h('span', { 'data-badge': props.label }, props.label),
   }))
+  app.component('UiTooltip', defineComponent({
+    props: ['text'],
+    setup: (props, { slots }) => () => h('span', { 'data-tooltip': props.text }, slots.default?.()),
+  }))
   app.component('UiDisclosure', defineComponent({
     props: ['label', 'count'],
     setup: (props, { slots }) => () => h('details', [h('summary', props.label), slots.default?.()]),
@@ -186,6 +190,8 @@ describe('connect a Site', () => {
     const row = host.querySelector('[data-testid="gsc-property"]')!
     expect(row.querySelector('[data-add-verify]')?.getAttribute('data-add-verify')).toBe('mysite.dev')
     expect([...row.querySelectorAll('button')].some(button => button.textContent === 'Connect')).toBe(false)
+    expect(row.querySelector('[data-badge="Unverified"]')).not.toBeNull()
+    expect(row.querySelector('[data-tooltip]')?.getAttribute('data-tooltip')).toContain('Unverified for this Google account.')
   })
 
   // The 2026-10-01 replay, N8: a screen reader heard "Refresh your Search

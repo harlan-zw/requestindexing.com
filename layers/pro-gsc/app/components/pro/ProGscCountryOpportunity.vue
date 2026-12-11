@@ -3,7 +3,7 @@ import type { CountryOpportunityRow } from '../../../shared/country-opportunity'
 import { useHumanFriendlyNumber } from '@nuxtseo/design-system/app/composables/formatting'
 import { countryCodeToFlagIcon, getCountryName } from '@nuxtseo/design-system/app/utils/countries'
 import { computed } from 'vue'
-import { ClientOnly, UiEmptyState, UiIcon, UiScatterPlot } from '#components'
+import { ClientOnly, UiEmptyState, UiHelpLabel, UiIcon, UiScatterPlot } from '#components'
 import { COUNTRY_OPPORTUNITY_MIN_IMPRESSIONS, projectCountryOpportunity } from '../../../shared/country-opportunity'
 
 // Country opportunity scatter, ported from nuxtseo.com. Each country is
@@ -52,7 +52,10 @@ const plotted = computed(() => projection.value.points.map(point => ({
         </template>
       </UiScatterPlot>
       <p v-if="hiddenCount" class="mt-1 text-xs text-dimmed">
-        {{ hiddenCount }} low-volume {{ hiddenCount === 1 ? 'country' : 'countries' }} hidden. Under {{ COUNTRY_OPPORTUNITY_MIN_IMPRESSIONS }} impressions is too few for a reliable CTR.
+        <UiHelpLabel
+          :text="`${hiddenCount} low-volume ${hiddenCount === 1 ? 'country' : 'countries'} hidden`"
+          :tooltip="`Under ${COUNTRY_OPPORTUNITY_MIN_IMPRESSIONS} impressions is too few for a reliable CTR.`"
+        />
       </p>
     </div>
 

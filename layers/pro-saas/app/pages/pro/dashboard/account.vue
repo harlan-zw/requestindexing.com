@@ -17,7 +17,6 @@ definePageMeta({
   settingsRail: true,
   title: 'Account',
   icon: 'i-ph-user-circle-duotone',
-  description: 'Manage your profile, connected accounts and account data.',
 })
 
 const { session } = useUserSession()
@@ -199,7 +198,6 @@ async function deleteAccount() {
             <template v-else>
               You gave this app access to the Indexing API.
             </template>
-            You can revoke access at any time.
           </p>
           <UButton
             color="error"
@@ -234,9 +232,8 @@ async function deleteAccount() {
         </h2>
       </div>
       <p class="text-sm text-muted">
-        {{ accountDeletionCopy.blastRadius }} {{ accountDeletionCopy.permanent }}
+        Permanently delete your account, owned Teams, and Sites.
       </p>
-      <ProAccountDeletionScope class="mt-2" />
       <UButton
         color="error"
         variant="outline"

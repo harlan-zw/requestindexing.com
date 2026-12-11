@@ -16,7 +16,6 @@ definePageMeta({
   settingsRail: true,
   title: 'Members',
   icon: 'i-heroicons-user-group',
-  description: 'Manage your team members.',
 })
 
 const { data: members, status } = await useFetch('/api/teams/members')
