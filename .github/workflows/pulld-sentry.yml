@@ -18,13 +18,15 @@ permissions:
 
 jobs:
   sentry:
-    # Pinned to pulld v0.16.4 commit SHA (immutable runtime checkout + lazy verify install).
-    uses: harlan-zw/pulld/.github/workflows/automations.yml@5c3cff6cd662f4ffaae7165b1f8bcd78f2677a8a
+    uses: harlan-zw/pulld/.github/workflows/automations.yml@v0
     with:
-      script: .pulld/automations/sentry.ts
+      routine: sentry
       state-key: sentry-checkin
       verify: pnpm test
+      script-env: |
+        SENTRY_ORG=harlan-zw
+        SENTRY_PROJECT=request-indexing
     secrets:
       PULLD_APP_PRIVATE_KEY: ${{ secrets.PULLD_APP_PRIVATE_KEY }}
       tool-secrets: |
-        SENTRY_READ_TOKEN=${{ secrets.PULLD_SENTRY_READ_TOKEN }}
+        SENTRY_AUTH_TOKEN=${{ secrets.PULLD_SENTRY_READ_TOKEN }}
