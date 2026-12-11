@@ -107,7 +107,7 @@ function mount(props: Record<string, unknown> = {}, onVerified = vi.fn()) {
     props: ['label'],
     setup: (props, { slots }) => () => h('label', [props.label, slots.default?.()]),
   }))
-  app.component('UInput', defineComponent({
+  app.component('UiInput', defineComponent({
     inheritAttrs: false,
     props: ['modelValue'],
     emits: ['update:modelValue'],

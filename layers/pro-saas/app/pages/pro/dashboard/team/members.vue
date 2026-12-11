@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import type { TableColumn } from '@nuxt/ui'
+import type { UiTableColumn } from '@nuxtseo/design-system/app/shared/table'
 import type { InviteRoleOption } from '@nuxtseo/pro-shell/shared/invite'
 import type { TeamRole } from '#layers/pro-saas/shared/policies/team-policy'
 import type { InviteEmailDelivery } from '#layers/pro-saas/shared/team-invite-email'
@@ -37,7 +37,7 @@ const rows = computed<MemberRow[]>(() => (members.value || []).map(member => ({
 // Explicit columns: the auto-derived set printed the raw `avatar` URL as its own
 // column, which forced a horizontal scrollbar. The avatar renders in the User
 // cell instead.
-const columns: TableColumn<MemberRow>[] = [
+const columns: UiTableColumn<MemberRow>[] = [
   { accessorKey: 'user', header: 'User' },
   { accessorKey: 'role', header: 'Role' },
 ]
@@ -111,7 +111,7 @@ function roleLabel(role: TeamRole): string {
       </ProShellAbilityGate>
     </div>
 
-    <UTable :data="rows" :columns="columns" :loading="status === 'pending'">
+    <UiTable label="Team members" :data="rows" :columns="columns" :loading="status === 'pending'" bordered>
       <template #user-cell="{ row }">
         <div class="flex items-center gap-2">
           <UAvatar :src="row.original.avatar ?? undefined" :alt="row.original.user ?? row.original.email ?? 'Member'" />
@@ -128,7 +128,7 @@ function roleLabel(role: TeamRole): string {
           {{ row.original.role }}
         </UBadge>
       </template>
-    </UTable>
+    </UiTable>
 
     <section v-if="pendingInvitations.length" class="space-y-2" aria-labelledby="pending-invitations">
       <h2 id="pending-invitations" class="text-sm font-medium text-highlighted">

@@ -60,7 +60,7 @@ const cards = computed(() => [
     </div>
 
     <!-- Job Stats -->
-    <UCard variant="subtle">
+    <UiCard variant="subtle">
       <template #header>
         <div class="flex items-center justify-between">
           <h2 class="font-semibold">
@@ -100,6 +100,6 @@ const cards = computed(() => [
           </p>
         </div>
       </div>
-    </UCard>
+    </UiCard>
   </div>
 </template>

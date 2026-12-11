@@ -22,18 +22,17 @@ async function exitUserView() {
 </script>
 
 <template>
-  <UAlert
+  <UiAlert
     v-if="session?.readOnly"
-    color="warning"
-    variant="subtle"
+    status="warning"
     icon="i-lucide-eye"
     :title="`Viewing ${user?.email || 'user'} · Read only`"
     :description="error || 'This user view expires after 10 minutes. Exit and sign in with your admin account to return.'"
   >
-    <template #actions>
+    <template #action>
       <UButton color="warning" variant="outline" :loading="pending" @click="exitUserView">
         Exit user view
       </UButton>
     </template>
-  </UAlert>
+  </UiAlert>
 </template>

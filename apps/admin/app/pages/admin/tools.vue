@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '@nuxt/ui'
+import type { UiTableColumn } from '@nuxtseo/design-system/app/shared/table'
 import type { ToolBreakdownRow, ToolDailyRow, ToolsTelemetrySummary } from '../../../shared/tools-summary'
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
 
@@ -41,22 +41,22 @@ function formatUsd(value: number): string {
   return `$${value.toFixed(4)}`
 }
 
-const toolColumns: TableColumn<ToolBreakdownRow>[] = [
+const toolColumns: UiTableColumn<ToolBreakdownRow>[] = [
   { accessorKey: 'title', header: 'Checker' },
-  { accessorKey: 'calls', header: 'API calls' },
-  { accessorKey: 'tasks', header: 'Tasks' },
-  { accessorKey: 'uniqueCallers', header: 'Unique IPs' },
-  { accessorKey: 'errors', header: 'Errors' },
-  { accessorKey: 'spendUsd', header: 'Spend (USD)' },
+  { accessorKey: 'calls', header: 'API calls', numeric: true },
+  { accessorKey: 'tasks', header: 'Tasks', numeric: true },
+  { accessorKey: 'uniqueCallers', header: 'Unique IPs', numeric: true },
+  { accessorKey: 'errors', header: 'Errors', numeric: true },
+  { accessorKey: 'spendUsd', header: 'Spend (USD)', numeric: true },
   { id: 'feedback', header: 'Feedback' },
 ]
 
-const dailyColumns: TableColumn<ToolDailyRow>[] = [
+const dailyColumns: UiTableColumn<ToolDailyRow>[] = [
   { accessorKey: 'day', header: 'UTC day' },
-  { accessorKey: 'calls', header: 'API calls' },
-  { accessorKey: 'tasks', header: 'Tasks' },
-  { accessorKey: 'errors', header: 'Errors' },
-  { accessorKey: 'spendUsd', header: 'Spend (USD)' },
+  { accessorKey: 'calls', header: 'API calls', numeric: true },
+  { accessorKey: 'tasks', header: 'Tasks', numeric: true },
+  { accessorKey: 'errors', header: 'Errors', numeric: true },
+  { accessorKey: 'spendUsd', header: 'Spend (USD)', numeric: true },
 ]
 </script>
 
@@ -72,7 +72,7 @@ const dailyColumns: TableColumn<ToolDailyRow>[] = [
         </p>
       </div>
       <div class="flex items-center gap-2">
-        <USelect
+        <UiSelect
           v-model="days"
           :items="rangeOptions"
           value-key="value"
@@ -85,12 +85,12 @@ const dailyColumns: TableColumn<ToolDailyRow>[] = [
       </div>
     </div>
 
-    <UAlert v-if="failure" color="error" variant="subtle" title="Tool telemetry could not load." :description="failure" />
+    <UiAlert v-if="failure" status="error" title="Tool telemetry could not load." :description="failure" />
 
     <template v-if="summary">
       <!-- KPI cards -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <UCard>
+        <UiCard>
           <div class="text-xs text-muted">
             Provider calls ({{ summary.days }}d)
           </div>
@@ -100,9 +100,9 @@ const dailyColumns: TableColumn<ToolDailyRow>[] = [
           <div class="text-xs text-dimmed mt-1 tabular-nums">
             {{ summary.totals.uniqueCallers.toLocaleString() }} unique IPs · {{ summary.totals.tasks.toLocaleString() }} tasks
           </div>
-        </UCard>
+        </UiCard>
 
-        <UCard>
+        <UiCard>
           <div class="text-xs text-muted">
             Today's DataForSEO spend
           </div>
@@ -112,9 +112,9 @@ const dailyColumns: TableColumn<ToolDailyRow>[] = [
           <div class="text-xs text-dimmed mt-1 tabular-nums">
             {{ summary.totals.todayBudgetUsedPct }}% of ${{ summary.totals.dailyBudgetUsd }} daily cap ({{ formatUsd(summary.totals.spendUsd) }} in {{ summary.days }}d)
           </div>
-        </UCard>
+        </UiCard>
 
-        <UCard>
+        <UiCard>
           <div class="text-xs text-muted">
             Provider errors ({{ summary.days }}d)
           </div>
@@ -124,9 +124,9 @@ const dailyColumns: TableColumn<ToolDailyRow>[] = [
           <div class="text-xs text-dimmed mt-1 tabular-nums">
             {{ summary.totals.errorRatePct }}% error rate
           </div>
-        </UCard>
+        </UiCard>
 
-        <UCard>
+        <UiCard>
           <div class="text-xs text-muted">
             Tool feedback (recent)
           </div>
@@ -136,7 +136,7 @@ const dailyColumns: TableColumn<ToolDailyRow>[] = [
           <div class="text-xs text-dimmed mt-1">
             Useful / Needs work
           </div>
-        </UCard>
+        </UiCard>
       </div>
 
       <!-- Per-tool breakdown -->
@@ -144,7 +144,10 @@ const dailyColumns: TableColumn<ToolDailyRow>[] = [
         <h2 class="text-sm font-semibold text-highlighted">
           By checker
         </h2>
-        <UTable :data="summary.byTool" :columns="toolColumns" :loading="loading" empty="No tool activity recorded in this window.">
+        <UiTable label="Tool activity" :data="summary.byTool" :columns="toolColumns" :loading="loading">
+          <template #empty>
+            <span class="text-sm text-muted">No tool activity recorded in this window.</span>
+          </template>
           <template #title-cell="{ row }">
             <div>
               <div class="font-medium text-highlighted">
@@ -168,7 +171,7 @@ const dailyColumns: TableColumn<ToolDailyRow>[] = [
               +{{ row.original.thumbsUp }} / -{{ row.original.thumbsDown }}
             </span>
           </template>
-        </UTable>
+        </UiTable>
       </div>
 
       <!-- Daily breakdown -->
@@ -176,14 +179,17 @@ const dailyColumns: TableColumn<ToolDailyRow>[] = [
         <h2 class="text-sm font-semibold text-highlighted">
           Daily spend and calls
         </h2>
-        <UTable :data="summary.daily" :columns="dailyColumns" :loading="loading" empty="No daily rows in this window.">
+        <UiTable label="Daily tool activity" :data="summary.daily" :columns="dailyColumns" :loading="loading">
+          <template #empty>
+            <span class="text-sm text-muted">No daily rows in this window.</span>
+          </template>
           <template #day-cell="{ row }">
             <span class="font-mono text-xs">{{ row.original.day }}</span>
           </template>
           <template #spendUsd-cell="{ row }">
             <span class="font-mono text-xs tabular-nums">{{ formatUsd(row.original.spendUsd) }}</span>
           </template>
-        </UTable>
+        </UiTable>
       </div>
 
       <!-- Recent comments -->

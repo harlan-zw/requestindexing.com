@@ -93,8 +93,8 @@ function configure(app: ReturnType<typeof createApp>) {
     props: ['title'],
     setup: (props, { slots }) => () => h('div', [props.title, slots.header?.(), slots.default?.()]),
   }))
-  app.component('UPopover', defineComponent({
-    setup: (_, { slots }) => () => h('div', [slots.default?.(), slots.content?.()]),
+  app.component('UiPopover', defineComponent({
+    setup: (_, { slots }) => () => h('div', [slots.default?.(), slots.panel?.()]),
   }))
   app.component('UButton', defineComponent({
     props: ['disabled', 'type', 'loading', 'to', 'label'],

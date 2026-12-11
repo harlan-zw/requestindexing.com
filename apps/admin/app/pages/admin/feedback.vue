@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TableColumn } from '@nuxt/ui'
+import type { UiTableColumn } from '@nuxtseo/design-system/app/shared/table'
 import type { FeedbackResolutionStatus, FeedbackStatus } from '#layers/pro-saas/shared/feedback'
 import { shouldDefaultNotifyReporter } from '@nuxtseo/pro-shell/shared/feedback'
 import { watchDebounced } from '@vueuse/core'
@@ -279,7 +279,7 @@ const rows = computed<Row[]>(() => (listing.value?.rows ?? []).map((report) => {
   }
 }))
 
-const columns: TableColumn<Row>[] = [
+const columns: UiTableColumn<Row>[] = [
   { accessorKey: 'submitted', header: 'Submitted' },
   { accessorKey: 'user', header: 'User' },
   { accessorKey: 'status', header: 'Status' },
@@ -304,14 +304,14 @@ const columns: TableColumn<Row>[] = [
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <UInput
+        <UiInput
           v-model="search"
           icon="i-lucide-search"
           placeholder="Search comment, path, or note"
           aria-label="Search feedback"
           class="w-60"
         />
-        <USelect
+        <UiSelect
           v-model="statusFilter"
           :items="statusFilterItems"
           value-key="value"
@@ -323,9 +323,12 @@ const columns: TableColumn<Row>[] = [
         </UButton>
       </div>
     </div>
-    <UAlert v-if="failure" color="error" variant="subtle" title="Feedback reports could not load." :description="failure" />
-    <UAlert v-if="saveNotice" color="neutral" variant="subtle" :description="saveNotice" />
-    <UTable :data="rows" :columns="columns" :loading="!listing && !failure" empty="No feedback reports yet.">
+    <UiAlert v-if="failure" status="error" title="Feedback reports could not load." :description="failure" />
+    <UiAlert v-if="saveNotice" status="neutral" :description="saveNotice" />
+    <UiTable label="Feedback reports" :data="rows" :columns="columns" :loading="!listing && !failure" disable-pagination bordered>
+      <template #empty>
+        <span class="text-sm text-muted">No feedback reports yet.</span>
+      </template>
       <template #status-cell="{ row }">
         <UBadge variant="subtle" :color="statusBadgeColor(row.original.status)">
           {{ row.original.status }}
@@ -356,7 +359,7 @@ const columns: TableColumn<Row>[] = [
           Review
         </UButton>
       </template>
-    </UTable>
+    </UiTable>
     <UPagination v-if="(listing?.total ?? 0) > PER_PAGE" v-model:page="page" :total="listing?.total ?? 0" :items-per-page="PER_PAGE" />
 
     <UModal :open="editing !== null" title="Review feedback" @update:open="value => { if (!value && !saving) editing = null }">
@@ -401,7 +404,7 @@ const columns: TableColumn<Row>[] = [
           <!-- Reporter-facing -->
           <div class="space-y-3">
             <UFormField label="Status">
-              <USelect v-model="draft.status" :items="statusItems" value-key="value" class="w-full" aria-label="Feedback status" />
+              <UiSelect v-model="draft.status" :items="statusItems" value-key="value" class="w-full" aria-label="Feedback status" />
             </UFormField>
             <UFormField label="Resolution note" hint="Visible to the reporter in their feedback history">
               <UTextarea
@@ -452,7 +455,7 @@ const columns: TableColumn<Row>[] = [
               <UTextarea v-model="draft.triageNote" :rows="2" :maxlength="1000" class="w-full" @keydown="onSaveShortcut" />
             </UFormField>
             <UFormField label="Fix ref" hint="PR number or commit">
-              <UInput v-model="draft.fixRef" :maxlength="200" placeholder="#123" class="w-full" />
+              <UiInput v-model="draft.fixRef" :maxlength="200" placeholder="#123" class="w-full" />
             </UFormField>
           </div>
 

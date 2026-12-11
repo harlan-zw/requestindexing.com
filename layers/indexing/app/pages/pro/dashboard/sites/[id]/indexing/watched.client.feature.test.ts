@@ -54,8 +54,8 @@ async function mount() {
     props: ['disabled', 'type'],
     setup: (props, { slots }) => () => h('button', { type: props.type ?? 'button', disabled: props.disabled }, slots.default?.()),
   }))
-  app.component('UPopover', defineComponent({
-    setup: (_, { slots }) => () => h('div', [slots.default?.(), slots.content?.()]),
+  app.component('UiPopover', defineComponent({
+    setup: (_, { slots }) => () => h('div', [slots.default?.(), slots.panel?.()]),
   }))
   app.component('UButton', defineComponent({
     props: ['disabled', 'type'],

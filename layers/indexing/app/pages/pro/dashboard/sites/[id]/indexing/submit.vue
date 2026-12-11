@@ -256,23 +256,22 @@ const submissionsRoute = computed(() => expandProSiteRoute(proSiteFeatureManifes
             <h2 class="text-2xl font-strong text-default">
               Tell Google a page changed
             </h2>
-            <UPopover>
-              <UButton
+            <UiPopover>
+              <UiButton
                 icon="i-lucide-circle-help"
-                variant="ghost"
-                color="neutral"
+                purpose="quiet"
                 size="xs"
                 class="min-h-11 min-w-11 justify-center sm:min-h-8 sm:min-w-8"
                 aria-label="How Google submissions work"
               />
-              <template #content>
+              <template #panel>
                 <div class="max-w-xs space-y-2 p-3 text-sm text-muted">
                   <p>Sends one URL to Google's Indexing API. Google decides whether to crawl or index it.</p>
                   <p>Indexing status comes from the Search Console URL Inspection API on a schedule.</p>
                   <p>Each Site can send {{ GOOGLE_SUBMISSION_SITE_DAILY_LIMIT }} Submissions a day. Accepted URLs can be submitted again after 7 days.</p>
                 </div>
               </template>
-            </UPopover>
+            </UiPopover>
           </div>
           <!-- A warning, never a gate: the person decides which URLs to send.
                Evidence: GOOGLE-01 in VERIFIED-CLAIMS.md. -->
