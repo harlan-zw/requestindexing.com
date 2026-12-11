@@ -28,7 +28,7 @@ const parsedConnection = computed({
 })
 const engineSiteId = ref('s_engine')
 const hold = ref<SiteHoldReason | null>(null)
-const teamSiteUrls = ref<string[]>([])
+const teamSiteUrls = ref<string[] | null>([])
 const connectionError = ref<unknown>(null)
 const receiptError = ref<unknown>(null)
 const readStatus = ref('success')
@@ -507,6 +507,16 @@ describe('indexNow page', () => {
 
   it('asks for confirmation on a free-host mirror of a custom domain in the Team', async () => {
     teamSiteUrls.value = ['sc-domain:demo-app.com', 'https://demo-app.github.io/']
+    connectionData.value = { _tag: 'connected', host: 'demo-app.github.io', keyLocation: 'https://demo-app.github.io/abc12345.txt', verifiedAt: '2026-09-30T12:00:00.000Z' }
+    const host = mount()
+    await fill(host.querySelector('textarea')!, 'https://demo-app.github.io/new')
+    expect(host.querySelector('[data-testid="indexnow-preview-risk"]')).not.toBeNull()
+    expect(button(host, 'Submit URLs').disabled).toBe(true)
+    expect(automaticSwitch(host).disabled).toBe(true)
+  })
+
+  it('asks for confirmation on a free host while the owning Team roster is unknown', async () => {
+    teamSiteUrls.value = null
     connectionData.value = { _tag: 'connected', host: 'demo-app.github.io', keyLocation: 'https://demo-app.github.io/abc12345.txt', verifiedAt: '2026-09-30T12:00:00.000Z' }
     const host = mount()
     await fill(host.querySelector('textarea')!, 'https://demo-app.github.io/new')

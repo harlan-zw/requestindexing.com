@@ -5,7 +5,6 @@ import type { IndexNowHostHint, IndexNowSetupMethod } from '#layers/indexing/sha
 import { indexNowConfigureV1Schema, indexNowKeyV1Schema, indexNowSubmitV1Schema } from '@gscdump/contracts/v1/http'
 import { isGscdumpV1Error } from '@gscdump/sdk/v1'
 import { formatGroupedNumber } from '@nuxtseo/design-system/app/composables/formatting'
-import { assessIndexingSubmissionPreviewRisk } from '@nuxtseo/pro-shell/shared/preview-site'
 import { createReusableTemplate, useClipboard, useEventListener, useMounted } from '@vueuse/core'
 import { customAlphabet, nanoid } from 'nanoid'
 import { computed, nextTick, onMounted, ref, shallowRef, useId, watch } from 'vue'
@@ -36,6 +35,7 @@ import {
   resolveIndexNowSetupMethod,
   unsupportedHostNoticeForPlatform,
 } from '#layers/indexing/shared/indexnow-onboarding'
+import { assessSubmissionPreviewRisk } from '#layers/indexing/shared/submission-preview-risk'
 import { shouldTurnOnAutomaticSending } from '#layers/indexing/shared/submissions'
 import { AUTOMATIC_SENDING_COPY, describeEmptyReceipts, EMPTY_RECEIPTS_COPY, INDEXNOW_RECEIPT_LABELS, SUBMISSIONS_COPY } from '#layers/indexing/shared/submissions-copy'
 import { expandProSiteRoute, proSiteFeatureManifest } from '#layers/pro-features/shared/manifest'
@@ -118,7 +118,7 @@ const INDEXNOW_ENGINES = [
 ] as const
 
 const { siteId, gscdumpSiteId, site, hold } = useSite('IndexNow')
-const teamSiteUrls = useTeamSiteUrls()
+const teamSiteUrls = useTeamSiteUrls(() => site.value?.teamId)
 const engineId = computed(() => gscdumpSiteId.value ?? undefined)
 const gscdump = useProGscdump()
 const { isAdmin } = useCaller()
@@ -186,7 +186,7 @@ const changedUrlSample = computed(() => indexNowChangedUrlSample(sitemapChanges.
 const previewConfirmed = ref(false)
 const previewRisk = computed(() => {
   const host = setup.value?.host || site.value?.url || ''
-  return host ? assessIndexingSubmissionPreviewRisk({ url: host, teamSiteUrls: teamSiteUrls.value }) : null
+  return host ? assessSubmissionPreviewRisk(host, teamSiteUrls.value) : null
 })
 
 const showKeyForm = computed(() => Boolean(setup.value) && (setup.value?._tag === 'disconnected' || editingKey.value))
