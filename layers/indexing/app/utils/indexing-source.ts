@@ -36,8 +36,12 @@ export function shouldFetchSiteIndexing(site: Pick<RequestIndexingSiteRow, 'gscd
   return !site.hold || site.hold === 'size_pending'
 }
 
-/** A roster Site as the indexing sections address it. `id` and `ref` are both the route id. */
-export function toIndexingSite(site: RequestIndexingSiteRow): IndexingSite {
+/**
+ * A roster Site as the indexing sections address it. `id` and `ref` are both
+ * the route id. `teamSiteUrls` are the Team's other Sites: a free-host Site
+ * such as `*.github.io` is a preview only next to a custom domain there.
+ */
+export function toIndexingSite(site: RequestIndexingSiteRow, teamSiteUrls?: readonly string[]): IndexingSite {
   const url = site.url?.startsWith('sc-domain:') ? `https://${site.url.slice('sc-domain:'.length)}` : site.url
   return {
     id: site.id,
@@ -45,7 +49,7 @@ export function toIndexingSite(site: RequestIndexingSiteRow): IndexingSite {
     label: site.label,
     url,
     dataId: site.gscdumpSiteId,
-    preview: url ? detectPreviewSiteSignals({ url }).classification === 'likely_preview' : false,
+    preview: url ? detectPreviewSiteSignals({ url, teamSiteUrls }).classification === 'likely_preview' : false,
   }
 }
 

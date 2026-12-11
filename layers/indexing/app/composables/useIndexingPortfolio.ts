@@ -131,7 +131,12 @@ export function useIndexingPortfolio(roster: Awaited<ReturnType<typeof fetchSite
 
   // The fleet pages' IndexingSource: the app source plus the Portfolio
   // capabilities over these Sites.
-  provideIndexingSource(useRequestIndexingSource({ portfolio: () => sites.value.map(toIndexingSite) }))
+  provideIndexingSource(useRequestIndexingSource({
+    portfolio: () => {
+      const teamSiteUrls = sites.value.flatMap(site => site.url ? [site.url] : [])
+      return sites.value.map(site => toIndexingSite(site, teamSiteUrls))
+    },
+  }))
 
   return {
     sites,

@@ -118,6 +118,7 @@ const INDEXNOW_ENGINES = [
 ] as const
 
 const { siteId, gscdumpSiteId, site, hold } = useSite('IndexNow')
+const teamSiteUrls = useTeamSiteUrls()
 const engineId = computed(() => gscdumpSiteId.value ?? undefined)
 const gscdump = useProGscdump()
 const { isAdmin } = useCaller()
@@ -185,7 +186,7 @@ const changedUrlSample = computed(() => indexNowChangedUrlSample(sitemapChanges.
 const previewConfirmed = ref(false)
 const previewRisk = computed(() => {
   const host = setup.value?.host || site.value?.url || ''
-  return host ? assessIndexingSubmissionPreviewRisk({ url: host }) : null
+  return host ? assessIndexingSubmissionPreviewRisk({ url: host, teamSiteUrls: teamSiteUrls.value }) : null
 })
 
 const showKeyForm = computed(() => Boolean(setup.value) && (setup.value?._tag === 'disconnected' || editingKey.value))

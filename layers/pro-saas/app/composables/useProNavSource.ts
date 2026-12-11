@@ -11,7 +11,7 @@ import { provideProShellNavSource } from '@nuxtseo/pro-shell/app/composables/use
 import { ACCESS_ALLOWED, accessDenied } from '@nuxtseo/pro-shell/shared/access'
 import { readProFeatureFlags } from '#layers/pro-features/shared/manifest'
 import { callerCan } from '../../shared/policies/team-policy'
-import { proNavSiteRef, proShellSiteList, toProShellSite } from '../utils/pro-shell-sites'
+import { proNavSiteRef, proShellSiteList, teamSiteUrlsOf, toProShellSite } from '../utils/pro-shell-sites'
 
 /** COPY.md, Dashboard shell assets: the tooltip on an action the Team role refuses. */
 export const ACCESS_REFUSED = 'Your Team role does not allow this. Ask a Team admin.'
@@ -46,7 +46,7 @@ export function provideProNavSource(input: ProNavSourceInput): ProShellNavSource
       ? null
       : proShellSiteList(input.sites.value, input.routeSiteRef.value ? input.scopedSite.value : null)),
     groups: computed(() => []),
-    currentSite: computed(() => input.scopedSite.value && proNavSiteRef(input.scopedSite.value) ? toProShellSite(input.scopedSite.value) : null),
+    currentSite: computed(() => input.scopedSite.value && proNavSiteRef(input.scopedSite.value) ? toProShellSite(input.scopedSite.value, teamSiteUrlsOf(input.sites.value ?? [])) : null),
     routeSiteRef: input.routeSiteRef,
     user: computed(() => session.value?.user
       ? { name: session.value.user.name ?? null, avatarUrl: session.value.user.avatarUrl ?? null }

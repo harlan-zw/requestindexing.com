@@ -21,6 +21,7 @@ definePageMeta({
 // two channel pages below hold the actions. Each URL's own timeline is on the
 // URLs page, in the URL's detail.
 const { siteId, siteName, gscdumpSiteId, site } = useSite('Submissions')
+const teamSiteUrls = useTeamSiteUrls()
 const engineId = computed(() => gscdumpSiteId.value ?? undefined)
 const { isAdmin } = useCaller()
 const teamPolicy = useTeamPolicy(() => site.value?.teamId)
@@ -28,7 +29,7 @@ const canWrite = computed(() => isAdmin.value || teamPolicy.can('write-data'))
 
 const isPreviewSite = computed(() => {
   const url = site.value?.url || (siteName.value && siteName.value !== 'Site' ? `https://${siteName.value}/` : '')
-  return Boolean(url && detectPreviewSiteSignals({ url }).classification === 'likely_preview')
+  return Boolean(url && detectPreviewSiteSignals({ url, teamSiteUrls: teamSiteUrls.value }).classification === 'likely_preview')
 })
 
 const indexingSite = computed<IndexingSite | null>(() => siteId.value

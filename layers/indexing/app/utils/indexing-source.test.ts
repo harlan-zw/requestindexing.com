@@ -25,6 +25,12 @@ describe('toIndexingSite', () => {
     expect(toIndexingSite({ ...site, url }).preview).toBe(false)
   })
 
+  it('flags a free-host Site as preview next to a custom domain in the Team', () => {
+    const mirror = { ...site, url: 'https://demo-app.github.io/' }
+    expect(toIndexingSite(mirror, ['sc-domain:demo-app.com', 'https://demo-app.github.io/']).preview).toBe(true)
+    expect(toIndexingSite(mirror, ['https://demo-app.github.io/', 'https://other-app.pages.dev/']).preview).toBe(false)
+  })
+
   it('reads nothing for a Site with no Search Console link', () => {
     expect(toIndexingSite({ ...site, gscdumpSiteId: null }).dataId).toBeNull()
   })

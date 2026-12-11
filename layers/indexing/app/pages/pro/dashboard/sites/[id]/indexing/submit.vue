@@ -30,6 +30,7 @@ definePageMeta({
 // gscdump holds the grant, applies the limits and keeps the receipts
 // (gscdump.com ADR-0016); this page explains them.
 const { siteId, siteName, gscdumpSiteId, site } = useSite('Submit to Google')
+const teamSiteUrls = useTeamSiteUrls()
 const { isAdmin } = useCaller()
 const teamPolicy = useTeamPolicy(() => site.value?.teamId)
 const canWrite = computed(() => isAdmin.value || teamPolicy.can('write-data'))
@@ -80,7 +81,7 @@ const intentConfirmed = ref(false)
 const previewConfirmed = ref(false)
 const previewRisk = computed(() => {
   const targetUrl = url.value.trim() || site.value?.url || (siteName.value && siteName.value !== 'Site' ? `https://${siteName.value}/` : '')
-  return targetUrl ? assessIndexingSubmissionPreviewRisk({ url: targetUrl }) : null
+  return targetUrl ? assessIndexingSubmissionPreviewRisk({ url: targetUrl, teamSiteUrls: teamSiteUrls.value }) : null
 })
 watch(siteId, () => {
   previewConfirmed.value = false

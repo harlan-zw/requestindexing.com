@@ -32,14 +32,23 @@ export function toProShellSite(site: ProNavSite, teamSiteUrls?: readonly string[
 }
 
 /**
+ * The host or property of each roster Site. The preview checks read them as
+ * `teamSiteUrls`: a free host such as `*.github.io` is a mirror only next to a
+ * custom domain in the same Team.
+ */
+export function teamSiteUrlsOf(roster: readonly Pick<ProNavSite, 'domain' | 'url' | 'property'>[]): string[] {
+  return roster
+    .map(site => site.domain || site.url || site.property || null)
+    .filter((value): value is string => Boolean(value))
+}
+
+/**
  * The switcher list: the roster, plus the Site the layout read from the route
  * when the roster lacks it. An identity crumb that renders nothing is worse
  * than one that cannot switch.
  */
 export function proShellSiteList(roster: readonly ProNavSite[], routed: ProNavSite | null): ProShellSite[] {
-  const teamSiteUrls = roster
-    .map(site => site.domain || site.url || site.property || null)
-    .filter((value): value is string => Boolean(value))
+  const teamSiteUrls = teamSiteUrlsOf(roster)
   const sites = roster.map(site => toProShellSite(site, teamSiteUrls))
   if (!routed)
     return sites
