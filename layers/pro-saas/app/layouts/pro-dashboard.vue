@@ -28,6 +28,7 @@ import ProShellUserMenu from '@nuxtseo/pro-shell/app/components/ProShellUserMenu
 import { useProShellRoute } from '@nuxtseo/pro-shell/app/composables/useProShellRoute'
 import { useEventListener } from '@vueuse/core'
 import { fetchSites } from '~~/layers/core/app/composables/fetch'
+import { readProFeatureFlags } from '#layers/pro-features/shared/manifest'
 import { parseGscConnectReturn } from '#layers/pro-gsc/shared/gsc-grant'
 import { projectGscIntegrationState } from '#layers/pro-gsc/shared/gsc-integration-state'
 import { resolveGscConnection } from '#layers/pro-saas/shared/onboarding'
@@ -38,12 +39,13 @@ import { provideProNavSource } from '../composables/useProNavSource'
 import { useProUserMenu } from '../composables/useProUserMenu'
 import { getRecentClientErrors } from '../utils/client-error-buffer'
 import { shouldOpenFeedbackShortcut } from '../utils/feedback-shortcut'
-import { PRO_FLEET_COMMAND_GROUP } from '../utils/pro-command-palette'
+import { proFleetCommandGroup } from '../utils/pro-command-palette'
 import { proNavSiteRef } from '../utils/pro-shell-sites'
 
 const route = useRoute()
 const router = useRouter()
 const isDev = import.meta.dev
+const fleetCommandGroups = computed(() => [proFleetCommandGroup(readProFeatureFlags(useRuntimeConfig().public))])
 
 // Compact dashboard type, flat cards and tabular figures, as nuxtseo.com's
 // `ProDashboardShell` sets them. The class goes on `<html>` because the
@@ -271,7 +273,7 @@ function onPageError(error: unknown) {
     </template>
 
     <template #command-palette>
-      <ProShellCommandPalette site-commands :groups="[PRO_FLEET_COMMAND_GROUP]" :group-order="{ _tag: 'SiteGroupsFirst' }" />
+      <ProShellCommandPalette site-commands :groups="fleetCommandGroups" :group-order="{ _tag: 'SiteGroupsFirst' }" />
     </template>
 
     <!-- Sticky, so the Site crumb survives scrolling. `v-show`, never `v-if`:

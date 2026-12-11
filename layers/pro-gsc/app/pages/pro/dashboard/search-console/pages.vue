@@ -1,0 +1,129 @@
+<script setup lang="ts">
+import type { FleetDimensionDisplayRow } from '#layers/pro-gsc/app/components/fleet/ProFleetSearchConsoleDimensionTable.vue'
+import { deltaComparisonCaption } from '@nuxtseo/design-system/app/utils/metric-delta'
+import { SEARCH_CONSOLE } from '@nuxtseo/pro-search/shared/navigation'
+import { fetchSites } from '~~/layers/core/app/composables/fetch'
+import ProFleetSearchConsoleDimensionTable from '#layers/pro-gsc/app/components/fleet/ProFleetSearchConsoleDimensionTable.vue'
+import ProFleetSearchConsoleTabs from '#layers/pro-gsc/app/components/fleet/ProFleetSearchConsoleTabs.vue'
+import ProDateRangePicker from '#layers/pro-gsc/app/components/pro/ProDateRangePicker.vue'
+import { useFleetDimensionRollup } from '#layers/pro-gsc/app/composables/useFleetDimensionRollup'
+import { buildFleetScopeTooltip, formatFleetRangeLabel } from '#layers/pro-gsc/shared/fleet-search-console'
+import { mergeFleetPageRows } from '#layers/pro-gsc/shared/fleet-search-console-dimensions'
+
+definePageMeta({
+  layout: 'pro-dashboard',
+  title: SEARCH_CONSOLE.label,
+  icon: SEARCH_CONSOLE.icon,
+})
+useSeoMeta({ title: 'Search Console pages' })
+
+const { data, status: sitesStatus, error: sitesError, refresh: refreshSites } = await fetchSites()
+const rawSites = computed(() => data.value?.sites ?? null)
+
+const {
+  period,
+  compareMode,
+  stableData,
+  range,
+  dimensionSites,
+  payloads,
+  status,
+  retryAll,
+  retryFailed,
+} = useFleetDimensionRollup({
+  dimension: 'page',
+  scopedSites: rawSites,
+})
+
+const rows = computed<FleetDimensionDisplayRow[]>(() =>
+  mergeFleetPageRows(dimensionSites.value, payloads.value, {
+    compareEnabled: compareMode.value !== 'none',
+  }).map(row => ({
+    _tag: 'page',
+    ...row,
+    sortLabel: row.displayPath,
+    sortSite: row.site.hostname,
+    searchTargets: [row.displayPath, row.page, row.site.hostname],
+  })),
+)
+
+const rangeLabel = computed(() => formatFleetRangeLabel(range.value.start, range.value.end))
+const comparisonCaption = computed(() =>
+  deltaComparisonCaption(compareMode.value, range.value.days)?.label ?? null,
+)
+const scopeTooltip = computed(() => buildFleetScopeTooltip({
+  singleHostname: dimensionSites.value.length === 1 ? dimensionSites.value[0]?.hostname ?? null : null,
+  readyCount: status.value.readySites,
+  totalCount: status.value.totalSites,
+  compareCaption: comparisonCaption.value,
+}))
+</script>
+
+<template>
+  <div class="flex flex-col gap-3 tabular-nums">
+    <ProFleetSearchConsoleTabs />
+
+    <UiAlert v-if="sitesError" :animated="false" status="error" title="Could not load Sites">
+      <template #action>
+        <UiButton size="xs" purpose="secondary" @click="refreshSites()">
+          Retry
+        </UiButton>
+      </template>
+    </UiAlert>
+
+    <div v-else-if="sitesStatus === 'pending' && !data" class="space-y-4">
+      <UiFilterBarSkeleton :show-search="false" :show-filter="false" label="Loading page filters" />
+      <UiLoadingState :rows="3" />
+    </div>
+
+    <UiEmptyState
+      v-else-if="!dimensionSites.length"
+      :animated="false"
+      icon="google"
+      title="No Sites yet"
+      description="Connect a Google Search Console property to compare pages across your Sites."
+    >
+      <UiButton to="/pro/dashboard/sites/connect" purpose="cta" icon="add">
+        Connect a Site
+      </UiButton>
+    </UiEmptyState>
+
+    <template v-else>
+      <div class="flex flex-wrap items-center gap-2 sm:gap-3" role="toolbar" aria-label="Search Console page filters">
+        <ClientOnly>
+          <ProDateRangePicker
+            v-model:period="period"
+            v-model:compare-mode="compareMode"
+            v-model:stable-data="stableData"
+            :show-compare="true"
+            :show-stable="true"
+          />
+          <template #fallback>
+            <div class="h-11 sm:h-8 w-36 shrink-0 rounded-lg bg-muted animate-pulse" aria-hidden="true" />
+          </template>
+        </ClientOnly>
+        <UiHelpLabel
+          :text="rangeLabel"
+          tooltip-title="Report scope"
+          :tooltip="scopeTooltip"
+          class="text-sm text-muted"
+        />
+      </div>
+
+      <ProFleetSearchConsoleDimensionTable
+        :rows="rows"
+        :status="status"
+        dimension-label="Page"
+        item-label="pages"
+        table-label="Search Console pages across Sites"
+        search-placeholder="Filter pages or Sites"
+        empty-icon="file-text"
+        empty-title="No pages in this period"
+        empty-description="No Google Search pages recorded clicks or impressions in the selected window."
+        :show-site-column="dimensionSites.length > 1"
+        @retry-all="retryAll"
+        @retry-failed="retryFailed"
+      />
+    </template>
+  </div>
+</template>

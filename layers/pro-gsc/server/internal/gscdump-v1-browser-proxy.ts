@@ -72,6 +72,7 @@ const baseOperationEntries = [
  */
 const bingOperationEntries = [
   { surface: protocol.surfaces.partner, operation: protocol.surfaces.partner.operations.getSiteBingData },
+  { surface: protocol.surfaces.partner, operation: protocol.surfaces.partner.operations.getSiteBingDataTotals },
   { surface: protocol.surfaces.partner, operation: protocol.surfaces.partner.operations.getSiteBingConnection },
   { surface: protocol.surfaces.partner, operation: protocol.surfaces.partner.operations.verifySiteBingConnection },
   { surface: protocol.surfaces.partner, operation: protocol.surfaces.partner.operations.listSiteBingIndexingEvidence },
