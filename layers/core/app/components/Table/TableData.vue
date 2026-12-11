@@ -1,7 +1,7 @@
 <script lang="ts" setup generic="T extends object">
 import type { TableColumn } from '@nuxt/ui'
+import { get } from '@nuxt/ui/utils'
 import { useUrlSearchParams } from '@vueuse/core'
-import { get } from '#ui/utils'
 
 interface LegacyTableColumn {
   key: string
@@ -153,42 +153,48 @@ const tableUi = {
 
 <template>
   <div>
-    <template v-if="searchable || $slots.header">
-      <div class="flex justify-between">
+    <template v-if="searchable || filters.length > 1 || $slots.header">
+      <div class="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
         <slot name="header" />
-        <div v-if="searchable" class="flex items-center gap-5 mb-2">
-          <UiInput
-            v-model="q"
-            class="w-[300px]"
-            placeholder="Search..."
-            icon="i-heroicons-magnifying-glass"
-            autocomplete="off"
-          >
-            <template #trailing>
-              <UButton
-                v-show="q !== ''"
-                color="neutral"
-                variant="link"
-                icon="i-heroicons-x-mark"
-                @click="clearSearch"
-              />
-            </template>
-          </UiInput>
-        </div>
-        <div v-if="filters.length > 1" class="flex items-center gap-3 mb-3">
-          <UBadge
+        <UiInput
+          v-if="searchable"
+          v-model="q"
+          class="w-full min-w-0 sm:max-w-xs"
+          placeholder="Search..."
+          icon="i-heroicons-magnifying-glass"
+          autocomplete="off"
+        >
+          <template #trailing>
+            <UButton
+              v-show="q !== ''"
+              color="neutral"
+              variant="link"
+              icon="i-heroicons-x-mark"
+              @click="clearSearch"
+            />
+          </template>
+        </UiInput>
+        <div v-if="filters.length > 1" role="group" aria-label="Filters" class="flex min-w-0 flex-wrap items-center gap-2">
+          <UiTooltip
             v-for="item in filters"
             :key="item.key"
-            class="cursor-pointer rounded-full"
-            :color="filter === item.key ? 'success' : 'neutral'"
-            :variant="filter === item.key ? 'subtle' : 'soft'"
-            @click="toggleFilter(item.key)"
+            :text="item.description"
+            :disabled="!item.description"
           >
-            <UTooltip :text="item.description || ''" class="flex gap-1 items-center">
-              <UIcon v-if="item.special" name="i-heroicons-sparkles" class="size-4" />
+            <UiButton
+              type="button"
+              size="sm"
+              intensity="subtle"
+              :purpose="filter === item.key ? 'secondary' : 'quiet'"
+              :aria-label="item.label"
+              :aria-pressed="filter === item.key"
+              :icon="item.special ? 'i-heroicons-sparkles' : undefined"
+              class="min-h-11 sm:min-h-8"
+              @click="toggleFilter(item.key)"
+            >
               {{ item.label }} <span v-if="item.key === filter"> · {{ queriedRows.length }}</span>
-            </UTooltip>
-          </UBadge>
+            </UiButton>
+          </UiTooltip>
         </div>
       </div>
       <USeparator />

@@ -249,12 +249,14 @@ useSeoMeta({ title: 'Set up Request Indexing' })
             size="lg"
             block
             class="min-h-12"
+            label="Connect Google Search Console"
             data-testid="connect-gsc-btn"
           >
-            <span class="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-white" aria-hidden="true">
-              <UIcon name="i-logos-google-icon" class="size-4" />
-            </span>
-            Connect Google Search Console
+            <template #leading>
+              <span class="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-white" aria-hidden="true">
+                <UIcon name="i-logos-google-icon" class="size-4" />
+              </span>
+            </template>
           </UiButton>
         </template>
       </div>

@@ -83,9 +83,12 @@ async function mount() {
   app.component('UiCopyButton', defineComponent({ props: ['label', 'purpose'], setup: props => () => h('button', { 'data-testid': 'copy-setup-prompt', 'data-purpose': props.purpose }, props.label) }))
   app.component('UiButton', defineComponent({
     props: ['to', 'label', 'purpose', 'loading', 'disabled'],
-    setup: (props, { attrs, slots }) => () => props.to
-      ? h('a', { 'href': props.to, 'data-testid': attrs['data-testid'], 'data-purpose': props.purpose }, slots.default?.() ?? props.label)
-      : h('button', { 'type': 'button', 'data-testid': attrs['data-testid'], 'data-purpose': props.purpose, 'data-loading': props.loading ? 'true' : undefined, 'disabled': props.disabled, 'onClick': attrs.onClick as () => void }, slots.default?.() ?? props.label),
+    setup: (props, { attrs, slots }) => () => {
+      const content = [slots.leading?.(), slots.default?.() ?? props.label]
+      return props.to
+        ? h('a', { 'href': props.to, 'data-testid': attrs['data-testid'], 'data-purpose': props.purpose }, content)
+        : h('button', { 'type': 'button', 'data-testid': attrs['data-testid'], 'data-purpose': props.purpose, 'data-loading': props.loading ? 'true' : undefined, 'disabled': props.disabled, 'onClick': attrs.onClick as () => void }, content)
+    },
   }))
   app.component('UButton', defineComponent({
     props: ['to', 'label'],
