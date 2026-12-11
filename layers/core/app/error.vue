@@ -2,6 +2,7 @@
 import type { NuxtError } from '#app'
 import { MotionConfig } from 'motion-v'
 import { ConfigProvider } from 'reka-ui'
+import { useToastBugReporter } from '#layers/pro-saas/app/composables/useProFeedbackToast'
 
 const { error } = defineProps<{ error: NuxtError }>()
 
@@ -80,6 +81,7 @@ useHead({
 const useIdFunction = () => useId()
 const appConfig = useAppConfig()
 const toasterConfig = computed(() => typeof appConfig.toaster === 'object' && appConfig.toaster !== null ? appConfig.toaster : {})
+const reportToastBug = useToastBugReporter()
 const scrollBody = { padding: 0, margin: 0 } as const
 </script>
 
@@ -134,7 +136,7 @@ const scrollBody = { padding: 0, margin: 0 } as const
         </div>
       </UApp>
       <ClientOnly>
-        <UiToaster v-bind="toasterConfig" />
+        <UiToaster v-bind="toasterConfig" :report-bug="reportToastBug" />
       </ClientOnly>
     </MotionConfig>
   </ConfigProvider>

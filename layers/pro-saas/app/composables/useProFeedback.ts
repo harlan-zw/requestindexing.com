@@ -1,12 +1,14 @@
 // The dashboard's Send feedback drawer (`ProShellFeedbackDrawer`): one open
 // state for every place that opens it (the page header, the user menu), and
 // the submit adapter that posts a report to `/api/pro/feedback`.
-import type { FeedbackHistoryItem, FeedbackHistoryResponse, FeedbackIntent, FeedbackSubmitInput } from '@nuxtseo/pro-shell/shared/contracts'
+import type { FeedbackHistoryItem, FeedbackHistoryResponse, FeedbackSubmitInput } from '@nuxtseo/pro-shell/shared/contracts'
 import type { FeedbackHistoryAdapter, FeedbackHistoryResult, FeedbackSubmitAdapter, FeedbackSubmitResult } from '@nuxtseo/pro-shell/shared/feedback'
 import type { DashboardFeedbackWrite } from '#layers/pro-saas/server/utils/dashboard-feedback'
+import type { ProFeedbackOpenContext } from './useProFeedbackToast'
 import { countUnreadFeedbackUpdates } from '@nuxtseo/pro-shell/shared/feedback'
 import { useLocalStorage } from '@vueuse/core'
 import { readProErrorMessage } from '#layers/pro-saas/shared/errors'
+import { openProFeedbackState, registerProFeedbackDrawerHost, useProFeedbackState } from './useProFeedbackToast'
 
 export const FEEDBACK_HISTORY_SEEN_PREFIX = 'requestindexing:feedback-history-seen-v1'
 
@@ -14,28 +16,10 @@ export function feedbackHistorySeenKey(userId: string | number): string {
   return `${FEEDBACK_HISTORY_SEEN_PREFIX}:${userId}`
 }
 
-export interface ProFeedbackOpenContext {
-  readonly intent?: FeedbackIntent
-  readonly path?: string
-  readonly siteId?: string
-}
-
-interface ProFeedbackState {
-  open: boolean
-  intent: FeedbackIntent | undefined
-  path: string | undefined
-  siteId: string | undefined
-}
-
 const SENT: FeedbackSubmitResult = { _tag: 'Sent' }
 
 export function useProFeedback() {
-  const state = useState<ProFeedbackState>('pro:feedback', () => ({
-    open: false,
-    intent: undefined,
-    path: undefined,
-    siteId: undefined,
-  }))
+  const state = useProFeedbackState()
   const historyItems = useState<readonly FeedbackHistoryItem[]>('pro:feedback:items', () => [])
   const historyPrefetchedUserId = useState<string | null>('pro:feedback:prefetched-user', () => null)
   const proFetch = useProFetch()
@@ -53,12 +37,7 @@ export function useProFeedback() {
   })
 
   function open(context?: ProFeedbackOpenContext) {
-    state.value = {
-      open: true,
-      intent: context?.intent,
-      path: context?.path,
-      siteId: context?.siteId,
-    }
+    openProFeedbackState(state, context)
   }
 
   const submit: FeedbackSubmitAdapter = (input: FeedbackSubmitInput) =>
@@ -119,5 +98,6 @@ export function useProFeedback() {
     unreadCount,
     markHistorySeen,
     prefetchUnread,
+    registerDrawerHost: registerProFeedbackDrawerHost,
   }
 }
