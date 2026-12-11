@@ -362,27 +362,57 @@ export function hasBingTrafficSnapshot(
  * Anchoring preset periods to this date keeps comparisons aligned when Bing
  * reports 1 to 2 days behind UTC today.
  */
+const BING_ROLLING_PRESETS: ReadonlySet<string> = new Set(['7d', '28d', '3m', '6m', '12m'])
+const BING_PARTIAL_CALENDAR_PRESETS: ReadonlySet<string> = new Set(['this-week', 'this-month', 'this-quarter', 'this-year'])
+
 /**
- * Resolve a Bing reporting date range anchored to `anchorDate` while preserving
- * calendar preset boundaries (`last-month`, `this-month`, `this-week`, etc.)
- * and custom ranges.
+ * Resolve a Bing reporting date range. Rolling presets (`7d`, `28d`, `3m`, `6m`,
+ * `12m`) anchor to `anchorDate` so they end on the latest recorded Bing day.
+ * Calendar presets (`last-month`, `this-month`, `this-week`, etc.) resolve
+ * against the actual current UTC date so provider lag never shifts them into
+ * the wrong month, with in-progress presets capped to `anchorDate` when it
+ * falls inside the active period.
  */
 export function resolveFleetBingDateRange(
   period: Period,
   anchorDate: string | null,
+  now: Date = new Date(),
 ): DateRangeResult {
-  if (!anchorDate || isCustomPeriod(period))
+  if (isCustomPeriod(period))
     return periodToDateRange(period, { stableData: false })
-  const anchorMs = Date.parse(`${anchorDate}T12:00:00Z`)
-  if (!Number.isFinite(anchorMs))
-    return periodToDateRange(period, { stableData: false })
-  // `periodToDateRange(..., { stableData: false })` anchors `end` to `today - 1d`,
-  // so advancing `now` by 1 day pins rolling and partial calendar windows to `anchorDate`.
-  return periodToDateRange(period, {
+
+  if (BING_ROLLING_PRESETS.has(period)) {
+    const anchorMs = anchorDate ? Date.parse(`${anchorDate}T12:00:00Z`) : Number.NaN
+    if (Number.isFinite(anchorMs)) {
+      // `periodToDateRange(..., { stableData: false })` anchors `end` to `today - 1d`,
+      // so advancing `now` by 1 day pins rolling presets to `anchorDate`.
+      return periodToDateRange(period, {
+        stableData: false,
+        timezone: 'UTC',
+        now: new Date(anchorMs + DAY_MS),
+      })
+    }
+    return periodToDateRange(period, { stableData: false, timezone: 'UTC', now })
+  }
+
+  // Advance `now` by +1d because `periodToDateRange(..., { stableData: false })`
+  // computes `endIso = today - 1d`, keeping calendar boundaries on the actual UTC date.
+  const calendarRange = periodToDateRange(period, {
     stableData: false,
     timezone: 'UTC',
-    now: new Date(anchorMs + DAY_MS),
+    now: new Date(now.getTime() + DAY_MS),
   })
+
+  if (
+    anchorDate
+    && BING_PARTIAL_CALENDAR_PRESETS.has(period)
+    && anchorDate >= calendarRange.start
+    && anchorDate < calendarRange.end
+  ) {
+    return periodToDateRange(`custom:${calendarRange.start}:${anchorDate}`, { stableData: false })
+  }
+
+  return calendarRange
 }
 
 export function resolveFleetBingAnchorDate(
@@ -444,6 +474,31 @@ function fetchedCoversRange(
     return true
   const windows = Array.isArray(fetched) ? fetched : [fetched]
   return windows.some(win => win.startDate <= range.start && win.endDate >= range.end)
+}
+
+function fetchedOverlapsRange(
+  fetched: BingFetchDateWindow | readonly BingFetchDateWindow[] | null | undefined,
+  range: { start: string, end: string },
+): boolean {
+  if (!fetched)
+    return true
+  const windows = Array.isArray(fetched) ? fetched : [fetched]
+  if (!windows.length)
+    return false
+  return windows.some(win => win.startDate <= range.end && win.endDate >= range.start)
+}
+
+/** True when a Site's Bing provider bounds overlap `[start, end]` by at least one day. */
+export function bingSyncOverlapsWindow(
+  sync: BingDataV1['sync'] | null | undefined,
+  start: string,
+  end: string,
+): boolean {
+  if (!sync || sync._tag === 'missing')
+    return false
+  if (!sync.providerStartDate || !sync.providerEndDate)
+    return false
+  return sync.providerStartDate <= end && sync.providerEndDate >= start
 }
 
 /** True when a Site's Bing provider bounds cover `[start, end]` inclusively. */
@@ -628,6 +683,7 @@ export function aggregateFleetBingRollup(
   let errorCount = 0
   let delayedCount = 0
   let comparisonFailedCount = 0
+  let coveredCount = 0
   let clicks = 0
   let impressions = 0
   let prevClicks = 0
@@ -658,11 +714,16 @@ export function aggregateFleetBingRollup(
     if (payload.comparisonFailed)
       comparisonFailedCount++
     const siteFetched = payload.fetchedWindows ?? options.fetchedWindow
+    const overlapsCurrent = fetchedOverlapsRange(siteFetched, options.window)
+      && bingSyncOverlapsWindow(payload.sync, options.window.start, options.window.end)
     if (!fetchedCoversRange(siteFetched, options.window) || !bingSyncCoversWindow(payload.sync, options.window.start, options.window.end))
       allReadyCoverCurrent = false
-    const currentSlice = sliceBingTrafficWindow(payload.rows, options.window.start, options.window.end)
-    clicks += currentSlice.totals.clicks
-    impressions += currentSlice.totals.impressions
+    if (overlapsCurrent) {
+      coveredCount++
+      const currentSlice = sliceBingTrafficWindow(payload.rows, options.window.start, options.window.end)
+      clicks += currentSlice.totals.clicks
+      impressions += currentSlice.totals.impressions
+    }
     if (options.compareWindow) {
       if (!payload.comparisonFailed && bingCoversComparisonWindows(payload.sync, options.window, options.compareWindow, siteFetched)) {
         const prevSlice = sliceBingTrafficWindow(payload.rows, options.compareWindow.start, options.compareWindow.end)
@@ -679,9 +740,9 @@ export function aggregateFleetBingRollup(
   const partialCoverage = readyCount > 0 && !allReadyCoverCurrent
   const complete = collectingCount > 0 && readyCount === collectingCount && allReadyCoverCurrent
   const partial = readyCount > 0 && (readyCount < collectingCount || partialCoverage)
-  const canCompare = options.compareWindow !== null && readyCount > 0 && loadingCount === 0 && allReadyCoverCompare
+  const canCompare = options.compareWindow !== null && readyCount > 0 && coveredCount === readyCount && loadingCount === 0 && allReadyCoverCompare
 
-  if (collectingCount === 0 || loadingCount > 0 || readyCount === 0) {
+  if (collectingCount === 0 || loadingCount > 0 || readyCount === 0 || coveredCount === 0) {
     return {
       current: null,
       previous: null,
@@ -876,8 +937,27 @@ export function buildFleetBingSiteRows(
       }
     }
 
-    const currentSlice = sliceBingTrafficWindow(payload.rows, options.window.start, options.window.end)
     const siteFetched = payload.fetchedWindows ?? options.fetchedWindow
+    const overlapsCurrent = fetchedOverlapsRange(siteFetched, options.window)
+      && bingSyncOverlapsWindow(payload.sync, options.window.start, options.window.end)
+    if (!overlapsCurrent) {
+      return {
+        site,
+        status: 'ready',
+        setup: null,
+        current: null,
+        previous: null,
+        deltas: emptyDeltas(),
+        clicksSharePct: null,
+        impressionsSharePct: null,
+        sparkline: buildAllBingSparklines([]),
+        prevSparkline: buildAllBingSparklines([]),
+        freshness: resolveFleetBingFreshness(payload.sync, null, options.nowDate),
+        delayed: payload.sync?._tag === 'unavailable',
+      }
+    }
+
+    const currentSlice = sliceBingTrafficWindow(payload.rows, options.window.start, options.window.end)
     const canCompareSite = options.compareWindow !== null
       && !payload.comparisonFailed
       && bingCoversComparisonWindows(payload.sync, options.window, options.compareWindow, siteFetched)
