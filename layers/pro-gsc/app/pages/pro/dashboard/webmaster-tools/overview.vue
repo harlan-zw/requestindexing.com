@@ -154,13 +154,21 @@ const comparisonUnavailableNote = computed(() => {
   return !rollup.value.canCompare
 })
 
-const comparisonReadFailed = computed(() =>
-  compareMode.value !== 'none'
-  && rollup.value.loadingCount === 0
-  && rollup.value.readyCount > 0
-  && !selectedSiteRow.value
-  && rollup.value.comparisonFailedCount > 0,
-)
+const comparisonReadFailed = computed(() => {
+  if (compareMode.value === 'none' || rollup.value.loadingCount > 0 || rollup.value.readyCount === 0)
+    return false
+  if (selectedSiteRow.value)
+    return Boolean(payloads.value.get(selectedSiteRow.value.site.id)?.comparisonFailed)
+  return rollup.value.comparisonFailedCount > 0
+})
+
+const activeRangeUncovered = computed(() => {
+  if (rollup.value.readyCount === 0)
+    return false
+  if (selectedSiteRow.value)
+    return selectedSiteRow.value.current === null
+  return rollup.value.loadingCount === 0 && rollup.value.current === null
+})
 
 const scopeNote = computed(() => {
   const notes: string[] = []
@@ -402,6 +410,12 @@ const clickShareSegments = computed<SegmentedBarItem[]>(() => {
       </UiSummaryStrip>
 
       <UiSummaryStrip
+        v-else-if="activeRangeUncovered"
+        status="info"
+        title="No Bing data recorded for these dates."
+      />
+
+      <UiSummaryStrip
         v-else-if="rollup.delayedCount > 0"
         status="warning"
         :title="rollup.delayedCount === 1
@@ -412,9 +426,7 @@ const clickShareSegments = computed<SegmentedBarItem[]>(() => {
       <UiSummaryStrip
         v-else-if="rollup.partialCoverage && !selectedSiteRow && !isPrimaryLoading"
         status="info"
-        :title="rollup.current === null
-          ? 'No Bing data recorded for these dates.'
-          : 'Partial Bing coverage. The trend plots only dates shared by every ready linked Site.'"
+        title="Partial Bing coverage. The trend plots only dates shared by every ready linked Site."
       />
 
       <UiSummaryStrip

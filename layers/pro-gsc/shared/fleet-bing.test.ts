@@ -13,6 +13,7 @@ import {
   aggregateFleetBingRollup,
   bingCoversComparisonWindows,
   bingSyncCoversWindow,
+  bingWindowHasSharedCoverage,
   buildFleetBingIndexingSiteRows,
   buildFleetBingScopeTooltip,
   buildFleetBingSiteRows,
@@ -382,5 +383,71 @@ describe('fleet-bing', () => {
     expect(rows[0]!.status).toBe('ready')
     expect(rows[0]!.current).toBeNull()
     expect(rows[0]!.clicksSharePct).toBeNull()
+  })
+
+  it('treats completed empty Bing syncs as ready and rejects disjoint provider/fetch coverage', () => {
+    const a = makeSite('site_a', 'alpha.example.com')
+    const b = makeSite('site_b', 'beta.example.com')
+    const bingStates = new Map<string, BingSiteStateV1>([
+      ['site_a', makeCollectingState()],
+      ['site_b', makeCollectingState()],
+    ])
+    const emptySync = {
+      _tag: 'ready' as const,
+      observedAt: '2026-12-10T00:00:00Z',
+      providerStartDate: null,
+      providerEndDate: null,
+    }
+    const neverSynced = {
+      _tag: 'unavailable' as const,
+      observedAt: null,
+      lastAttemptAt: '2026-12-10T00:00:00Z',
+      reason: 'rate-limited',
+      providerStartDate: null,
+      providerEndDate: null,
+    }
+
+    const dimPayloads = new Map<string, FleetBingDimensionPayload>([
+      ['site_a', { status: 'ready', sync: emptySync, rows: [], error: null }],
+      ['site_b', { status: 'ready', sync: neverSynced, rows: [], error: null }],
+    ])
+    const dimStatus = summarizeFleetBingDimensionStatus([a, b], [a, b], dimPayloads)
+    expect(dimStatus.readySites).toBe(1)
+    expect(dimStatus.awaitingSites).toBe(1)
+
+    const disjointSync = {
+      _tag: 'ready' as const,
+      observedAt: '2026-12-01T00:00:00Z',
+      providerStartDate: '2026-11-01',
+      providerEndDate: '2026-11-10',
+    }
+    expect(bingWindowHasSharedCoverage(
+      disjointSync,
+      [{ startDate: '2026-11-20', endDate: '2026-11-30' }],
+      { start: '2026-11-01', end: '2026-11-30' },
+    )).toBe(false)
+
+    const trafficPayloads = new Map<string, FleetBingTrafficPayload>([
+      ['site_a', {
+        status: 'ready',
+        sync: disjointSync,
+        rows: [],
+        fetchedWindows: [{ startDate: '2026-11-20', endDate: '2026-11-30' }],
+        error: null,
+      }],
+    ])
+    const rollup = aggregateFleetBingRollup([a], new Set(['site_a']), trafficPayloads, {
+      window: { start: '2026-11-01', end: '2026-11-30' },
+      compareWindow: null,
+    })
+    expect(rollup.readyCount).toBe(1)
+    expect(rollup.current).toBeNull()
+    const rows = buildFleetBingSiteRows([a], bingStates, trafficPayloads, {
+      window: { start: '2026-11-01', end: '2026-11-30' },
+      compareWindow: null,
+      fleetTotals: rollup.current,
+    })
+    expect(rows[0]!.status).toBe('ready')
+    expect(rows[0]!.current).toBeNull()
   })
 })
