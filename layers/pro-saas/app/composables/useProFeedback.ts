@@ -2,7 +2,7 @@
 // state for every place that opens it (the page header, the user menu), and
 // the submit adapter that posts a report to `/api/pro/feedback`.
 import type { FeedbackHistoryItem, FeedbackHistoryResponse, FeedbackSubmitInput } from '@nuxtseo/pro-shell/shared/contracts'
-import type { FeedbackHistoryAdapter, FeedbackHistoryResult, FeedbackSubmitAdapter, FeedbackSubmitResult } from '@nuxtseo/pro-shell/shared/feedback'
+import type { FeedbackDrawerContext, FeedbackHistoryAdapter, FeedbackHistoryResult, FeedbackSubmitAdapter, FeedbackSubmitResult } from '@nuxtseo/pro-shell/shared/feedback'
 import type { DashboardFeedbackWrite } from '#layers/pro-saas/server/utils/dashboard-feedback'
 import type { ProFeedbackOpenContext } from './useProFeedbackToast'
 import { countUnreadFeedbackUpdates } from '@nuxtseo/pro-shell/shared/feedback'
@@ -86,12 +86,29 @@ export function useProFeedback() {
     get: () => state.value.open,
     set: (value: boolean) => { state.value = { ...state.value, open: value } },
   })
+  const intent = computed(() => state.value.intent)
+  const path = computed(() => state.value.path)
+  const siteId = computed(() => state.value.siteId)
+  const openCount = computed(() => state.value.openCount)
+
+  function resolveContext(fallback: { readonly path: string, readonly siteId?: string }): FeedbackDrawerContext {
+    // Track openCount so repeat open() calls with unchanged fields still yield a
+    // fresh FeedbackDrawerContext reference for ProShellFeedbackDrawer's watcher.
+    void openCount.value
+    const resolvedSiteId = siteId.value ?? fallback.siteId
+    return {
+      path: path.value ?? fallback.path,
+      intent: intent.value,
+      ...(resolvedSiteId ? { siteId: resolvedSiteId } : {}),
+    }
+  }
 
   return {
     isOpen,
-    intent: computed(() => state.value.intent),
-    path: computed(() => state.value.path),
-    siteId: computed(() => state.value.siteId),
+    intent,
+    path,
+    siteId,
+    resolveContext,
     open,
     submit,
     loadHistory,

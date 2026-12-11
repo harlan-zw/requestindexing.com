@@ -45,15 +45,16 @@ useSchemaOrg([
 
 <template>
   <div>
-    <UPageSection
+    <UPageHero
+      as="section"
+      title="Indexing guides"
       description="Check why pages are not indexed, request indexing in Search Console, set up IndexNow, and use the Google Indexing API where supported."
-      :ui="{ container: 'max-w-7xl', title: 'font-title' }"
+      :ui="{
+        container: 'max-w-7xl py-16 sm:py-24 lg:py-32 gap-8 sm:gap-16',
+        title: 'font-title text-3xl sm:text-4xl lg:text-5xl',
+        description: 'text-base sm:text-lg',
+      }"
     >
-      <template #title>
-        <h1 class="font-title">
-          Indexing guides
-        </h1>
-      </template>
       <UPageGrid>
         <UPageCard
           v-for="guide in guides"
@@ -73,6 +74,6 @@ useSchemaOrg([
           </template>
         </UPageCard>
       </UPageGrid>
-    </UPageSection>
+    </UPageHero>
   </div>
 </template>

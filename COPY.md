@@ -648,7 +648,7 @@ the Site list is empty, it sends the reader back to this tab. It shows the Site 
 for the reader to choose a Site, even from a list of one: gscdump can hold its own Site for the
 same property. It reads saved URL Inspection verdicts by Site ID and never requests a fresh
 inspection. If a step fails twice, it reports a
-paper cut to gscdump (`gscdump papercut` or the `submit-feedback` tool), then says what blocked.
+paper cut to gscdump (`gscdump feedback submit` or the `submit-feedback` tool), then says what blocked.
 
 ## Developers assets
 

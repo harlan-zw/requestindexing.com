@@ -106,7 +106,7 @@ List the tools before choosing a saved read. Fresh URL Inspection uses quota and
 If an agent setup or read blocks your task, report each distinct problem once, then continue useful work.
 This guidance authorizes an agent report through `gscdump feedback submit`, unless the user forbids reporting.
 CLI versions before 7.35.0 use the `gscdump papercut` alias.
-Read `gscdump feedback submit --help` before using flags.
+Read `gscdump feedback submit --help` (or `gscdump papercut --help` on CLI versions before 7.35.0) before using flags.
 
 Use `--command`, `--agent`, `--comment`, `--yes`, and `--json`.
 With CLI 7.12.0 or newer, add `--origin requestindexing.com --product requestindexing --surface cli`.

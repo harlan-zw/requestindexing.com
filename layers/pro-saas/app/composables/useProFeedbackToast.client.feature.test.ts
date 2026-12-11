@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, createApp, defineComponent, h, nextTick, ref, watch } from 'vue'
+import { sanitizeClientErrorEntries } from '../../shared/client-diagnostics'
 import { clearClientErrors, getRecentClientErrors } from '../utils/client-error-buffer'
 import { useProFeedback } from './useProFeedback'
 import {
@@ -69,7 +70,7 @@ describe('formatToastBugDiagnostic', () => {
     [
       'joins title and description',
       { title: 'Sync failed', description: 'Google returned 503.' },
-      'Sync failed: Google returned 503.',
+      'Sync failed | Google returned 503.',
     ],
     [
       'keeps title alone when description is missing or blank',
@@ -92,7 +93,7 @@ describe('formatToastBugDiagnostic', () => {
         title: 'Failed on https://alice:pw@requestindexing.com/pro?token=secret',
         description: 'Retry for bob@example.com with gsc_live_123456',
       },
-      'Failed on https://requestindexing.com/pro: Retry for [redacted] with [redacted]',
+      'Failed on https://requestindexing.com/pro | Retry for [redacted] with [redacted]',
     ],
     [
       'sanitizes a trailing secret key-value in the title without eating the separator',
@@ -100,7 +101,23 @@ describe('formatToastBugDiagnostic', () => {
         title: 'Rejected token=abc123',
         description: 'Sign in again.',
       },
-      'Rejected token=[redacted]: Sign in again.',
+      'Rejected token=[redacted] | Sign in again.',
+    ],
+    [
+      'preserves description when title ends with a secret keyword and still redacts real secrets',
+      {
+        title: 'Refresh token',
+        description: 'Data not found',
+      },
+      'Refresh token | Data not found',
+    ],
+    [
+      'redacts real secret key-values inside title and description while keeping both segments',
+      {
+        title: 'Refresh token api_key=xyz',
+        description: 'Check password=topsecret before retry',
+      },
+      'Refresh token api_key=[redacted] | Check password=[redacted] before retry',
     ],
   ])('%s', (_label, input, expected) => {
     expect(formatToastBugDiagnostic(input)).toBe(expected)
@@ -136,12 +153,67 @@ describe('useToastBugReporter', () => {
     })
 
     expect(getRecentClientErrors()).toEqual([
-      '[toast] Sync failed for [redacted]: GET https://requestindexing.com/api/pro/sites failed',
+      '[toast] Sync failed for [redacted] | GET https://requestindexing.com/api/pro/sites failed',
     ])
     expect(feedback.isOpen.value).toBe(true)
     expect(feedback.intent.value).toBe('bug')
     expect(feedback.path.value).toBeUndefined()
     expect(feedback.siteId.value).toBeUndefined()
+  })
+
+  it.each([
+    ['Refresh token', 'Data not found'],
+    ['Reset password', 'Link expired'],
+    ['Rotate secret', 'Try again'],
+    ['Invalid api_key', 'Missing scope'],
+  ])('does not falsely redact the description when the toast title ends with %s', (title, description) => {
+    mountSetup(() => registerProFeedbackDrawerHost())
+    const { result: reporter } = mountSetup(() => useToastBugReporter())
+
+    reporter.value!({ title, description })
+
+    const recorded = getRecentClientErrors()
+    expect(recorded).toEqual([`[toast] ${title} | ${description}`])
+    expect(sanitizeClientErrorEntries(recorded)).toEqual(recorded)
+  })
+
+  it('produces a fresh drawer context reference when Report bug is clicked while the drawer is already open', async () => {
+    mountSetup(() => registerProFeedbackDrawerHost())
+    const { result: feedback } = mountSetup(() => useProFeedback())
+    const { result: reporter } = mountSetup(() => useToastBugReporter())
+
+    const drawerContext = computed(() => feedback.resolveContext({ path: '/pro/dashboard', siteId: 'site_1' }))
+    const observedContexts: Array<{ intent?: string, errors: string[] }> = []
+
+    mountSetup(() => {
+      watch([feedback.isOpen, drawerContext], ([isOpen, nextContext], prev) => {
+        if (!isOpen)
+          return
+        const [wasOpen, prevContext] = prev ?? []
+        if (wasOpen && nextContext === prevContext)
+          return
+        observedContexts.push({ intent: nextContext.intent, errors: getRecentClientErrors() })
+      }, { immediate: true })
+    })
+
+    // First toast opens the drawer with bug intent.
+    reporter.value!({ title: 'Sync failed', description: 'Timeout' })
+    await nextTick()
+    const firstContext = drawerContext.value
+    expect(firstContext).toEqual({ path: '/pro/dashboard', intent: 'bug', siteId: 'site_1' })
+    expect(observedContexts).toEqual([
+      { intent: 'bug', errors: ['[toast] Sync failed | Timeout'] },
+    ])
+
+    // Second toast while the drawer is already open on bug intent must still yield a fresh context reference.
+    reporter.value!({ title: 'Refresh token', description: 'Data not found' })
+    await nextTick()
+    expect(drawerContext.value).not.toBe(firstContext)
+    expect(drawerContext.value).toEqual({ path: '/pro/dashboard', intent: 'bug', siteId: 'site_1' })
+    expect(observedContexts).toEqual([
+      { intent: 'bug', errors: ['[toast] Sync failed | Timeout'] },
+      { intent: 'bug', errors: ['[toast] Sync failed | Timeout', '[toast] Refresh token | Data not found'] },
+    ])
   })
 
   it('opens the feedback drawer with bug intent without pushing an empty client error when toast text is blank', () => {
