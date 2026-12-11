@@ -168,6 +168,7 @@ provide('refreshSite', refreshSiteLookup)
 // source and the drawer so marking History seen clears the unread dot without
 // waiting for a reload.
 const feedback = useProFeedback()
+feedback.registerDrawerHost()
 const feedbackOpen = feedback.isOpen
 const feedbackContext = computed<FeedbackDrawerContext>(() => {
   const siteId = feedback.siteId.value ?? (routeSiteId.value ? (site.value?.publicId ?? routeSiteId.value) : undefined)
