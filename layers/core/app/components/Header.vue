@@ -215,10 +215,10 @@ const authDropdownItems = computed(() => {
           </UButton>
           <!-- Under 375px the label collapses to an icon so the call to action and
                the menu toggle both fit. The label stays as the accessible name. -->
-          <UButton to="/pro/onboarding" external rel="noopener" color="primary" variant="solid" class="max-lg:min-h-11 max-[375px]:min-w-11 max-[375px]:justify-center">
+          <UiButton to="/pro/onboarding" external rel="noopener" purpose="cta" intensity="subtle" class="max-lg:min-h-11 max-[375px]:min-w-11 max-[375px]:justify-center">
             <UIcon name="next" class="hidden size-5 max-[375px]:block" />
             <span class="max-[375px]:sr-only">Get started</span>
-          </UButton>
+          </UiButton>
         </template>
         <template v-else>
           <UDropdownMenu :items="authDropdownItems" class="flex items-center">

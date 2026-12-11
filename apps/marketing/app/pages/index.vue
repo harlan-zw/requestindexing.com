@@ -239,15 +239,15 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
 
               <div class="flex flex-wrap items-center justify-center gap-3 sm:gap-4 lg:justify-start">
                 <template v-if="!loggedIn">
-                  <UButton to="/pro/onboarding" external rel="noopener" size="xl" color="primary" trailing-icon="i-heroicons-arrow-right">
+                  <UiButton to="/pro/onboarding" external rel="noopener" size="xl" purpose="cta" intensity="subtle" trailing-icon="i-heroicons-arrow-right">
                     <span>Get started<span class="hidden sm:inline"> free</span></span>
-                  </UButton>
+                  </UiButton>
                 </template>
                 <template v-else>
-                  <UButton to="/pro/dashboard" size="xl" color="primary">
+                  <UiButton to="/pro/dashboard" size="xl" purpose="cta" intensity="subtle">
                     <UAvatar :src="user?.avatarUrl || undefined" :alt="user?.name || user?.email || 'Account'" size="xs" />
                     Dashboard
-                  </UButton>
+                  </UiButton>
                 </template>
                 <UButton size="xl" variant="ghost" color="neutral" icon="i-heroicons-magnifying-glass" to="/tools/google-indexing-checker">
                   Check one URL free

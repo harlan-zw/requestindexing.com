@@ -241,21 +241,21 @@ useSeoMeta({ title: 'Set up Request Indexing' })
           <ProGscConsentPreview :scope-missing="gsc._tag === 'ScopeMissing'" />
           <!-- Google's sign-in branding: the full-colour G sits on white, so it
                keeps its colours on the primary button. -->
-          <UButton
+          <UiButton
             :to="gscConnectUrl"
             external
+            purpose="cta"
+            intensity="subtle"
             size="lg"
             block
             class="min-h-12"
-            label="Connect Google Search Console"
             data-testid="connect-gsc-btn"
           >
-            <template #leading>
-              <span class="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-white" aria-hidden="true">
-                <UIcon name="i-logos-google-icon" class="size-4" />
-              </span>
-            </template>
-          </UButton>
+            <span class="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-white" aria-hidden="true">
+              <UIcon name="i-logos-google-icon" class="size-4" />
+            </span>
+            Connect Google Search Console
+          </UiButton>
         </template>
       </div>
 

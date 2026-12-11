@@ -269,16 +269,20 @@ onMounted(() => {
           </p>
         </div>
 
-        <UButton
-          type="submit"
-          size="lg"
-          color="primary"
-          class="min-h-11 w-full justify-center sm:w-auto"
-          :disabled="loading || (inputMode === 'urls' ? !urlsInput.trim() : !sitemapInput.trim())"
-          :loading="loading"
-        >
-          Check {{ inputMode === 'sitemap' ? 'sitemap' : 'URLs' }}
-        </UButton>
+        <div class="w-full sm:w-fit">
+          <UiButton
+            type="submit"
+            size="lg"
+            purpose="cta"
+            intensity="subtle"
+            block
+            class="min-h-11 justify-center"
+            :disabled="loading || (inputMode === 'urls' ? !urlsInput.trim() : !sitemapInput.trim())"
+            :loading="loading"
+          >
+            Check {{ inputMode === 'sitemap' ? 'sitemap' : 'URLs' }}
+          </UiButton>
+        </div>
       </form>
     </ToolsToolInputGlow>
 

@@ -72,17 +72,21 @@ async function mount() {
       return () => h(Suspense, null, { default: () => h(Onboarding) })
     },
   })
-  for (const name of ['ProAlert', 'ProGscScopeMissingAlert', 'ProGscConnectReturnAlert', 'ULink', 'UIcon', 'UiIcon', 'UAvatar', 'UFormField', 'UiSelect', 'UiStatusBadge', 'UiFavicon', 'ProSiteAddForm', 'ProSetupExample', 'ProSetupExitFeedback', 'ProOnboardingAnswers'])
+  for (const name of ['ProAlert', 'ProGscScopeMissingAlert', 'ProGscConnectReturnAlert', 'ULink', 'UiIcon', 'UAvatar', 'UFormField', 'UiSelect', 'UiStatusBadge', 'UiFavicon', 'ProSiteAddForm', 'ProSetupExample', 'ProSetupExitFeedback', 'ProOnboardingAnswers'])
     app.component(name, defineComponent({ render: () => null }))
+  app.component('UIcon', defineComponent({ props: ['name'], setup: props => () => h('span', { 'data-icon': props.name }) }))
   app.component('UiWizardProgress', defineComponent({ render: () => null }))
   app.component('ProOnboardingAgentStep', ProOnboardingAgentStep)
   app.component('ProGscConsentPreview', ProGscConsentPreview)
   app.component('ProAboutYouHandoff', ProAboutYouHandoff)
   // Each action reports its purpose, so a test can count the solid buttons.
   app.component('UiCopyButton', defineComponent({ props: ['label', 'purpose'], setup: props => () => h('button', { 'data-testid': 'copy-setup-prompt', 'data-purpose': props.purpose }, props.label) }))
-  app.component('UiButton', defineComponent({ props: ['to', 'label', 'purpose', 'loading', 'disabled'], setup: (props, { attrs }) => () => props.to ? h('a', { 'href': props.to, 'data-purpose': props.purpose }, props.label) : h('button', { 'type': 'button', 'data-testid': attrs['data-testid'], 'data-purpose': props.purpose, 'data-loading': props.loading ? 'true' : undefined, 'disabled': props.disabled, 'onClick': attrs.onClick as () => void }, props.label) }))
-  // The Connect action is the step's only way forward, so the stub keeps its
-  // test id and link for the assertions below.
+  app.component('UiButton', defineComponent({
+    props: ['to', 'label', 'purpose', 'loading', 'disabled'],
+    setup: (props, { attrs, slots }) => () => props.to
+      ? h('a', { 'href': props.to, 'data-testid': attrs['data-testid'], 'data-purpose': props.purpose }, slots.default?.() ?? props.label)
+      : h('button', { 'type': 'button', 'data-testid': attrs['data-testid'], 'data-purpose': props.purpose, 'data-loading': props.loading ? 'true' : undefined, 'disabled': props.disabled, 'onClick': attrs.onClick as () => void }, slots.default?.() ?? props.label),
+  }))
   app.component('UButton', defineComponent({
     props: ['to', 'label'],
     setup: (props, { attrs }) => () => props.to ? h('a', { 'href': props.to, 'data-testid': attrs['data-testid'] }, props.label) : null,
@@ -180,8 +184,11 @@ it('offers no Skip on Connect Google, so a new account can only connect', async 
   route.query = { step: 'connect' }
   session.value = { hasSites: false, gscdumpConnected: false }
   const host = await mount()
-  expect(host.querySelector('[data-testid="connect-gsc-btn"]')?.getAttribute('href'))
+  const connect = host.querySelector('[data-testid="connect-gsc-btn"]')
+  expect(connect?.getAttribute('href'))
     .toBe('/auth/integrations/gsc/connect?scope=read&returnTo=%2Fpro%2Fdashboard%2Fonboarding%3Fstep%3Dsites')
+  expect(connect?.textContent?.trim()).toBe('Connect Google Search Console')
+  expect(connect?.querySelector('[data-icon="i-logos-google-icon"]')).not.toBeNull()
   expect(host.querySelector('[data-testid="step-skip"]')).toBeNull()
   expect(host.querySelector('[data-testid="step-next"]')).toBeNull()
   route.query = { step: 'sync' }

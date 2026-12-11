@@ -28,9 +28,8 @@ function mount(url?: string) {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const app = createApp(ToolInspectionCta as Parameters<typeof createApp>[0], { url })
-  // `UButton` and `UIcon` are Nuxt UI components in the real app. Render the
-  // link `UButton` renders for `to`, so the assertion is about href and label.
-  app.component('UButton', defineComponent({
+  // Render the shared button as a link when it receives a destination.
+  app.component('UiButton', defineComponent({
     props: { to: String },
     setup: (props, { attrs, slots }) => () => props.to ? h('a', { ...attrs, href: props.to }, slots.default?.()) : h('button', attrs, slots.default?.()),
   }))
