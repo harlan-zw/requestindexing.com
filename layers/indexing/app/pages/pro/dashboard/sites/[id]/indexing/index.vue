@@ -493,12 +493,6 @@ const funnelSteps = computed<FunnelStep[]>(() => {
     tooltip: `${step.countLabel}. ${funnelStageDescriptions[step.id]}`,
   }))
 })
-const largestFunnelLoss = computed(() => {
-  const model = overviewModel.value
-  return model?._tag === 'diagnosis' && model.stages._tag === 'available'
-    ? model.stages.largestLoss
-    : null
-})
 const funnelUnavailableReason = computed(() => {
   const model = overviewModel.value
   if (model?._tag !== 'diagnosis' || model.stages._tag === 'available')
@@ -941,10 +935,6 @@ const overviewErrorAction = computed(() => overviewErrorView.value?.actionLabel 
                 scale="neutral"
                 aria-label="Indexing funnel stages"
               />
-              <p v-if="largestFunnelLoss" class="mt-2 text-sm text-muted">
-                {{ largestFunnelLoss.count.toLocaleString() }} of {{ overviewModel.scope.inspected.toLocaleString() }} inspected URLs stop between
-                {{ largestFunnelLoss.from.toLowerCase() }} and {{ largestFunnelLoss.to.toLowerCase() }}.
-              </p>
             </div>
             <p
               v-else-if="funnelUnavailableReason"

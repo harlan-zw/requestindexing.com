@@ -74,12 +74,14 @@ export function refusalMessage(refusal: EntitlementRefusal): string {
 export interface MeterRow {
   key: 'sites' | 'preserved_rows' | 'url_inspections'
   label: string
+  /** Optional contextual help shown behind a (?) tooltip on the meter label. */
+  help?: string
   /** The count as the page prints it, for example `2 of 3`. */
   value: string
   /** Share of the allowance used, 0 to 100, or null when there is no cap or no count. */
   percent: number | null
   full: boolean
-  detail: string
+  detail: string | null
 }
 
 function percentOf(used: number, allowance: number): number {
@@ -101,12 +103,13 @@ export function meterRows(entitlements: MeteredEntitlements): MeterRow[] {
       full: sitesLeft === 0,
       detail: sitesLeft === 0
         ? `Your Free allowance is full. ${SITES_FULL}`
-        : `${count(sitesLeft)} more ${sitesLeft === 1 ? 'Site fits' : 'Sites fit'} your Free allowance.`,
+        : null,
     },
     preservedRows.used === null
       ? {
           key: 'preserved_rows',
           label: 'Preserved rows',
+          help: 'Search Console rows kept for your Sites.',
           value: 'Not counted yet',
           percent: null,
           full: false,
@@ -115,10 +118,11 @@ export function meterRows(entitlements: MeteredEntitlements): MeterRow[] {
       : {
           key: 'preserved_rows',
           label: 'Preserved rows',
+          help: 'Search Console rows kept for your Sites.',
           value: `${count(preservedRows.used)} of ${count(preservedRows.allowance)}`,
           percent: percentOf(preservedRows.used, preservedRows.allowance),
           full: preservedRows.used >= preservedRows.allowance,
-          detail: 'Search Console rows kept for your Sites.',
+          detail: null,
         },
     urlInspections.allowance === null
       ? {

@@ -146,12 +146,9 @@ useSeoMeta({
 <template>
   <div data-testid="login-page">
     <div class="mb-6">
-      <h1 class="text-3xl font-semibold tracking-tight text-highlighted leading-[1.1] mb-3">
+      <h1 class="text-3xl font-semibold tracking-tight text-highlighted leading-[1.1]">
         Welcome back
       </h1>
-      <p class="text-muted text-sm leading-relaxed">
-        Sign in to your dashboard.
-      </p>
     </div>
 
     <ProAlert

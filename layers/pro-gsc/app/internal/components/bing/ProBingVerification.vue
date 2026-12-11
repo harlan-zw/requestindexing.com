@@ -76,13 +76,10 @@ function checkVerification() {
 
 <template>
   <section data-testid="bing-verification" class="space-y-6 py-2">
-    <header class="space-y-2">
+    <header>
       <h2 class="text-xl font-semibold text-highlighted">
         Verify {{ host }} in Bing
       </h2>
-      <p class="max-w-2xl text-base text-muted">
-        Bing knows about this Site. Add this CNAME record to your DNS, then check verification.
-      </p>
     </header>
 
     <div class="space-y-3">
@@ -125,14 +122,9 @@ function checkVerification() {
     </div>
 
     <div class="space-y-3">
-      <div class="space-y-1">
-        <p class="text-sm font-medium text-highlighted">
-          2. Check Bing verification
-        </p>
-        <p class="text-sm text-muted">
-          If the CNAME is live, ask Bing to confirm this Site.
-        </p>
-      </div>
+      <p class="text-sm font-medium text-highlighted">
+        2. Check Bing verification
+      </p>
 
       <UiAlert
         v-if="pending"

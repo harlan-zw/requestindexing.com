@@ -104,7 +104,7 @@ export const PRO_SHELL_COPY_OVERRIDES = {
       },
       'connect-search-console': {
         title: 'Connect Google Search Console',
-        description: 'Indexing status and coverage for your Sites come from Search Console. We read your Search Console data. The only changes we make there are a sitemap submission and a property you add and verify.',
+        description: 'Connect Search Console to read indexing status and coverage for your Sites.',
       },
     },
   },

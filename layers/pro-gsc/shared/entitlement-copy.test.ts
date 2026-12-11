@@ -41,10 +41,15 @@ describe('refusalMessage', () => {
 })
 
 describe('meterRows', () => {
-  it('counts the Sites left while the allowance has room', () => {
-    const [sites] = meterRows(metered({ sites: { used: 2, allowance: 3 } }))
+  it('omits arithmetic echo while the Sites allowance has room', () => {
+    const [sites, rows] = meterRows(metered({ sites: { used: 2, allowance: 3 } }))
 
-    expect(sites).toMatchObject({ value: '2 of 3', detail: '1 more Site fits your Free allowance.', full: false })
+    expect(sites).toMatchObject({ value: '2 of 3', detail: null, full: false })
+    expect(rows).toMatchObject({
+      value: '120,000 of 250,000',
+      help: 'Search Console rows kept for your Sites.',
+      detail: null,
+    })
   })
 
   it('says the allowance is full at the limit', () => {
@@ -56,7 +61,12 @@ describe('meterRows', () => {
   it('says Preserved rows are not counted yet when gscdump has no count', () => {
     const [, rows] = meterRows(metered({ preservedRows: { used: null, allowance: 250_000 } }))
 
-    expect(rows).toMatchObject({ value: 'Not counted yet', percent: null, detail: 'Preserved rows are counted once a day.' })
+    expect(rows).toMatchObject({
+      value: 'Not counted yet',
+      percent: null,
+      help: 'Search Console rows kept for your Sites.',
+      detail: 'Preserved rows are counted once a day.',
+    })
   })
 
   it('shows URL Inspections with no cap as a count with no percent', () => {

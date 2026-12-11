@@ -568,14 +568,9 @@ async function connect(
       </p>
 
       <div v-else-if="picker._tag === 'NotConnected'" class="space-y-3 rounded-lg border border-dashed border-default p-4" data-testid="gsc-not-connected">
-        <div class="space-y-1">
-          <p class="text-sm font-medium text-highlighted">
-            Connect Google Search Console
-          </p>
-          <p class="text-sm text-muted">
-            Connect Google to see your Search Console properties.
-          </p>
-        </div>
+        <p class="text-sm font-medium text-highlighted">
+          Connect Google Search Console
+        </p>
         <UButton :to="gscConnectUrl" external color="primary" icon="i-simple-icons-google" class="min-h-11" label="Connect Google" />
       </div>
 
@@ -706,15 +701,34 @@ async function connect(
                   :label="propertyKindLabel(property.siteUrl)"
                   class="shrink-0"
                 />
-                <UBadge
+                <UiTooltip
+                  v-if="!property.verified"
+                  text="Unverified for this Google account. Select Verify here, or verify it in Search Console and refresh the list."
+                  trigger-as="span"
+                >
+                  <UBadge
+                    color="warning"
+                    variant="subtle"
+                    size="md"
+                    label="Unverified"
+                    class="shrink-0"
+                    data-testid="gsc-property-unverified-badge"
+                  />
+                </UiTooltip>
+                <UiTooltip
                   v-if="property.preview"
-                  color="warning"
-                  variant="subtle"
-                  size="md"
-                  label="Preview"
-                  class="shrink-0"
-                  data-testid="gsc-property-preview-badge"
-                />
+                  text="Preview or staging host. Connect your production domain first if you have one."
+                  trigger-as="span"
+                >
+                  <UBadge
+                    color="warning"
+                    variant="subtle"
+                    size="md"
+                    label="Preview"
+                    class="shrink-0"
+                    data-testid="gsc-property-preview-badge"
+                  />
+                </UiTooltip>
                 <UBadge
                   v-if="recommendedDomains.has(property.domain)"
                   color="primary"
@@ -729,12 +743,6 @@ async function connect(
               </div>
               <div v-if="isPathScopedProperty(property.siteUrl)" class="break-all text-xs text-muted" data-testid="gsc-path-scoped-note">
                 {{ pathScopedPropertyNote(property.siteUrl) }}
-              </div>
-              <div v-if="!property.verified" class="text-xs text-warning">
-                Unverified for this Google account. Select Verify here, or verify it in Search Console and refresh the list.
-              </div>
-              <div v-else-if="property.preview" class="text-xs text-muted">
-                Preview or staging host. Connect your production domain first if you have one.
               </div>
             </div>
             <ProGscAddVerify

@@ -7,7 +7,6 @@ definePageMeta({
   title: 'Team settings',
   // Not the members glyph: Sites, Members and Settings all used to share it.
   icon: 'i-heroicons-cog-6-tooth',
-  description: 'Manage your team settings.',
 })
 
 const onSessionExpired = createSessionExpiredHandler()
@@ -38,10 +37,8 @@ const sites = computed<SitesPreview>(() => preview.value?._tag === 'Ready' ? pre
 <template>
   <div class="max-w-3xl space-y-6">
     <!-- A read-only summary. Manage Sites connects and removes Sites. -->
-    <div>
-      <h2 class="mb-2 text-sm font-medium text-highlighted">
-        Tracked Sites
-      </h2>
+    <section>
+      <ProSectionHeader title="Tracked Sites" to="/pro/dashboard/sites" action-label="Manage Sites" />
       <ul v-if="sites.length" class="divide-y divide-default rounded-md ring ring-default">
         <li v-for="site in sites" :key="site.siteId" class="flex items-center gap-2 px-3 py-2">
           <SiteFavicon :site="site" />
@@ -51,12 +48,6 @@ const sites = computed<SitesPreview>(() => preview.value?._tag === 'Ready' ? pre
       <p v-else class="text-sm text-muted">
         This Team tracks no Sites yet.
       </p>
-    </div>
-    <p class="text-sm text-muted">
-      To change which Sites this Team tracks, go to
-      <NuxtLink to="/pro/dashboard/sites" class="text-primary underline">
-        Manage Sites
-      </NuxtLink>.
-    </p>
+    </section>
   </div>
 </template>
