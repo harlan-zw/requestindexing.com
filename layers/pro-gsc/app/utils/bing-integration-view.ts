@@ -283,6 +283,8 @@ export function bingAuthorizationFailureMessage(reason: string | null): string {
       return 'Bing rejected the connection credentials. Retrying will not help. Contact support.'
     case 'oauth-contract':
       return 'Bing returned a response Request Indexing could not read. Contact support.'
+    case 'account-mismatch':
+      return 'Reconnect with the Microsoft account already connected. To switch accounts, ask the owner to disconnect Bing first.'
     case 'sites-forbidden':
       return 'Bing granted access but shares no Site with this account. Check that the Bing account owns this Site.'
     case 'sites-throttled':
