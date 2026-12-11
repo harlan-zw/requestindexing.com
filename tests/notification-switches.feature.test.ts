@@ -28,10 +28,11 @@ const mail = vi.hoisted(() => {
       return { messageId: `m_${sent.length}` }
     },
   }
-  return { sent, binding }
+  // A test sets this false to run as a deployed Worker without the binding.
+  return { sent, binding, bound: true }
 })
 
-vi.mock('~~/layers/core/server/utils/email-binding', () => ({ emailBinding: async () => mail.binding }))
+vi.mock('~~/layers/core/server/utils/email-binding', () => ({ emailBinding: async () => mail.bound ? mail.binding : undefined }))
 vi.mock('#domain-events/server', () => ({ dispatchEvent: vi.fn(async () => undefined) }))
 vi.mock('~~/layers/core/server/utils/event-service', () => ({ batchJobs: vi.fn(async () => undefined) }))
 
@@ -74,6 +75,7 @@ let teamId: number
 
 beforeEach(async () => {
   mail.sent.length = 0
+  mail.bound = true
   vi.mocked(batchJobs).mockClear()
   sqlite = migratedDatabase()
   db = proDatabase(sqlite) as unknown as ProDatabase
@@ -87,7 +89,9 @@ beforeEach(async () => {
   sqlite.prepare('UPDATE users SET gscdump_user_id = ? WHERE user_id = ?').run('u_ada', userId)
 
   vi.stubGlobal('useDrizzle', () => db)
-  vi.stubGlobal('useStorage', () => memoryStorage())
+  // One store per test, so a delivery claim outlives its request like the KV store does.
+  const storage = memoryStorage()
+  vi.stubGlobal('useStorage', () => storage)
   vi.stubGlobal('createError', createError)
   vi.stubGlobal('readRawBody', readRawBody)
   vi.stubGlobal('getHeader', getHeader)
@@ -206,6 +210,22 @@ describe('with both switches off', () => {
       to: 'ada@example.test',
       subject: 'Your Request Indexing account reached its Free allowance',
     })])
+  })
+
+  it('fails an allowance notice when the Worker has no EMAIL binding, and sends it on gscdump\'s retry', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mail.bound = false
+    const failed = await deliver(allowanceNotice())
+    error.mockRestore()
+
+    expect(failed.status).toBe(500)
+    expect(mail.sent).toEqual([])
+
+    mail.bound = true
+    const retried = await deliver(allowanceNotice())
+
+    expect(retried).toEqual({ status: 200, body: { ok: true, notice: { _tag: 'Sent' } } })
+    expect(mail.sent).toHaveLength(1)
   })
 
   it('reports an allowance notice for an unknown gscdump user as not sent', async () => {
