@@ -232,9 +232,12 @@ describe('developers page', () => {
 
   it('shows the agent onboarding guide in zero state and hides it when dismissed or when keys exist', async () => {
     const host = await mount()
-    expect(host.querySelector('[data-testid="developers-agent-guide"]')).not.toBeNull()
+    const aside = host.querySelector('[data-testid="developers-agent-guide"] aside[data-step-guide="developers"]')
+    expect(aside).not.toBeNull()
 
-    host.querySelector<HTMLButtonElement>('[data-testid="developers-hide-agent-guide"]')!.click()
+    const dismissButton = aside!.querySelector<HTMLButtonElement>('[data-testid="step-guide-dismiss"]')
+    expect(dismissButton).not.toBeNull()
+    dismissButton!.click()
     await flush()
     expect(host.querySelector('[data-testid="developers-agent-guide"]')).toBeNull()
 
