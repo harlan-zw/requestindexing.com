@@ -1,0 +1,89 @@
+name: Pulld Daily Check-in
+
+on:
+  schedule:
+    - cron: '0 19 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: pulld-daily-checkin
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: read
+
+jobs:
+  daily-checkin:
+    uses: harlan-zw/pulld/.github/workflows/automations.yml@v0
+    with:
+      routine: daily-checkin
+      state-key: daily-checkin
+      verify: pnpm test
+      script-env: |
+        CHECKIN_WHEN=changed
+      collect-command: |
+        set -euo pipefail
+        export SENTRY_ORG=harlan-zw
+        CHECKIN_DEPLOYMENT="$(node -e '
+          (async () => {
+            const accountId = process.env.CLOUDFLARE_ACCOUNT_ID
+            const token = process.env.CLOUDFLARE_API_TOKEN
+            if (!accountId || !token) return
+            const headers = { Authorization: `Bearer ${token}` }
+            const base = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/workers/scripts/request-indexing`
+            const res = await fetch(`${base}/deployments`, {
+              headers,
+              signal: AbortSignal.timeout(15000),
+            })
+            if (!res.ok) {
+              console.error(`Cloudflare deployments API returned HTTP ${res.status}`)
+              return
+            }
+            const data = await res.json()
+            const deployments = Array.isArray(data?.result?.deployments) ? data.result.deployments : []
+            deployments.sort((a, b) => Date.parse(b.created_on || 0) - Date.parse(a.created_on || 0))
+            const latest = deployments[0]
+            const versions = Array.isArray(latest?.versions) ? [...latest.versions] : []
+            versions.sort((a, b) => (b.percentage || 0) - (a.percentage || 0))
+            const versionId = versions[0]?.version_id || ""
+            let tag = ""
+            if (versionId) {
+              const vRes = await fetch(`${base}/versions/${encodeURIComponent(versionId)}`, {
+                headers,
+                signal: AbortSignal.timeout(15000),
+              })
+              if (vRes.ok) {
+                const vData = await vRes.json()
+                tag = typeof vData?.result?.annotations?.["workers/tag"] === "string"
+                  ? vData.result.annotations["workers/tag"].trim()
+                  : ""
+              }
+              else {
+                console.error(`Cloudflare version API returned HTTP ${vRes.status}`)
+              }
+            }
+            const id = tag || latest?.annotations?.["workers/message"] || versionId
+            process.stdout.write(id)
+          })().catch((err) => {
+            console.error(`Failed to resolve active Worker deployment: ${err instanceof Error ? err.message : String(err)}`)
+          })
+        ')"
+        export CHECKIN_DEPLOYMENT
+        if [ ! -f .nuxt/checkin/external.mjs ]; then
+          ./node_modules/.bin/nuxt-checkin prepare || true
+        fi
+        test -f .nuxt/checkin/external.mjs
+        rc=0
+        ./node_modules/.bin/nuxt-checkin --artifact .nuxt/checkin/external.mjs > .checkin.json || rc=$?
+        exit "$rc"
+    secrets:
+      PULLD_APP_PRIVATE_KEY: ${{ secrets.PULLD_APP_PRIVATE_KEY }}
+      collect-secrets: |
+        CHECKIN_TOKEN=${{ secrets.PULLD_CHECKIN_TOKEN }}
+        SENTRY_AUTH_TOKEN=${{ secrets.PULLD_SENTRY_READ_TOKEN }}
+        CLOUDFLARE_API_TOKEN=${{ secrets.PULLD_CLOUDFLARE_READ_TOKEN }}
+        CLOUDFLARE_ACCOUNT_ID=${{ secrets.PULLD_CLOUDFLARE_ACCOUNT_ID }}
