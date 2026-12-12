@@ -11,6 +11,7 @@ import callback from './callback.get'
 
 const state = vi.hoisted(() => ({
   exchange: vi.fn(),
+  introspect: vi.fn(),
   fetch: vi.fn(),
   register: vi.fn(),
   session: vi.fn(),
@@ -23,6 +24,7 @@ vi.mock('ofetch', () => ({ $fetch: state.fetch }))
 vi.mock('gscdump', async importOriginal => ({
   ...await importOriginal<typeof import('gscdump')>(),
   exchangeAuthCodeResult: state.exchange,
+  introspectAccessTokenResult: state.introspect,
 }))
 vi.mock('#layers/pro-gsc/server/utils/gscdump-client', () => ({ useGscdumpClient: () => ({ registerUser: state.register }) }))
 vi.mock('#layers/pro-gsc/server/utils/reconcile-gscdump-onboarding', () => ({ scheduleGscdumpOnboardingReconcile: () => undefined }))
@@ -64,6 +66,28 @@ async function connect() {
 const connectEvents = () => sqlite.prepare('SELECT type, payload FROM pro_events WHERE user_id = 42 ORDER BY pro_event_id').all().map(row => ({ type: row.type, ...JSON.parse(row.payload as string) }))
 
 describe('the first Google grant', () => {
+  it('returns to connect if Google cannot confirm any scope', async () => {
+    state.exchange.mockResolvedValue({ ok: true, value: { accessToken: 'access', refreshToken: 'refresh', expiresAt: 12345 } })
+    state.introspect.mockResolvedValue({ ok: false, error: 'unavailable' })
+    state.register.mockResolvedValue({ userId: 'u_new', apiKey: 'gsd_new' })
+    expect(await connect()).toContain('error=gsc_connect_failed')
+    expect(state.register).not.toHaveBeenCalled()
+  })
+
+  it('returns to connect if the database cannot reserve the account', async () => {
+    sqlite.exec(`CREATE TRIGGER reject_lease BEFORE UPDATE OF gsc_connect_lease_until ON users
+      BEGIN SELECT RAISE(ABORT, 'unavailable'); END`)
+    expect(await connect()).toContain('error=gsc_connect_failed')
+    expect(state.register).not.toHaveBeenCalled()
+  })
+
+  it('preserves a successful redirect if lease cleanup fails', async () => {
+    sqlite.exec(`CREATE TRIGGER reject_release BEFORE UPDATE OF gsc_connect_lease_until ON users
+      WHEN NEW.gsc_connect_lease_until IS NULL BEGIN SELECT RAISE(ABORT, 'unavailable'); END`)
+    state.register.mockResolvedValue({ userId: 'u_new', apiKey: 'gsd_new' })
+    expect(await connect()).toBe('/pro/dashboard/onboarding?step=sites')
+  })
+
   it('prevents overlapping callbacks from rotating the same partner key twice', async () => {
     const started = Promise.withResolvers<void>()
     const resume = Promise.withResolvers<void>()

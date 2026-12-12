@@ -117,6 +117,8 @@ export default defineEventHandler(async (event) => {
     return undefined
   })
   const grant = resolveGscGrant(grantedScope)
+  if (grant._tag === 'Unknown')
+    return stop(GSC_CONNECT_FAILED_ERROR, 'gsc_connect_failed', { reason: 'scope_unavailable' })
   if (grant._tag === 'ScopeMissing') {
     logger.warn('[google auth] Search Console scope not granted for user:', userId, 'granted:', grantedScope)
     return stop(GSC_SCOPE_MISSING_ERROR, 'gsc_scope_missing')
@@ -136,7 +138,7 @@ export default defineEventHandler(async (event) => {
   // read the current key in one D1 statement, even across Workers.
   const now = Date.now()
   const leaseUntil = now + 120_000
-  const [existingUser] = await db.update(schema.users)
+  const reserved = await db.update(schema.users)
     .set({ gscConnectLeaseUntil: leaseUntil })
     .where(and(
       eq(schema.users.userId, userId),
@@ -146,6 +148,13 @@ export default defineEventHandler(async (event) => {
       gscdumpUserId: schema.users.gscdumpUserId,
       gscdumpApiKey: schema.users.gscdumpApiKey,
     })
+    .catch((error: unknown) => {
+      logger.error('[google auth] connection lease failed:', errorDetails(error).message)
+      return null
+    })
+  if (!reserved)
+    return stop(GSC_CONNECT_FAILED_ERROR, 'gsc_connect_failed', { reason: 'credential_write' })
+  const [existingUser] = reserved
   if (!existingUser)
     return stop(GSC_CONNECT_FAILED_ERROR, 'gsc_connect_failed', { reason: 'connect_in_progress' })
 
@@ -407,5 +416,9 @@ export default defineEventHandler(async (event) => {
     await db.update(schema.users)
       .set({ gscConnectLeaseUntil: null })
       .where(and(eq(schema.users.userId, userId), eq(schema.users.gscConnectLeaseUntil, leaseUntil)))
+      .catch((error: unknown) => {
+        // The lease expires on its own. Preserve the callback's result.
+        logger.warn('[google auth] connection lease release failed:', errorDetails(error).message)
+      })
   }
 })
