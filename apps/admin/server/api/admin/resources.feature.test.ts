@@ -19,13 +19,13 @@ beforeEach(() => {
   vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
   vi.stubGlobal('defineNitroPlugin', (plugin: unknown) => plugin)
   vi.stubGlobal('createError', createError)
-  vi.stubGlobal('getUserSession', vi.fn(async () => ({ user: { id: 1, email: 'harlan@harlanzw.com' } })))
+  vi.stubGlobal('getUserSession', vi.fn(async () => ({ user: { id: 1, email: 'harlan@harlanzw.com' }, secure: { accountPublicId: 'u_admin' } })))
   vi.stubGlobal('getRouterParam', () => routeKey)
   vi.stubGlobal('getQuery', () => query)
   vi.stubGlobal('useDrizzle', vi.fn(() => proDatabase(sqlite)))
   sqlite.exec(`INSERT INTO teams (team_id, public_id, name, personal_team) VALUES (1, 't_fixture', 'Fixture', 1);
     INSERT INTO users (user_id, public_id, name, email, avatar, last_login, sub, current_team_id)
-    VALUES (7, 'u_seven', 'Ada', 'ada@example.test', '', 1, 'google-7', 1);
+    VALUES (1, 'u_admin', 'Admin', 'harlan@harlanzw.com', '', 1, 'google-1', 1), (7, 'u_seven', 'Ada', 'ada@example.test', '', 1, 'google-7', 1);
     INSERT INTO user_identities (user_id, provider, provider_user_id, email, display_name) VALUES (7, 'google', 'g-7', 'ada@example.test', 'Ada');
     INSERT INTO feedback (path, thumb, comment, metadata, user_id)
     VALUES ('/pro/dashboard', 'up', 'Show the sitemap age', '{"source":"dashboard-drawer","intent":"improvement","sentiment":"happy"}', 7);`)
@@ -91,8 +91,9 @@ describe('admin resource route', () => {
   })
 
   it('refuses a malformed page before reading the database', async () => {
+    vi.stubGlobal('useRuntimeConfig', vi.fn(() => ({ adminApiKey: 'resource-admin-key' })))
     query = { page: '0' }
-    await expect(list()).rejects.toMatchObject({ statusCode: 400 })
+    await expect(list({ 'x-admin-api-key': 'resource-admin-key' })).rejects.toMatchObject({ statusCode: 400 })
     expect(useDrizzle).not.toHaveBeenCalled()
   })
 })

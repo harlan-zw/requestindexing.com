@@ -6,7 +6,7 @@ import { isAdminEmail } from '~~/apps/admin/server/utils/admin'
 import { d1Database, migratedSqlite, seedUser } from '~~/tests/utils/pro-database'
 
 const h = vi.hoisted(() => ({
-  session: { user: { id: 2, email: 'user-2@example.test' } } as Record<string, unknown>,
+  session: { user: { id: 2, email: 'user-2@example.test' }, secure: { accountPublicId: 'u_2' } } as Record<string, unknown>,
   db: null as unknown,
   client: null as unknown,
   probe: vi.fn(),

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { authenticateUser } from '~~/layers/core/server/app/utils/auth'
 import { useAuthHooks } from '../../utils/auth/hooks'
 import { disconnectIdentity } from '../../utils/auth/identity'
 
@@ -12,7 +13,7 @@ const Body = z.object({
 // where they can re-authenticate with the remaining provider.
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event)
-  const userId = session.user.id
+  const { userId } = await authenticateUser(event)
   const { provider } = await readValidatedBody(event, Body.parse)
 
   const db = useDrizzle(event)

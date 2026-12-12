@@ -52,7 +52,7 @@ beforeEach(() => {
   const created = createPageTask('https://www.example.com/Article', 7, Date.now(), 'task-a')
   if (created._tag !== 'Ok')
     throw new Error('Fixture is invalid')
-  h.session = { user: { id: 7 }, secure: { pageTask: created.task } }
+  h.session = { user: { id: 7 }, secure: { accountPublicId: 'u_7', pageTask: created.task } }
   h.access = { caller: { user: { id: 7 }, currentTeamId: 1 }, teamId: 1, site: { id: 'site-a', domain: 'www.example.com', property: 'https://www.example.com', gscdumpSiteId: 'engine-a' }, db: {}, role: 'owner' }
   h.scope.mockImplementation(async (_db, _local, engineId, readIdentity) => {
     await readIdentity(engineId)

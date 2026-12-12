@@ -9,6 +9,7 @@ import type { Caller } from '../../shared/caller'
 import type { Team, TeamRole, User } from '../database'
 import { desc, eq } from 'drizzle-orm'
 import { logger } from '~~/shared/server/logger'
+import { matchesSessionAccount } from '~~/shared/server/session-identity'
 import { ProError } from '../../shared/errors'
 import { teamMemberships, teams, userIdentities, users } from '../database'
 import { isAdminView } from './admin-view'
@@ -221,7 +222,7 @@ export async function getCaller(event: H3Event): Promise<Caller | null> {
     throw createError({ statusCode: 503, message: 'Service unavailable' })
   }
 
-  if (read._tag === 'NotFound') {
+  if (read._tag === 'NotFound' || !matchesSessionAccount(session, read.rows.user)) {
     // User row gone; clear the stale cookie so the client knows.
     await clearUserSession(event)
     ctx[CACHE_KEY] = null

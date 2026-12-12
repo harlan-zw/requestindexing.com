@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { createError, getRequestHeader } from 'h3'
+import { authenticateUser } from '~~/layers/core/server/app/utils/auth'
 
 export const ADMIN_EMAILS = ['harlan@harlanzw.com']
 export const ADMIN_API_KEY_ACTOR = 'admin-api-key' as const
@@ -46,6 +47,7 @@ export async function requireAdminAuth(event: H3Event) {
   if (isInAdminView(event, session) || !isAdminEmail(session?.user?.email)) {
     throw createError({ statusCode: 403, message: 'Admin access required' })
   }
+  await authenticateUser(event)
   return session
 }
 
@@ -79,6 +81,7 @@ export async function requireAdminOrApiKey(event: H3Event): Promise<AdminPrincip
     throw createError({ statusCode: 403, message: 'Admin access required' })
   }
 
+  await authenticateUser(event)
   return {
     _tag: 'Session',
     userId: session.user?.id,

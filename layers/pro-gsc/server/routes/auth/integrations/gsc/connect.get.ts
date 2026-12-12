@@ -3,7 +3,8 @@ import { withQuery } from 'ufo'
 import { randomUUID } from 'uncrypto'
 import { safeAuthRedirect } from '#layers/pro-saas-auth/shared/utils/auth-redirect'
 import { recordGoogleConnectEvent } from '#layers/pro-saas/server/utils/pro-events'
-import { setSecureSession } from '#layers/pro-saas/server/utils/secure-session'
+import { gscCallbackErrorRedirect } from '#layers/pro-saas/shared/onboarding'
+import { startGscAttempt } from '../../../../utils/gsc-oauth-attempt'
 
 type GrantScope = 'full' | 'write' | 'read' | 'verify'
 const GRANT_SCOPES: readonly unknown[] = ['full', 'write', 'read', 'verify'] satisfies GrantScope[]
@@ -50,6 +51,15 @@ export default defineEventHandler(async (event) => {
   const accountChoice = parseAccountChoice(query.account)
   const { returnTo } = query
 
+  const accountPublicId = session.secure?.accountPublicId
+  if (!accountPublicId) {
+    // Older sessions only know a numeric ID. Reconfirm the identity at sign-in.
+    const provider = session.user.authProvider === 'github' ? 'github' : 'google'
+    return sendRedirect(event, withQuery(`/auth/${provider}`, {
+      redirect: gscCallbackErrorRedirect(safeAuthRedirect(returnTo) ?? '/pro/dashboard/integrations', 'gsc_connect_failed'),
+    }))
+  }
+
   const scopes = ['email']
   if (requestedScope === 'verify') {
     // Step up to add and verify a property on the user's behalf: `webmasters`
@@ -80,13 +90,12 @@ export default defineEventHandler(async (event) => {
   const attempt = randomUUID()
   event.waitUntil(recordGoogleConnectEvent(useDrizzle(event), session.user.id, 'gsc_connect_started', attempt, { scope: requestedScope }))
 
-  const state = randomUUID()
-  await setSecureSession(event, {
-    googleOauthState: state,
-    googleOauthAttempt: attempt,
-    // Parsed once here: the callback redirects to whatever this holds, so an
-    // unchecked value is an open redirect off the back of a Google round trip.
-    googleOauthReturnTo: safeAuthRedirect(returnTo) ?? undefined,
+  const state = await startGscAttempt(event, {
+    accountPublicId,
+    startedAtMs: Date.now(),
+    requiredScopes: requestedScope === 'read' ? [] : scopes.slice(1),
+    attempt,
+    returnTo: safeAuthRedirect(returnTo) ?? undefined,
   })
 
   const host = getRequestHeader(event, 'host')

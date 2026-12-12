@@ -59,7 +59,31 @@ it('returns a new signup to its saved page and binds that task to the created id
   h.session = { secure: { pageTask: task(), googleOauthState: 'pending-grant' } }
   expect(await login()).toBe(PAGE_TASK_ROUTE)
   expect(h.session.secure.pageTask).toMatchObject({ ownerId: h.session.user.id, url: 'https://www.example.com/Article?q=One' })
-  expect(h.session.secure.googleOauthState).toBe('pending-grant')
+  expect(h.session.secure.googleOauthState).toBeUndefined()
+})
+
+it('keeps the same account identifier through signup and the next sign-in', async () => {
+  await login()
+  const account = await (h.db as ReturnType<typeof useDrizzle>).query.users.findFirst()
+  expect(h.session.secure?.accountPublicId).toBe(account!.publicId)
+  h.session = {}
+  await login()
+  expect(h.session.secure?.accountPublicId).toBe(account!.publicId)
+})
+
+it('keeps pending integrations only when signing back into the same account', async () => {
+  await login()
+  const googleIndexingAuth = { state: 'pending', returnTo: '/pro/dashboard' }
+  const bingPartnerConsent = { attempt: 'attempt', siteId: 'site', verifier: 'verifier' }
+  h.session.gscEmail = 'gsc@example.test'
+  Object.assign(h.session.secure, { googleIndexingAuth, bingPartnerConsent })
+  await login()
+  expect(h.session.gscEmail).toBe('gsc@example.test')
+  expect(h.session.secure).toMatchObject({ googleIndexingAuth, bingPartnerConsent })
+  await login('second-user')
+  expect(h.session.gscEmail).toBeUndefined()
+  expect(h.session.secure.googleIndexingAuth).toBeUndefined()
+  expect(h.session.secure.bingPartnerConsent).toBeUndefined()
 })
 
 it('opens Agent setup for a new signup with no saved page', async () => {
@@ -69,7 +93,7 @@ it('opens Agent setup for a new signup with no saved page', async () => {
 it('preserves authenticated continuation for a returning person', async () => {
   await login()
   h.cookies['auth-redirect'] = PAGE_TASK_ROUTE
-  h.session.secure = { pageTask: task(h.session.user.id) }
+  h.session.secure.pageTask = task(h.session.user.id)
   expect(await login()).toBe(PAGE_TASK_ROUTE)
 })
 
@@ -111,4 +135,12 @@ it('never assigns another user the prior account task or accepts an external tas
   expect(await login()).toBe(ONBOARDING_AGENT_SETUP_PATH)
   expect(h.write).not.toHaveBeenCalled()
   expect(h.session.secure.pageTask).toBeUndefined()
+})
+
+it('drops a previous account’s saved page even when the user number matches', async () => {
+  await login()
+  h.session.secure = { accountPublicId: 'previous', pageTask: task(h.session.user.id) }
+  await login()
+  expect(h.session.secure.pageTask).toBeUndefined()
+  expect(h.write).not.toHaveBeenCalled()
 })

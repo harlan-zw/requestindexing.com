@@ -1,6 +1,7 @@
 import { and, eq, ne } from 'drizzle-orm'
 import { introspectAccessTokenResult, refreshAccessToken } from 'gscdump'
 import { z } from 'zod'
+import { authenticateUser } from '~~/layers/core/server/app/utils/auth'
 import { logger } from '~~/shared/server/logger'
 import * as schema from '#layers/pro-saas/server/database'
 import { useAuthHooks } from '../../utils/auth/hooks'
@@ -16,8 +17,7 @@ const Body = z.object({
 // the email and account identifier match what we stored. Conflict-checks
 // against any other user's identity rows before inserting.
 export default defineEventHandler(async (event) => {
-  const session = await requireUserSession(event)
-  const userId = session.user.id
+  const { userId } = await authenticateUser(event)
   const { provider } = await readValidatedBody(event, Body.parse)
   if (provider !== 'google')
     throw createError({ statusCode: 400, statusMessage: 'Unsupported provider' })
