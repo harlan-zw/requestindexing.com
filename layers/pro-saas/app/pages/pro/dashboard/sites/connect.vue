@@ -28,8 +28,8 @@ async function onConnected() {
 
 <template>
   <div class="max-w-2xl">
-    <UCard>
+    <UiCard>
       <ProSiteAddForm :gsc-return-to="CONNECT_SITE_ROUTE" @connected="onConnected" />
-    </UCard>
+    </UiCard>
   </div>
 </template>

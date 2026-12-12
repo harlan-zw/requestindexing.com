@@ -41,6 +41,10 @@ Object.assign(globalThis, {
     session = { ...session, ...data }
     return session
   },
+  replaceUserSession: async (_event: unknown, data: Record<string, unknown>) => {
+    session = { ...data }
+    return session
+  },
 })
 vi.stubGlobal('$fetch', undefined)
 vi.mock('ofetch', () => ({

@@ -52,12 +52,14 @@ describe('sendTeamInviteEmail over the app mailer', () => {
     expect(sent[0]!.text).toContain('Ada invited you to their Team as Editor.')
   })
 
-  it('returns NotSent not_configured when the Worker has no EMAIL binding', async () => {
+  it('returns NotSent failed when a deployed Worker has no EMAIL binding', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const send = createEmailSender({ binding: undefined, dev: false })
-    expect(await sendTeamInviteEmail({ send }, 'teammate@example.test', input, { invitationId: 1 })).toEqual({ _tag: 'NotSent', reason: 'not_configured' })
+    expect(await sendTeamInviteEmail({ send }, 'teammate@example.test', input, { invitationId: 1 })).toEqual({ _tag: 'NotSent', reason: 'failed' })
+    warn.mockRestore()
   })
 
-  it('reports a missing binding on a dev server too, before the dev skip', async () => {
+  it('returns NotSent not_configured on a dev server without the binding, before the dev skip', async () => {
     const send = createEmailSender({ binding: undefined, dev: true })
     expect(await sendTeamInviteEmail({ send }, 'teammate@example.test', input, { invitationId: 1 })).toEqual({ _tag: 'NotSent', reason: 'not_configured' })
   })

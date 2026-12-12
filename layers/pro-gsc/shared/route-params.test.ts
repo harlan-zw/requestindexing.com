@@ -1,6 +1,12 @@
 import { expect, it } from 'vitest'
 import { decodeRouteParam } from './route-params'
 
+it('preserves escaped URL parts after Vue Router decodes the route parameter', () => {
+  const url = 'https://example.com/guide%2Fbook/?q=one%3Ftwo'
+
+  expect(decodeRouteParam([url])).toBe(url)
+})
+
 // The Pages table links a page URL through `encodeURIComponent`, so the whole
 // URL arrives as one encoded segment. A hand-typed deep link arrives as the
 // catch-all's array of raw segments. Both must read back as the same URL.

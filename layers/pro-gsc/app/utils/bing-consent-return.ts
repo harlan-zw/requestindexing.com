@@ -1,6 +1,6 @@
 import type { BingConsentConfirmOutcome, BingConsentConfirmRequest } from '#layers/pro-gsc/shared/bing-consent'
 import { withQuery } from 'ufo'
-import { BING_CONSENT_ATTEMPT_PARAM, BING_CONSENT_CONFIRM_FAILED, BING_CONSENT_UNCONFIRMED } from '#layers/pro-gsc/shared/bing-consent'
+import { BING_CONSENT_ATTEMPT_PARAM, BING_CONSENT_CONFIRM_FAILED, BING_CONSENT_UNCONFIRMED } from '#layers/pro-gsc/shared/bing-consent-constants'
 
 type QueryValue = string | null | undefined | (string | null)[]
 

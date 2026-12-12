@@ -9,19 +9,6 @@ import proxy from './[surface]/v1/[...path]'
 
 vi.mock('#layers/pro-saas/server/utils/handler', () => ({ defineProApiHandler: (_options: unknown, handler: unknown) => handler }))
 
-// nuxt-auth-utils deep-merges over the stored session after a JSON round
-// trip, so `undefined` never deletes a key.
-function merge(next: Record<string, unknown>, old: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...old }
-  for (const [key, value] of Object.entries(next)) {
-    const prior = old[key]
-    out[key] = value && typeof value === 'object' && !Array.isArray(value) && prior && typeof prior === 'object'
-      ? merge(value as Record<string, unknown>, prior as Record<string, unknown>)
-      : value
-  }
-  return out
-}
-
 const CNAME = { _tag: 'cname', name: 'abc123', value: 'verify.bing.com' }
 
 const registration = {
@@ -116,8 +103,8 @@ beforeEach(() => {
   vi.stubGlobal('useRuntimeConfig', () => ({ public: { features: { bing: true } }, gscdump: { apiKey: 'partner-fixture', apiUrl: 'https://engine.test/api' } }))
   vi.stubGlobal('fetch', upstream)
   vi.stubGlobal('getUserSession', async () => state.session)
-  vi.stubGlobal('setUserSession', async (_event: unknown, data: Record<string, unknown>) => {
-    state.session = merge(JSON.parse(JSON.stringify(data)), state.session)
+  vi.stubGlobal('replaceUserSession', async (_event: unknown, data: Record<string, unknown>) => {
+    state.session = JSON.parse(JSON.stringify(data))
     return state.session
   })
   vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -149,7 +136,7 @@ describe('a partner Bing consent (gscdump ADR-0049)', () => {
     expect(state.confirms).toEqual([{
       url: '/api/partner/v1/sites/s_engine/indexing/bing/authorization/confirm',
       authorization: 'Bearer owner-key',
-      body: { handoff: 'h-fixture', browserVerifier: verifier },
+      body: { handoff: 'h-fixture', browserVerifier: verifier, reportAccountMismatch: true },
     }])
 
     // Single use: a replay of the same return finds no verifier.
@@ -180,6 +167,7 @@ describe('a partner Bing consent (gscdump ADR-0049)', () => {
     [{ ...linked, site: { ...linked.site, state: { _tag: 'verification-required', remoteSiteUrl: 'https://example.com/', verification: CNAME } } }, { bing: 'verification-required' }],
     [{ _tag: 'failed', reason: 'handoff-invalid', retryable: true }, { bing: 'error', reason: 'invalid-state' }],
     [{ _tag: 'failed', reason: 'sites-forbidden', retryable: false }, { bing: 'error', reason: 'sites-forbidden' }],
+    [{ _tag: 'failed', reason: 'account-mismatch', retryable: false }, { bing: 'error', reason: 'account-mismatch' }],
   ])('maps gscdump\'s answer %j to the card\'s existing return state', async (result, outcome) => {
     state.confirmResult = result
     expect(await confirmConsent(returnFromGscdump(await startConsent()))).toEqual(outcome)

@@ -49,7 +49,7 @@ export default defineEventHandler(async (event) => {
   // Only a callback whose state matches this session's attempt may record an
   // outcome and end the attempt. Each outcome names the attempt, so a retry
   // records again and the funnel reads the latest.
-  async function stop(marker: GscCallbackError, type: 'gsc_connect_cancelled' | 'gsc_connect_failed' | 'gsc_scope_missing', payload?: Record<string, unknown>) {
+  function stop(marker: GscCallbackError, type: 'gsc_connect_cancelled' | 'gsc_connect_failed' | 'gsc_scope_missing', payload?: Record<string, unknown>) {
     if (attempt)
       event.waitUntil(recordGoogleConnectEvent(useDrizzle(event), userId, type, attempt, payload))
     return sendRedirect(event, gscCallbackErrorRedirect(returnTo, marker))

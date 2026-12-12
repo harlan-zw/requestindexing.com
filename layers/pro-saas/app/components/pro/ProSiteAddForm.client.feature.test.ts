@@ -80,7 +80,7 @@ function mount(onBlocked = vi.fn(), { suspense = true, targetUrl = undefined as 
     props: ['label', 'help', 'error'],
     setup: (props, { slots }) => () => h('label', [props.label, slots.default?.(), props.error ?? props.help]),
   }))
-  app.component('UInput', defineComponent({
+  app.component('UiInput', defineComponent({
     inheritAttrs: false,
     props: ['modelValue'],
     emits: ['update:modelValue'],

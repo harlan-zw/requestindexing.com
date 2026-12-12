@@ -2,6 +2,7 @@
 import { MotionConfig } from 'motion-v'
 import { ConfigProvider } from 'reka-ui'
 import { isRuntimeOnlyRoute } from '~~/shared/routes'
+import { useToastBugReporter } from '#layers/pro-saas/app/composables/useProFeedbackToast'
 
 const useIdFunction = () => useId()
 
@@ -34,6 +35,7 @@ const scrollBody = { padding: 0, margin: 0 }
 // a prerendered page. Signed-out visitors keep Nuxt's hourly build check, the
 // same split nuxtseo.com runs between its marketing site and its dashboard.
 const { loggedIn } = useUserSession()
+const reportToastBug = useToastBugReporter()
 </script>
 
 <template>
@@ -80,7 +82,7 @@ const { loggedIn } = useUserSession()
         </SkewNotification>
       </UApp>
       <ClientOnly>
-        <UiToaster v-bind="toasterConfig" />
+        <LazyUiToaster v-bind="toasterConfig" :report-bug="reportToastBug" />
       </ClientOnly>
     </MotionConfig>
   </ConfigProvider>

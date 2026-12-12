@@ -224,6 +224,10 @@ export const sites = sqliteTable('sites', {
   // a duplicate property). It waits for the user; see `site-registration-refusal.ts`.
   // Registration maps `idle` to `pending`; preserve every other engine status.
   gscdumpSyncStatus: text('gscdump_sync_status').$type<Exclude<GscdumpSiteRegistration['status'], 'idle'> | 'refused'>(),
+  // `occurredAt` (epoch ms) of the last gscdump webhook that set the status.
+  // The receiver skips an older delivery, such as a late retry, so it cannot
+  // undo a newer status. Local writers leave it alone.
+  gscdumpStatusEventAt: integer('gscdump_status_event_at'),
 
   ...timestamps,
 }, t => ({
@@ -650,6 +654,7 @@ export const feedback = sqliteTable('feedback', {
   repliedAt: integer('replied_at', { mode: 'timestamp' }),
 }, t => ({
   userCreatedIdx: index('feedback_user_created_idx').on(t.userId, t.createdAt),
+  statusCreatedIdx: index('feedback_status_created_idx').on(t.status, t.createdAt),
 }))
 
 // One row per address and drip sequence, ported from nuxtseo.com. The

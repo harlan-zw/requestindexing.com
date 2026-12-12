@@ -42,7 +42,7 @@ async function mount() {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const app = createApp({ render: () => h(Suspense, null, { default: () => h(AccountPage) }) })
-  for (const name of ['ProGscScopeMissingAlert', 'ProSectionHeader', 'ProCard', 'UAvatar', 'USkeleton', 'ProNavIcon', 'UAlert'])
+  for (const name of ['ProGscScopeMissingAlert', 'ProSectionHeader', 'ProCard', 'UAvatar', 'UiSkeleton', 'ProNavIcon', 'UiAlert'])
     app.component(name, passthrough('div'))
   app.component('ProAccountDeletionScope', ProAccountDeletionScope)
   app.component('UiNavList', defineComponent({

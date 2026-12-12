@@ -88,7 +88,10 @@ const links = [
        against the viewport edge. These match the page container. -->
   <UFooter :ui="{ top: 'px-4 sm:px-6 lg:px-8' }">
     <template #top>
-      <UFooterColumns :columns="links" />
+      <h2 id="footer-navigation" class="sr-only">
+        Footer navigation
+      </h2>
+      <UFooterColumns :columns="links" aria-labelledby="footer-navigation" />
     </template>
 
     <template #left>

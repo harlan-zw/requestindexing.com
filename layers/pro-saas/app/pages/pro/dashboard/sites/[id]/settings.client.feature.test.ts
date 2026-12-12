@@ -59,11 +59,11 @@ function mount() {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const app = createApp(SettingsPage)
-  for (const name of ['CardTitle', 'UCard'])
+  for (const name of ['CardTitle', 'UCard', 'UiCard'])
     app.component(name, defineComponent({ setup: (_p, { slots }) => () => h('div', slots.default?.()) }))
-  app.component('UAlert', defineComponent({
+  app.component('UiAlert', defineComponent({
     props: ['title', 'description'],
-    setup: (props, { slots }) => () => h('div', { role: 'alert' }, [props.title, props.description, slots.actions?.()]),
+    setup: (props, { slots }) => () => h('div', { role: 'alert' }, [props.title, props.description, slots.action?.()]),
   }))
   app.component('UModal', defineComponent({
     props: ['open', 'title', 'description'],

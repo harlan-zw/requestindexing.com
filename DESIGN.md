@@ -42,7 +42,7 @@ spacing:
 components:
   button-primary:
     backgroundColor: "{colors.primary}"
-    textColor: "#ffffff"
+    textColor: "{colors.textDefault}"
     rounded: "{rounded.md}"
     padding: 12px
   button-primary-hover:
@@ -228,7 +228,8 @@ writing a label, heading, empty state or error.
 - **Superseded by the semantic icon registry** (2026-09-15). `@nuxtseo/design-system/shared/icons/registry.ts` maps every role (`next`, `delete`, `search`) to a real icon in four candidate sets, and `designSystem.iconSet` picks the one that renders. Roles resolve to `@nuxt/icon` aliases at build time, so `<UButton icon="next">` follows the active set. Write a role name, not a raw `i-*` id; a raw id still passes through for a brand mark the registry has no role for. Changing the active set is a brand-level decision.
 - **The hero mock product card is part of the marketing identity.** Do not replace with an illustration or remove on small screens — drop it instead via `xl:` visibility.
 - **Light mode is primary.** Dark mode must work but the marketing hero is designed for the light wash; the dark fallback is a deliberate de-emphasis (no animated gradient).
-- **Emerald-500 + white button text is a documented contrast exception.** Raw ratio is 2.54:1 (below WCAG AA 4.5:1). Accepted because buttons are large bold targets, the brand identity depends on the brighter emerald, and Nuxt UI's button focus ring + hover state push the perceived contrast higher. Do not propagate `text-white on bg-primary-500` to body copy or non-button surfaces — that combination is forbidden.
+- **Superseded for solid primary buttons.** White text on emerald-500 was previously accepted at 2.54:1 contrast.
+- **Solid primary button labels use dark olive in both themes.** The emerald fill stays the same. Measure the label against the fill in each theme.
 - **Semantic colour aliases (`successAccent`, `warningAccent`, `errorAccent`, `neutralBg*`, `neutralBorder`) are documented in the front matter for reference but consumed via Nuxt UI components**, not via direct token refs in the YAML. Linter warnings about unreferenced tokens are expected and acceptable — removing them would lose machine-readable documentation of the palette.
 - **Hero quick-feature grid trimmed to 3 items** (Request Indexing, Unified Dashboard, Data Retention). Open Source already appears in the trust section further down — keeping it in the hero double-stated value and competed with the product preview card.
 - **`/request-indexing` route deleted.** Legacy v3-era landing page with deprecated `ULandingSection`/`ULandingCTA`/`ULandingCard` components, old colour names, and emoji copy. Not worth refactoring — `index.vue` covers the same ground better.

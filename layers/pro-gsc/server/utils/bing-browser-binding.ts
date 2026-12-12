@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import { z } from 'zod'
 import { bingConsentAttemptSchema } from '#layers/pro-gsc/shared/bing-consent'
+import { setSecureSession } from '#layers/pro-saas/server/utils/secure-session'
 
 /**
  * gscdump ADR-0049: a partner Bing consent finishes only in the browser that
@@ -35,7 +36,7 @@ export async function startBingBrowserBinding(event: H3Event, siteId: string): P
   const attempt = base64Url(crypto.getRandomValues(new Uint8Array(16)))
   const verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)))
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
-  await setUserSession(event, { secure: { bingPartnerConsent: { attempt, siteId, verifier } } })
+  await setSecureSession(event, { bingPartnerConsent: { attempt, siteId, verifier } })
   return { attempt, browserChallenge: base64Url(new Uint8Array(digest)) }
 }
 
@@ -43,16 +44,12 @@ export async function startBingBrowserBinding(event: H3Event, siteId: string): P
  * Read and delete the verifier for `attempt`. Returns null when this session
  * holds no consent for that attempt, and then leaves the session alone: an
  * older consent's late return must not spend a newer consent's verifier.
- *
- * `setUserSession(event, { secure: { key: undefined } })` cannot delete: it
- * drops `undefined` and deep-merges over the stored data. Empty strings do
- * overwrite, and an empty slot never parses as a verifier.
  */
 export async function takeBingBrowserVerifier(event: H3Event, attempt: string): Promise<{ siteId: string, verifier: string } | null> {
   const session = await getUserSession(event)
   const stored = storedConsentSchema.safeParse(session.secure?.bingPartnerConsent)
   if (!stored.success || stored.data.attempt !== attempt)
     return null
-  await setUserSession(event, { secure: { bingPartnerConsent: { attempt: '', siteId: '', verifier: '' } } })
+  await setSecureSession(event, { bingPartnerConsent: undefined })
   return { siteId: stored.data.siteId, verifier: stored.data.verifier }
 }

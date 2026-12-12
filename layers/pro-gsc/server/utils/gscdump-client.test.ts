@@ -4,6 +4,7 @@ import { useGscdumpClient } from './gscdump-client'
 
 const v1Client = vi.hoisted(() => ({
   getUserLifecycle: vi.fn(),
+  listAvailableSites: vi.fn(),
   createSite: vi.fn(),
   getRegisteredHostIdentity: vi.fn(),
   verifyRegisteredHost: vi.fn(),
@@ -17,6 +18,22 @@ vi.mock('./gscdump-origin', () => ({
 }))
 
 describe('useGscdumpClient', () => {
+  it('lists only website properties for connecting a Site', async () => {
+    const domain = { siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner' }
+    const prefix = { siteUrl: 'https://blog.example.com/', permissionLevel: 'siteOwner' }
+    v1Client.listAvailableSites.mockResolvedValueOnce({
+      data: {
+        sites: [
+          domain,
+          { siteUrl: 'sc-creator-profile:x.com/example', permissionLevel: 'siteOwner' },
+          prefix,
+        ],
+      },
+    })
+
+    expect(await useGscdumpClient().getAvailableSites('u_1')).toEqual({ sites: [domain, prefix] })
+  })
+
   it('honors a caller-configured short identity deadline', async () => {
     v1Client.getRegisteredHostIdentity.mockImplementationOnce((_input: unknown, options: { signal: AbortSignal }) => new Promise((_resolve, reject) => {
       options.signal.addEventListener('abort', () => reject(new Error('identity deadline')), { once: true })

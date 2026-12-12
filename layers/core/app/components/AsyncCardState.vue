@@ -103,7 +103,7 @@ const skeletonRows = computed(() => Array.from({ length: props.rows }, (_, index
       aria-busy="true"
     >
       <span class="sr-only">Loading {{ label }}</span>
-      <USkeleton v-for="row in skeletonRows" :key="row" class="h-4 w-full" :class="row % 3 === 2 ? 'max-w-[60%]' : ''" />
+      <UiSkeleton v-for="row in skeletonRows" :key="row" type="block" class="h-4 w-full" :class="row % 3 === 2 ? 'max-w-[60%]' : ''" />
     </div>
 
     <div

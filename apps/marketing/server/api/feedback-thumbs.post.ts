@@ -1,12 +1,12 @@
 import type { ThumbsFeedbackResponse } from '@nuxtseo/design-system/shared/contracts/feedback'
-import { ThumbsFeedbackSchema } from '@nuxtseo/design-system/shared/contracts/feedback'
 import { sql } from 'drizzle-orm'
 import { parseURL } from 'ufo'
 import { checkAnonymousFeedbackRateLimit } from '#layers/pro-saas/server/utils/rate-limit'
+import { PublicThumbsFeedbackSchema } from '../utils/public-feedback'
 
 export default defineEventHandler(async (event): Promise<ThumbsFeedbackResponse> => {
   await checkAnonymousFeedbackRateLimit(event, 'thumbs')
-  const body = await readValidatedBody(event, ThumbsFeedbackSchema.parse)
+  const body = await readValidatedBody(event, PublicThumbsFeedbackSchema.parse)
   const { thumbs, toolId, context } = body
   const referrerPath = parseURL(getHeader(event, 'referer') || '/').pathname || '/'
   const path = toolId ? `/tools/${toolId}` : referrerPath

@@ -56,6 +56,11 @@ type BulkCheckRow
 const route = useRoute()
 const urlsFieldId = useId()
 const sitemapFieldId = useId()
+const inputPanelId = useId()
+const inputTabs: { label: string, value: InputMode, tabId: string, panelId: string }[] = [
+  { label: 'Paste URLs', value: 'urls', tabId: `${inputPanelId}-urls`, panelId: inputPanelId },
+  { label: 'Sitemap URL', value: 'sitemap', tabId: `${inputPanelId}-sitemap`, panelId: inputPanelId },
+]
 
 const inputMode = ref<InputMode>('urls')
 const urlsInput = ref('')
@@ -211,35 +216,16 @@ onMounted(() => {
 
     <ToolsToolInputGlow>
       <form class="space-y-4" @submit.prevent="runCheck">
-        <!-- Mode Toggle -->
-        <div class="flex items-center gap-2">
-          <span class="text-xs text-muted font-medium">Input:</span>
-          <div data-surface="well" class="inline-flex rounded-lg border border-default p-0.5 bg-muted">
-            <button
-              type="button"
-              class="min-h-9 sm:min-h-0 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
-              :class="inputMode === 'urls'
-                ? 'bg-default text-highlighted shadow-sm'
-                : 'text-muted hover:text-highlighted'"
-              @click="inputMode = 'urls'"
-            >
-              Paste URLs
-            </button>
-            <button
-              type="button"
-              class="min-h-9 sm:min-h-0 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
-              :class="inputMode === 'sitemap'
-                ? 'bg-default text-highlighted shadow-sm'
-                : 'text-muted hover:text-highlighted'"
-              @click="inputMode = 'sitemap'"
-            >
-              Sitemap URL
-            </button>
-          </div>
-        </div>
+        <UiTabs
+          v-model="inputMode"
+          :items="inputTabs"
+          kind="subnav"
+          aria-label="Input mode"
+          class="[&_button]:min-h-11 [&_button]:sm:min-h-0"
+        />
 
         <!-- URL List -->
-        <div v-if="inputMode === 'urls'" class="space-y-2">
+        <div v-if="inputMode === 'urls'" :id="inputPanelId" :aria-labelledby="`${inputPanelId}-urls`" role="tabpanel" class="space-y-2">
           <label :for="urlsFieldId" class="block text-sm font-medium text-highlighted">
             URLs, one per line
           </label>
@@ -262,11 +248,11 @@ onMounted(() => {
         </div>
 
         <!-- Sitemap URL -->
-        <div v-else class="space-y-2">
+        <div v-else :id="inputPanelId" :aria-labelledby="`${inputPanelId}-sitemap`" role="tabpanel" class="space-y-2">
           <label :for="sitemapFieldId" class="block text-sm font-medium text-highlighted">
             Sitemap URL
           </label>
-          <UInput
+          <UiInput
             :id="sitemapFieldId"
             v-model="sitemapInput"
             name="sitemap"
@@ -283,16 +269,20 @@ onMounted(() => {
           </p>
         </div>
 
-        <UButton
-          type="submit"
-          size="lg"
-          color="primary"
-          class="min-h-11 w-full justify-center sm:w-auto"
-          :disabled="loading || (inputMode === 'urls' ? !urlsInput.trim() : !sitemapInput.trim())"
-          :loading="loading"
-        >
-          Check {{ inputMode === 'sitemap' ? 'sitemap' : 'URLs' }}
-        </UButton>
+        <div class="w-full sm:w-fit">
+          <UiButton
+            type="submit"
+            size="lg"
+            purpose="cta"
+            intensity="subtle"
+            block
+            class="min-h-11 justify-center"
+            :disabled="loading || (inputMode === 'urls' ? !urlsInput.trim() : !sitemapInput.trim())"
+            :loading="loading"
+          >
+            Check {{ inputMode === 'sitemap' ? 'sitemap' : 'URLs' }}
+          </UiButton>
+        </div>
       </form>
     </ToolsToolInputGlow>
 
@@ -381,9 +371,9 @@ onMounted(() => {
               </button>
             </div>
           </div>
-          <UButton size="xs" variant="ghost" color="neutral" icon="i-heroicons-arrow-down-tray" @click="exportCsv">
+          <UiButton size="xs" purpose="quiet" icon="i-heroicons-arrow-down-tray" @click="exportCsv">
             Export CSV
-          </UButton>
+          </UiButton>
         </div>
         <div class="divide-y divide-default max-h-[500px] overflow-y-auto">
           <div

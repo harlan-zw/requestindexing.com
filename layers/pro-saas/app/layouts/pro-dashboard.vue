@@ -13,8 +13,10 @@
 // and `#mobile`, so the desktop rail and the drawer cannot diverge. Scope
 // decides which body, not which shell: a Site in the route, or an account with
 // exactly one Site, gets the Site nav; anything wider gets the fleet roster.
+import type { FeedbackDrawerContext } from '@nuxtseo/pro-shell/shared/feedback'
 import type { ProNavSite } from '#layers/pro-features/app/composables/useProSingleSiteNav'
 import type { SiteLookup, SiteResource } from '#layers/pro-saas/shared/site-lookup'
+import { provideIndexingSource } from '@nuxtseo/pro-indexing/app/composables/useIndexingSource'
 import ProShellCommandPalette from '@nuxtseo/pro-shell/app/components/ProShellCommandPalette.vue'
 import ProShellCommandPaletteTrigger from '@nuxtseo/pro-shell/app/components/ProShellCommandPaletteTrigger.vue'
 import ProShellDashboardFrame from '@nuxtseo/pro-shell/app/components/ProShellDashboardFrame.vue'
@@ -25,7 +27,10 @@ import ProShellSidebarHeader from '@nuxtseo/pro-shell/app/components/ProShellSid
 import ProShellSiteSwitcher from '@nuxtseo/pro-shell/app/components/ProShellSiteSwitcher.vue'
 import ProShellUserMenu from '@nuxtseo/pro-shell/app/components/ProShellUserMenu.vue'
 import { useProShellRoute } from '@nuxtseo/pro-shell/app/composables/useProShellRoute'
+import { useEventListener } from '@vueuse/core'
 import { fetchSites } from '~~/layers/core/app/composables/fetch'
+import { useRequestIndexingSource } from '#layers/indexing/app/composables/useRequestIndexingSource'
+import { readProFeatureFlags } from '#layers/pro-features/shared/manifest'
 import { parseGscConnectReturn } from '#layers/pro-gsc/shared/gsc-grant'
 import { projectGscIntegrationState } from '#layers/pro-gsc/shared/gsc-integration-state'
 import { resolveGscConnection } from '#layers/pro-saas/shared/onboarding'
@@ -34,12 +39,20 @@ import { useProFeedback } from '../composables/useProFeedback'
 import { useProHeaderMenu } from '../composables/useProHeaderMenu'
 import { provideProNavSource } from '../composables/useProNavSource'
 import { useProUserMenu } from '../composables/useProUserMenu'
-import { PRO_FLEET_COMMAND_GROUP } from '../utils/pro-command-palette'
+import { getRecentClientErrors } from '../utils/client-error-buffer'
+import { shouldOpenFeedbackShortcut } from '../utils/feedback-shortcut'
+import { proFleetCommandGroup } from '../utils/pro-command-palette'
 import { proNavSiteRef } from '../utils/pro-shell-sites'
 
 const route = useRoute()
 const router = useRouter()
+
+// Provide Request Indexing's IndexingSource only inside the dashboard layout
+// instead of a global Nuxt plugin, so signed-out and marketing routes never
+// bundle `@gscdump/sdk`, `@gscdump/contracts`, or `zod` into `#entry`.
+provideIndexingSource(useRequestIndexingSource())
 const isDev = import.meta.dev
+const fleetCommandGroups = computed(() => [proFleetCommandGroup(readProFeatureFlags(useRuntimeConfig().public))])
 
 // Compact dashboard type, flat cards and tabular figures, as nuxtseo.com's
 // `ProDashboardShell` sets them. The class goes on `<html>` because the
@@ -159,19 +172,29 @@ provide('site', site)
 provide('siteStatus', siteStatus)
 provide('refreshSite', refreshSiteLookup)
 
-// Send feedback opens from the page header, the user menu, and the dashboard
-// Next steps card. One instance feeds the nav source and the drawer so marking
-// History seen clears the header's unread dot without waiting for a reload.
+// Send feedback opens from the page header, the user menu, the `?` keyboard
+// shortcut, and the dashboard Next steps card. One instance feeds the nav
+// source and the drawer so marking History seen clears the unread dot without
+// waiting for a reload.
 const feedback = useProFeedback()
+feedback.registerDrawerHost()
 const feedbackOpen = feedback.isOpen
-const feedbackContext = computed(() => ({
+const feedbackContext = computed<FeedbackDrawerContext>(() => feedback.resolveContext({
   path: route.path,
-  intent: feedback.intent.value,
-  ...(routeSiteId.value ? { siteId: routeSiteId.value } : {}),
+  siteId: routeSiteId.value ? (site.value?.publicId ?? routeSiteId.value) : undefined,
 }))
 const feedbackAccount = computed(() => session.value?.user
   ? { email: session.value.user.email ?? null, id: session.value.user.id != null ? String(session.value.user.id) : null }
   : null)
+if (import.meta.client) {
+  useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+    if (!shouldOpenFeedbackShortcut(event))
+      return
+    event.preventDefault()
+    if (!feedbackOpen.value)
+      feedback.open()
+  })
+}
 onMounted(() => {
   feedback.prefetchUnread()
 })
@@ -254,7 +277,7 @@ function onPageError(error: unknown) {
     </template>
 
     <template #command-palette>
-      <ProShellCommandPalette site-commands :groups="[PRO_FLEET_COMMAND_GROUP]" :group-order="{ _tag: 'SiteGroupsFirst' }" />
+      <ProShellCommandPalette site-commands :groups="fleetCommandGroups" :group-order="{ _tag: 'SiteGroupsFirst' }" />
     </template>
 
     <!-- Sticky, so the Site crumb survives scrolling. `v-show`, never `v-if`:
@@ -342,6 +365,7 @@ function onPageError(error: unknown) {
       :submit="feedback.submit"
       :load-history="feedback.loadHistory"
       :unread-count="feedback.unreadCount.value"
+      :collect-client-errors="getRecentClientErrors"
       @history-seen="feedback.markHistorySeen"
     >
       <template #footer="{ replyAddress }">

@@ -150,7 +150,18 @@ export default defineAdminResource<FeedbackRow>({
     }
   },
   show: async ({ db }, id) => {
-    const [row] = await db.select().from(feedback).where(eq(feedback.feedbackId, Number(id))).limit(1)
+    const [row] = await db
+      .select({
+        id: feedback.feedbackId,
+        path: feedback.path,
+        thumb: feedback.thumb,
+        comment: feedback.comment,
+        createdAt: feedback.createdAt,
+        userId: feedback.userId,
+      })
+      .from(feedback)
+      .where(eq(feedback.feedbackId, Number(id)))
+      .limit(1)
     return (row as FeedbackRow | undefined) ?? null
   },
   destroy: async ({ db }, id) => {

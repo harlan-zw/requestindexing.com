@@ -1,17 +1,102 @@
-import { z } from 'zod'
 import { PERMANENT_REDIRECTS, PRERENDERED_PAGE_PATHS } from '~~/shared/routes'
 
 export const SIGNUP_TOUCH_COOKIE = 'pro-first-touch'
 const landingPaths = ['/', '/tools', '/guides', '/comparisons', '/pro/onboarding', '/pro/dashboard', '/login', '/auth'] as const
-const base = { landingPath: z.enum(landingPaths), capturedAt: z.iso.datetime() }
-const campaignToken = (max: number) => z.string().min(1).max(max).regex(/^[a-z0-9._+-]+$/)
-const domain = z.string().min(1).max(253).regex(/^[a-z0-9.-]+$/)
-export const signupTouchSchema = z.discriminatedUnion('_tag', [
-  z.object({ _tag: z.literal('campaign'), ...base, utmSource: campaignToken(80), utmMedium: campaignToken(80).optional(), utmCampaign: campaignToken(120).optional(), utmContent: campaignToken(120).optional(), utmTerm: campaignToken(120).optional(), referrerDomain: domain.optional() }).strict(),
-  z.object({ _tag: z.literal('referral'), ...base, referrerDomain: domain }).strict(),
-  z.object({ _tag: z.literal('direct'), ...base }).strict(),
-])
-export type SignupTouch = z.infer<typeof signupTouchSchema>
+type LandingPath = typeof landingPaths[number]
+const landingPathSet = new Set<string>(landingPaths)
+const CAMPAIGN_TOKEN_RE = /^[a-z0-9._+-]+$/
+const DOMAIN_RE = /^[a-z0-9.-]+$/
+const ISO_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/
+
+export type SignupTouch
+  = | {
+    _tag: 'campaign'
+    landingPath: LandingPath
+    capturedAt: string
+    utmSource: string
+    utmMedium?: string
+    utmCampaign?: string
+    utmContent?: string
+    utmTerm?: string
+    referrerDomain?: string
+  }
+  | {
+    _tag: 'referral'
+    landingPath: LandingPath
+    capturedAt: string
+    referrerDomain: string
+  }
+  | {
+    _tag: 'direct'
+    landingPath: LandingPath
+    capturedAt: string
+  }
+
+function isCampaignToken(value: unknown, max: number): value is string {
+  return typeof value === 'string' && value.length >= 1 && value.length <= max && CAMPAIGN_TOKEN_RE.test(value)
+}
+
+function isDomain(value: unknown): value is string {
+  return typeof value === 'string' && value.length >= 1 && value.length <= 253 && DOMAIN_RE.test(value)
+}
+
+function isIsoDatetime(value: unknown): value is string {
+  return typeof value === 'string' && ISO_DATETIME_RE.test(value) && !Number.isNaN(Date.parse(value))
+}
+
+function hasOnlyKeys(record: Record<string, unknown>, allowed: ReadonlySet<string>): boolean {
+  return Object.keys(record).every(key => allowed.has(key))
+}
+
+const DIRECT_KEYS = new Set(['_tag', 'landingPath', 'capturedAt'])
+const REFERRAL_KEYS = new Set(['_tag', 'landingPath', 'capturedAt', 'referrerDomain'])
+const CAMPAIGN_KEYS = new Set(['_tag', 'landingPath', 'capturedAt', 'utmSource', 'utmMedium', 'utmCampaign', 'utmContent', 'utmTerm', 'referrerDomain'])
+
+function parseSignupTouch(value: unknown): SignupTouch | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    return null
+  const record = value as Record<string, unknown>
+  const { _tag, landingPath, capturedAt } = record
+  if (typeof landingPath !== 'string' || !landingPathSet.has(landingPath) || !isIsoDatetime(capturedAt))
+    return null
+  const validLanding = landingPath as LandingPath
+  if (_tag === 'direct') {
+    return hasOnlyKeys(record, DIRECT_KEYS)
+      ? { _tag: 'direct', landingPath: validLanding, capturedAt }
+      : null
+  }
+  if (_tag === 'referral') {
+    return hasOnlyKeys(record, REFERRAL_KEYS) && isDomain(record.referrerDomain)
+      ? { _tag: 'referral', landingPath: validLanding, capturedAt, referrerDomain: record.referrerDomain }
+      : null
+  }
+  if (_tag === 'campaign') {
+    if (!hasOnlyKeys(record, CAMPAIGN_KEYS) || !isCampaignToken(record.utmSource, 80))
+      return null
+    if (record.utmMedium !== undefined && !isCampaignToken(record.utmMedium, 80))
+      return null
+    if (record.utmCampaign !== undefined && !isCampaignToken(record.utmCampaign, 120))
+      return null
+    if (record.utmContent !== undefined && !isCampaignToken(record.utmContent, 120))
+      return null
+    if (record.utmTerm !== undefined && !isCampaignToken(record.utmTerm, 120))
+      return null
+    if (record.referrerDomain !== undefined && !isDomain(record.referrerDomain))
+      return null
+    return {
+      _tag: 'campaign',
+      landingPath: validLanding,
+      capturedAt,
+      utmSource: record.utmSource,
+      ...(record.utmMedium !== undefined ? { utmMedium: record.utmMedium } : {}),
+      ...(record.utmCampaign !== undefined ? { utmCampaign: record.utmCampaign } : {}),
+      ...(record.utmContent !== undefined ? { utmContent: record.utmContent } : {}),
+      ...(record.utmTerm !== undefined ? { utmTerm: record.utmTerm } : {}),
+      ...(record.referrerDomain !== undefined ? { referrerDomain: record.referrerDomain } : {}),
+    }
+  }
+  return null
+}
 export interface SignupAttribution {
   attributionBasis: 'journey_linked' | 'auth_fallback'
   attributionKind: 'campaign' | 'referral' | 'direct'
@@ -65,7 +150,7 @@ function referrerDomain(raw: string | undefined, ownHost: string): string | null
   const own = ownHost.toLowerCase().replace(/^www\./, '')
   if ([own, 'requestindexing.com', ...handoffHosts].some(root => host === root || host.endsWith(`.${root}`)))
     return null
-  return domain.safeParse(host).success ? host : null
+  return isDomain(host) ? host : null
 }
 function token(value: unknown, max: number): string | null {
   const raw = Array.isArray(value) ? value[0] : value
@@ -97,8 +182,7 @@ export function parseSignupTouchCookie(raw: string | undefined): SignupTouch | n
     return null
   try {
     const decoded = raw.startsWith('%') ? decodeURIComponent(raw) : raw
-    const parsed = signupTouchSchema.safeParse(JSON.parse(decoded))
-    return parsed.success ? parsed.data : null
+    return parseSignupTouch(JSON.parse(decoded))
   }
   catch {
     // Malformed client cookies are expected input failures. Sign-in stays available.

@@ -52,10 +52,9 @@ async function viewAsUser(row: AdminUserRow) {
 
 <template>
   <div class="space-y-4">
-    <UAlert
+    <UiAlert
       v-if="viewError"
-      color="error"
-      variant="subtle"
+      status="error"
       :title="viewError"
     />
     <TableData :value="data" :columns="columns">

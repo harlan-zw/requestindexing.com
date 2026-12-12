@@ -25,6 +25,7 @@ const protocol = createGscdumpV1Protocol()
 
 const baseOperationEntries = [
   { surface: protocol.surfaces.partner, operation: protocol.surfaces.partner.operations.getSiteAnalyticsCoverage },
+  { surface: protocol.surfaces.partner, operation: protocol.surfaces.partner.operations.getSiteGenerativeAiReport },
   { surface: protocol.surfaces.analytics, operation: protocol.surfaces.analytics.operations.queryReport },
   { surface: protocol.surfaces.analytics, operation: protocol.surfaces.analytics.operations.queryReportDetail },
   // Query and page counts over a window, with the comparison window.
@@ -72,6 +73,7 @@ const baseOperationEntries = [
  */
 const bingOperationEntries = [
   { surface: protocol.surfaces.partner, operation: protocol.surfaces.partner.operations.getSiteBingData },
+  { surface: protocol.surfaces.partner, operation: protocol.surfaces.partner.operations.getSiteBingDataTotals },
   { surface: protocol.surfaces.partner, operation: protocol.surfaces.partner.operations.getSiteBingConnection },
   { surface: protocol.surfaces.partner, operation: protocol.surfaces.partner.operations.verifySiteBingConnection },
   { surface: protocol.surfaces.partner, operation: protocol.surfaces.partner.operations.listSiteBingIndexingEvidence },

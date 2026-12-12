@@ -18,7 +18,7 @@ async function mount(sites: object[]) {
   io.read.mockResolvedValue({ data: roster })
   const app = createApp({ render: () => h(Suspense, null, { default: () => h(Report) }) })
   app.component('UiFavicon', { template: '<span />' })
-  app.component('USelect', {
+  app.component('UiSelect', {
     props: ['modelValue', 'items'],
     emits: ['update:modelValue'],
     template: '<select :value="modelValue" @change="$emit(\'update:modelValue\', $event.target.value)"><option v-for="item in items" :key="item.value" :value="item.value">{{ item.label }}</option></select>',

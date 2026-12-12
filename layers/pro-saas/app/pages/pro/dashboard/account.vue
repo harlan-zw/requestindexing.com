@@ -183,7 +183,7 @@ async function deleteAccount() {
             Retry loading
           </UButton>
         </template>
-        <USkeleton v-else-if="!indexingGrant" class="h-5 w-2/3" />
+        <UiSkeleton v-else-if="!indexingGrant" type="block" class="h-5 w-2/3" />
         <p v-else-if="indexingGrant._tag === 'unavailable'" class="text-sm text-muted">
           {{ INDEXING_API_UNAVAILABLE }}
         </p>
@@ -249,9 +249,9 @@ async function deleteAccount() {
     >
       <template #body>
         <div class="space-y-4">
-          <UAlert
-            color="error"
-            variant="subtle"
+          <UiAlert
+            :animated="false"
+            status="error"
             icon="warning"
             title="This is permanent"
             :description="accountDeletionCopy.blastRadius"

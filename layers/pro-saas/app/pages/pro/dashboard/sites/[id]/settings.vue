@@ -132,27 +132,25 @@ async function removeSite() {
   <div class="max-w-2xl space-y-7">
     <div>
       <CardTitle>Site</CardTitle>
-      <UAlert
+      <UiAlert
         v-if="activeHostSwitch"
-        color="info"
-        variant="subtle"
+        status="info"
         icon="i-lucide-refresh-cw"
         class="mb-4"
         :title="`Switching registered host from ${activeHostSwitch.fromHost} to ${activeHostSwitch.toHost}`"
         description="Preparing Search Console data for the canonical host. Current reports stay active until cutover completes."
         data-testid="site-host-switch-progress"
       />
-      <UAlert
+      <UiAlert
         v-else-if="hostSuggestion"
-        color="warning"
-        variant="subtle"
+        status="warning"
         icon="i-lucide-corner-up-right"
         class="mb-4"
         :title="`${hostSuggestion.from} redirects to ${hostSuggestion.to}`"
         :description="`Search Console metrics, sitemaps, and automatic IndexNow sending are scoped to ${hostSuggestion.from}. Switch this Site to ${hostSuggestion.to} to track the canonical host.`"
         data-testid="site-host-redirect-warning"
       >
-        <template #actions>
+        <template #action>
           <div class="flex flex-wrap items-center gap-2">
             <UButton
               v-if="gscdumpSiteId"
@@ -168,8 +166,8 @@ async function removeSite() {
             </UButton>
           </div>
         </template>
-      </UAlert>
-      <UCard>
+      </UiAlert>
+      <UiCard>
         <dl class="space-y-4 text-sm">
           <div>
             <dt class="text-muted">
@@ -207,7 +205,7 @@ async function removeSite() {
             </dd>
           </div>
         </dl>
-      </UCard>
+      </UiCard>
     </div>
 
     <div>
