@@ -5,7 +5,7 @@ import { readAuthoredWranglerConfig } from '@harlan-zw/nuxt-cloudflare/wrangler'
 import { globbySync } from 'globby'
 import { externalCheckin } from './shared/checkin-external.ts'
 import { CLOUDFLARE_REQUIRED_SECRETS } from './shared/cloudflare.ts'
-import { disableDeferredPrefetch } from './shared/deferred-prefetch.ts'
+import { disableDeferredPrefetch, disableEntryDynamicPrefetch } from './shared/deferred-prefetch.ts'
 import { markdownVaryRouteRules, redirectRouteRules, runtimeOnlyRouteRules, runtimeOnlySitemapExclude } from './shared/routes.ts'
 import { reportPolicy, SENTRY_DSN } from './shared/sentry.ts'
 
@@ -162,6 +162,7 @@ export default defineNuxtConfig({
   hooks: {
     'build:manifest': (manifest) => {
       disableDeferredPrefetch(manifest, 'layers/pro-gsc/app/internal/gscdump-realtime-runtime.ts')
+      disableEntryDynamicPrefetch(manifest)
     },
     // Dev-only server routes never reach a production bundle. Scanned handlers
     // are a separate list from declared ones, so both are filtered. Each

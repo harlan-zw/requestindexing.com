@@ -16,6 +16,7 @@
 import type { FeedbackDrawerContext } from '@nuxtseo/pro-shell/shared/feedback'
 import type { ProNavSite } from '#layers/pro-features/app/composables/useProSingleSiteNav'
 import type { SiteLookup, SiteResource } from '#layers/pro-saas/shared/site-lookup'
+import { provideIndexingSource } from '@nuxtseo/pro-indexing/app/composables/useIndexingSource'
 import ProShellCommandPalette from '@nuxtseo/pro-shell/app/components/ProShellCommandPalette.vue'
 import ProShellCommandPaletteTrigger from '@nuxtseo/pro-shell/app/components/ProShellCommandPaletteTrigger.vue'
 import ProShellDashboardFrame from '@nuxtseo/pro-shell/app/components/ProShellDashboardFrame.vue'
@@ -28,6 +29,7 @@ import ProShellUserMenu from '@nuxtseo/pro-shell/app/components/ProShellUserMenu
 import { useProShellRoute } from '@nuxtseo/pro-shell/app/composables/useProShellRoute'
 import { useEventListener } from '@vueuse/core'
 import { fetchSites } from '~~/layers/core/app/composables/fetch'
+import { useRequestIndexingSource } from '#layers/indexing/app/composables/useRequestIndexingSource'
 import { readProFeatureFlags } from '#layers/pro-features/shared/manifest'
 import { parseGscConnectReturn } from '#layers/pro-gsc/shared/gsc-grant'
 import { projectGscIntegrationState } from '#layers/pro-gsc/shared/gsc-integration-state'
@@ -44,6 +46,11 @@ import { proNavSiteRef } from '../utils/pro-shell-sites'
 
 const route = useRoute()
 const router = useRouter()
+
+// Provide Request Indexing's IndexingSource only inside the dashboard layout
+// instead of a global Nuxt plugin, so signed-out and marketing routes never
+// bundle `@gscdump/sdk`, `@gscdump/contracts`, or `zod` into `#entry`.
+provideIndexingSource(useRequestIndexingSource())
 const isDev = import.meta.dev
 const fleetCommandGroups = computed(() => [proFleetCommandGroup(readProFeatureFlags(useRuntimeConfig().public))])
 
