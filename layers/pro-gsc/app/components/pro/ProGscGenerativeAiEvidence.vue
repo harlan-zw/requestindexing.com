@@ -24,36 +24,33 @@ const { siteId, gscdumpSiteId, pageUrl, period, stableData, searchType } = defin
 
 const columns = ['impressions', 'clicks', 'ctr']
 const aiSearchType = computed(() => GENERATIVE_AI_SEARCH_TYPES.find(type => type === searchType))
-const range = computed(() => {
-  const { start, end } = periodToDateRange(period, stableData)
-  return { start, end, stableEnd: getGscUnstableCutoffDate() }
-})
-const beforeReporting = computed(() => range.value.end < GENERATIVE_AI_FIRST_DATE)
-const afterReporting = computed(() => range.value.start > range.value.stableEnd)
 const firstReportingDate = formatReportingDay(GENERATIVE_AI_FIRST_DATE, { month: 'short', day: 'numeric', year: 'numeric' })
 const selection = computed(() => {
   if (!aiSearchType.value)
     return null
 
-  const { start, end, stableEnd } = range.value
-  const overlapsFirstDay = !beforeReporting.value && start < GENERATIVE_AI_FIRST_DATE
+  const { start, end } = periodToDateRange(period, stableData)
+  const stableEnd = getGscUnstableCutoffDate()
+  const beforeReporting = end < GENERATIVE_AI_FIRST_DATE
+  const afterReporting = start > stableEnd
+  const overlapsFirstDay = !beforeReporting && start < GENERATIVE_AI_FIRST_DATE
   const parsed = generativeAiReportQueryV1Schema.safeParse({
     startDate: overlapsFirstDay ? GENERATIVE_AI_FIRST_DATE : start,
-    endDate: !afterReporting.value && end > stableEnd ? stableEnd : end,
+    endDate: !afterReporting && end > stableEnd ? stableEnd : end,
     searchType: aiSearchType.value,
     page: pageUrl,
     dimension: 'date',
     // One row per day fits the provider's 16-month reporting window.
     limit: 500,
   })
-  return parsed.success ? parsed.data : null
+  return parsed.success ? { query: parsed.data, beforeReporting, afterReporting } : null
 })
-const key = computed(() => JSON.stringify(['gsc-ai-page', gscdumpSiteId, selection.value]))
+const key = computed(() => JSON.stringify(['gsc-ai-page', gscdumpSiteId, selection.value?.query]))
 const { data, status, error, refresh } = useGscdumpQuery<GenerativeAiReportDataV1>(
   key,
-  () => selection.value && !beforeReporting.value && !afterReporting.value ? gscdumpSiteId : undefined,
+  () => selection.value && !selection.value.beforeReporting && !selection.value.afterReporting ? gscdumpSiteId : undefined,
   async (id, client, signal) => {
-    const query = selection.value
+    const query = selection.value?.query
     if (!query)
       throw new Error('A page report requires a valid Search Console URL, search type, and date range.')
     return client.getSiteGenerativeAiReport({ params: { siteId: id }, query }, { signal })
@@ -81,6 +78,9 @@ const reportingPeriod = computed(() => {
   if (!data.value)
     return null
   const format = { month: 'short', day: 'numeric', year: 'numeric' } as const
+  const [firstDate] = dates.value
+  if (dates.value.length === 1 && firstDate)
+    return formatReportingDay(firstDate.date, format)
   const { startDate, endDate } = data.value
   return `${formatReportingDay(startDate, startDate.slice(0, 4) !== endDate.slice(0, 4) ? format : undefined)} to ${formatReportingDay(endDate, format)}`
 })
@@ -94,10 +94,10 @@ const indexingHref = computed(() => withQuery(`/pro/dashboard/sites/${siteId}/in
         Check indexing status
       </UiButton>
     </template>
-    <p v-if="beforeReporting" class="text-sm text-muted">
+    <p v-if="selection.beforeReporting" class="text-sm text-muted">
       Google provides generative AI data from {{ firstReportingDate }}.
     </p>
-    <p v-else-if="afterReporting" class="text-sm text-muted">
+    <p v-else-if="selection.afterReporting" class="text-sm text-muted">
       Choose an earlier date range to see finalized data.
     </p>
     <div v-else-if="status === 'pending' || status === 'idle'" role="status" aria-busy="true" aria-label="Loading generative AI performance">

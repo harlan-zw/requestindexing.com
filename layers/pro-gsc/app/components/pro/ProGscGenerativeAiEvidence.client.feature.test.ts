@@ -1,3 +1,4 @@
+import type { GscSearchType } from '@gscdump/contracts'
 import type { GenerativeAiReportDataV1 } from '@gscdump/contracts/v1'
 import type { Period } from '@gscdump/sdk/period'
 import type { App, WatchSource } from 'vue'
@@ -98,6 +99,18 @@ it('explains an empty report without inventing counts', async () => {
   expect(html).not.toContain('aria-label="Search Console trend"')
 })
 
+it('shows the observation date when Google returns a single day in a wider range', async () => {
+  mock.getSiteGenerativeAiReport.mockResolvedValue({
+    ...report,
+    rows: [{ keys: ['2026-05-20'], clicks: 1, impressions: 5, ctr: 0.2 }],
+  })
+
+  const html = await render()
+
+  expect(html).toContain('May 20, 2026')
+  expect(html).not.toContain('aria-label="Search Console trend"')
+})
+
 it('skips the report when the date range predates the data', async () => {
   const html = await render({ period: 'custom:2026-05-01:2026-05-10' })
 
@@ -121,13 +134,14 @@ it('does not request an AI report for a range with only provisional days', async
   expect(html).toContain('Choose an earlier date range to see finalized data.')
 })
 
-it('uses the new stable cutoff when the Page filter changes after a day rolls over', async () => {
+it.each(['period', 'search type'] as const)('uses the new stable cutoff when the %s changes after a day rolls over', async (filter) => {
   const period = shallowRef<Period>('custom:2026-06-01:2026-06-20')
+  const searchType = shallowRef<GscSearchType>('web')
   const app = createApp({ setup: () => () => h(ProGscGenerativeAiEvidence, {
     siteId: 's_local',
     gscdumpSiteId: 's_engine',
     pageUrl,
-    searchType: 'web',
+    searchType: searchType.value,
     stableData: false,
     period: period.value,
   }) })
@@ -136,11 +150,14 @@ it('uses the new stable cutoff when the Page filter changes after a day rolls ov
   try {
     expect(mock.getSiteGenerativeAiReport).toHaveBeenCalledTimes(1)
     vi.setSystemTime(new Date('2026-06-21T18:00:00Z'))
-    period.value = 'custom:2026-06-02:2026-06-21'
+    if (filter === 'period')
+      period.value = 'custom:2026-06-02:2026-06-21'
+    else
+      searchType.value = 'webMultimodal'
 
     await vi.waitFor(() => expect(mock.getSiteGenerativeAiReport).toHaveBeenLastCalledWith({
       params: { siteId: 's_engine' },
-      query: expect.objectContaining({ startDate: '2026-06-02', endDate: '2026-06-18' }),
+      query: expect.objectContaining({ searchType: searchType.value, endDate: '2026-06-18' }),
     }, { signal: expect.any(AbortSignal) }))
   }
   finally {
