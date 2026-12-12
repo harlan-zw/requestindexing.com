@@ -222,6 +222,13 @@
     {
       "idx": 32,
       "version": "6",
+      "when": 1796968167361,
+      "tag": "0031_bing_browser_consents",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
       "when": 1796972870994,
       "tag": "0032_sites_gscdump_status_event_at",
       "breakpoints": true

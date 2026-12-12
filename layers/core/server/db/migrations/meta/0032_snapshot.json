@@ -2,7 +2,7 @@
   "version": "6",
   "dialect": "sqlite",
   "id": "e09275ae-d6cf-4e42-b0ea-de1cbe16cb4b",
-  "prevId": "8be3b930-2008-49d1-8668-555110e21914",
+  "prevId": "8f9e9600-ea72-49e3-a5cf-3d2cc61a7d0e",
   "tables": {
     "admin_events": {
       "name": "admin_events",
@@ -82,6 +82,59 @@
           "onUpdate": "no action"
         }
       },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "bing_browser_consents": {
+      "name": "bing_browser_consents",
+      "columns": {
+        "session_key": {
+          "name": "session_key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "attempt": {
+          "name": "attempt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "site_id": {
+          "name": "site_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "verifier": {
+          "name": "verifier",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "bing_browser_consents_expires_at_idx": {
+          "name": "bing_browser_consents_expires_at_idx",
+          "columns": [
+            "expires_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}

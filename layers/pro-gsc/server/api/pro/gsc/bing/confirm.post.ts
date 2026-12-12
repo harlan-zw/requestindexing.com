@@ -1,7 +1,7 @@
 // Finish a partner Bing consent in the browser that started it (gscdump
 // ADR-0049). gscdump returns the browser to Integrations with a one-time
 // handoff, and the browser posts it here with the attempt id from the same
-// URL. The verifier comes only from this browser's session, so a consent link
+// URL. The verifier comes from server-side storage for this session, so a consent link
 // forwarded to someone else cannot finish here.
 //
 // A route of its own, not the browser proxy: the verifier never reaches the
@@ -26,7 +26,7 @@ export default defineProApiHandler({ body: bingConsentConfirmRequestSchema }, as
   assertGscdumpBrowserUnsafeMethodOrigin(event)
 
   // Read and clear first: a verifier confirms once, whatever happens next.
-  const taken = await takeBingBrowserVerifier(event, body.attempt)
+  const taken = await takeBingBrowserVerifier(event, body.attempt, db)
   if (!taken)
     return BING_CONSENT_UNCONFIRMED
 

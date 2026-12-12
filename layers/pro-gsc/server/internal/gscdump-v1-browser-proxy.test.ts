@@ -203,7 +203,7 @@ describe('selectGscdumpV1ProxyBody', () => {
   // choose it, so an open redirect through gscdump's allowlist is impossible.
   // The server also commits this browser to the consent (gscdump ADR-0049):
   // the return URL names the attempt, and the challenge comes from the
-  // verifier the server keeps in this browser's session.
+  // verifier the server stores for this browser session.
   it.each([undefined, null, {}])('sends the Integrations return URL and the browser challenge for a Bing authorization body of %j', (raw) => {
     const operation = resolveGscdumpV1ProxyOperation('POST', 'partner', 'sites/s_site-1/indexing/bing/authorization', flags)!
     expect(selectGscdumpV1ProxyBody(operation, raw, { ...context, bingConsent })).toEqual({
