@@ -1361,7 +1361,7 @@ function formatDate(value: string) {
               <h3 class="text-lg font-strong text-default">
                 Submission receipts
               </h3>
-              <UPopover>
+              <UiPopover>
                 <UButton
                   icon="i-lucide-circle-help"
                   variant="ghost"
@@ -1370,12 +1370,12 @@ function formatDate(value: string) {
                   class="min-h-11 min-w-11 justify-center sm:min-h-8 sm:min-w-8"
                   aria-label="About submission receipts"
                 />
-                <template #content>
+                <template #panel>
                   <div class="max-w-xs p-3 text-sm text-muted">
                     A receipt records the notification outcome. Search engines decide whether to index each URL.
                   </div>
                 </template>
-              </UPopover>
+              </UiPopover>
             </div>
             <UiButton purpose="secondary" size="sm" class="min-h-11 sm:min-h-8" :loading="mounted && (connection.status.value === 'pending' || receipts.status.value === 'pending')" @click="refreshIndexNow()">
               Refresh receipts

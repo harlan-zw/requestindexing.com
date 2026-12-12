@@ -48,6 +48,12 @@ describe('buildAgentSetupPrompt', () => {
   it('signs the coding agent in through the browser', () => {
     expect(buildAgentSetupPrompt('coding-agent', 'developers')).toContain('gscdump auth login --mode hosted')
   })
+
+  it('reports repeated CLI failures through gscdump feedback submit', () => {
+    const prompt = buildAgentSetupPrompt('coding-agent', 'onboarding')
+    expect(prompt).toContain('gscdump feedback submit ')
+    expect(prompt).not.toContain('gscdump papercut')
+  })
 })
 
 describe('agentSetupSteps', () => {

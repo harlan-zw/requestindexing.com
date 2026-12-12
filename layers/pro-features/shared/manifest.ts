@@ -277,7 +277,7 @@ const FLAGGED_ROUTE_MATCHERS: readonly { flag: ProFeatureFlag, match: RegExp }[]
  */
 export function requiredProFeatureFlag(path: string): ProFeatureFlag | null {
   const clean = path.split('?')[0]!.split('#')[0]!
-  if (/^\/pro\/dashboard\/webmaster-tools\/?$/.test(clean) || /^\/pro\/dashboard\/sites\/[^/]+\/(?:search-console|indexing)\/bing\/?$/.test(clean))
+  if (/^\/pro\/dashboard\/webmaster-tools(?:\/(?:overview|queries|pages|indexing))?\/?$/.test(clean) || /^\/pro\/dashboard\/sites\/[^/]+\/(?:search-console|indexing)\/bing\/?$/.test(clean))
     return 'bing'
   return FLAGGED_ROUTE_MATCHERS.find(entry => entry.match.test(clean))?.flag ?? null
 }

@@ -2,7 +2,7 @@ import type { ProShellSite } from '@nuxtseo/pro-shell/shared/sites'
 import { proShellSiteCommands } from '@nuxtseo/pro-shell/shared/commands'
 import { describe, expect, it } from 'vitest'
 import { PRO_SHELL_ROUTES } from '../pro-shell'
-import { proSitePalettePages } from './pro-command-palette'
+import { proFleetCommandGroup, proSitePalettePages } from './pro-command-palette'
 
 const site: ProShellSite = {
   id: 's_abc',
@@ -55,5 +55,19 @@ describe('proSitePalettePages', () => {
     expect(labels).not.toContain('nuxt.com: Bing Webmaster Tools')
     expect(labels).not.toContain('nuxt.com: Bing Webmaster Tools: Crawl')
     expect(labels).toContain('nuxt.com: Indexing: IndexNow')
+  })
+})
+
+describe('proFleetCommandGroup', () => {
+  it('lists Fleet Search Console commands and gates Fleet Bing commands on the bing flag', () => {
+    const offPaths = proFleetCommandGroup({}).commands.map(c => c.to)
+    expect(offPaths).toContain('/pro/dashboard/search-console/overview')
+    expect(offPaths).toContain('/pro/dashboard/indexing')
+    expect(offPaths).not.toContain('/pro/dashboard/webmaster-tools/overview')
+    expect(offPaths).not.toContain('/pro/dashboard/webmaster-tools/indexing')
+
+    const onPaths = proFleetCommandGroup({ bing: true }).commands.map(c => c.to)
+    expect(onPaths).toContain('/pro/dashboard/webmaster-tools/overview')
+    expect(onPaths).toContain('/pro/dashboard/webmaster-tools/indexing')
   })
 })

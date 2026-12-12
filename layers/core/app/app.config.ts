@@ -20,16 +20,16 @@ export default {
       pro: 'emerald',
     },
     button: {
-      // The layer inverts the primary button to near-black and turns its
-      // subtle, soft, outline and ghost variants monochrome, which keeps
-      // Nuxt SEO's violet off its CTAs. Request Indexing's primary button is
-      // emerald solid (DESIGN.md `button-primary`), so it drops those variants
-      // and keeps Nuxt UI's own primary styling.
-      compoundVariants: ((layer: ButtonCompoundVariant[]) => layer.filter(entry => entry.color !== 'primary' && entry.color !== 'pro')) as unknown as ButtonCompoundVariant[],
+      // Keep the emerald fill and give primary solid buttons dark labels in both themes.
+      compoundVariants: ((layer: ButtonCompoundVariant[]) => [
+        ...layer.filter(entry => entry.color !== 'primary' && entry.color !== 'pro'),
+        { color: 'primary', variant: 'solid', class: 'text-neutral-950' },
+      ]) as unknown as ButtonCompoundVariant[],
     },
   },
 
   designSystem: {
+    button: { ctaColor: 'primary' } as const,
     // `UiAtmosphere` behind the setup and empty-state surfaces draws its grain
     // and masks its bloom. The layer draws neither unless a site asks.
     atmosphere: { grain: true, bloomMask: true },

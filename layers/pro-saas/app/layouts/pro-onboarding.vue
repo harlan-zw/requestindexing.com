@@ -27,7 +27,7 @@ const accountLabel = computed(() => session.value?.user?.email ?? session.value?
     <template #brand>
       <div class="h-11" aria-hidden="true" />
       <div class="pointer-events-none absolute inset-x-0 flex justify-center">
-        <NuxtLink to="/" class="pointer-events-auto inline-flex min-h-11 items-center rounded-md max-sm:scale-75 text-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+        <NuxtLink to="/" :prefetch="false" class="pointer-events-auto inline-flex min-h-11 items-center rounded-md max-sm:scale-75 text-default focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
           <OgBrand :size="34" wordmark semantic />
         </NuxtLink>
       </div>

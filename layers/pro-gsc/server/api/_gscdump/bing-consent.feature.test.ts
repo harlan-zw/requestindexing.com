@@ -222,7 +222,7 @@ describe('a partner Bing consent (gscdump ADR-0049)', () => {
     expect(state.confirms).toEqual([{
       url: '/api/partner/v1/sites/s_engine/indexing/bing/authorization/confirm',
       authorization: 'Bearer owner-key',
-      body: { handoff: 'h-fixture', browserVerifier: verifier },
+      body: { handoff: 'h-fixture', browserVerifier: verifier, reportAccountMismatch: true },
     }])
 
     // Single use: a replay of the same return finds no verifier.
@@ -253,6 +253,7 @@ describe('a partner Bing consent (gscdump ADR-0049)', () => {
     [{ ...linked, site: { ...linked.site, state: { _tag: 'verification-required', remoteSiteUrl: 'https://example.com/', verification: CNAME } } }, { bing: 'verification-required' }],
     [{ _tag: 'failed', reason: 'handoff-invalid', retryable: true }, { bing: 'error', reason: 'invalid-state' }],
     [{ _tag: 'failed', reason: 'sites-forbidden', retryable: false }, { bing: 'error', reason: 'sites-forbidden' }],
+    [{ _tag: 'failed', reason: 'account-mismatch', retryable: false }, { bing: 'error', reason: 'account-mismatch' }],
   ])('maps gscdump\'s answer %j to the card\'s existing return state', async (result, outcome) => {
     state.confirmResult = result
     expect(await confirmConsent(returnFromGscdump(await startConsent()))).toEqual(outcome)

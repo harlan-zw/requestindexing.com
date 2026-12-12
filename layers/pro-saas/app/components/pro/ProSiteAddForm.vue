@@ -659,7 +659,7 @@ async function connect(
         </div>
 
         <div v-if="showPropertyFilter" class="flex flex-wrap items-center gap-2.5">
-          <UInput
+          <UiInput
             v-model="propertyFilter"
             icon="i-heroicons-magnifying-glass"
             placeholder="Filter properties..."
@@ -773,7 +773,7 @@ async function connect(
     <form v-if="showAddressField && !targetUrl" class="space-y-2" @submit.prevent="connect(url, 'field')">
       <UFormField label="Site address" help="For a subdomain of one of your properties, type its address." :error="fieldError">
         <div class="flex flex-col gap-2 sm:flex-row">
-          <UInput
+          <UiInput
             v-model="url"
             placeholder="blog.example.com"
             autocapitalize="off"

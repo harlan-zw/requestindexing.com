@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { IconColor } from '@nuxtseo/design-system/app/utils/icon-color'
 import { gscMetricColors, indexingVizColors } from '@nuxtseo/design-system/app/composables/dataVizColors'
 import { healthToSemantic, semanticColors, thresholdToSemantic, trendToSemantic } from '@nuxtseo/design-system/app/composables/semanticColors'
 import { getIconColor } from '@nuxtseo/design-system/app/utils/icon-color'
@@ -6,8 +7,8 @@ import { getIconColor } from '@nuxtseo/design-system/app/utils/icon-color'
 definePageMeta({ layout: 'kit' })
 useHead({ title: 'Icon palette · Brand Kit' })
 
-const semantic: string[] = ['neutral', 'primary', 'success', 'warning', 'error', 'info']
-const named: string[] = ['red', 'orange', 'amber', 'yellow', 'green', 'emerald', 'teal', 'blue', 'cyan', 'sky', 'lime', 'pink', 'rose', 'gray', 'slate']
+const semantic: IconColor[] = ['neutral', 'primary', 'pro', 'success', 'warning', 'error', 'info']
+const aliases: IconColor[] = ['gray']
 
 const dataViz = [
   { label: 'Clicks (GSC)', set: gscMetricColors.clicks, key: 'gscMetricColors.clicks' },
@@ -46,12 +47,12 @@ const healthMap = [
     <KitSection
       title="getIconColor()"
       code="utils/icon-color.ts"
-      description="Maps a color name to a {bg, text} pair for icon plates. Semantic names first, then a wide Tailwind selection."
+      description="Maps a semantic role to a {bg, text} pair for icon plates, plus the gray alias for neutral."
     >
       <UCard variant="outline">
         <div class="space-y-5">
           <div>
-            <div class="text-xs uppercase tracking-wider text-dimmed font-semibold mb-2">
+            <div class="text-label text-dimmed mb-2">
               Semantic
             </div>
             <div class="flex flex-wrap gap-2">
@@ -66,12 +67,12 @@ const healthMap = [
             </div>
           </div>
           <div>
-            <div class="text-xs uppercase tracking-wider text-dimmed font-semibold mb-2">
-              Named Tailwind
+            <div class="text-label text-dimmed mb-2">
+              Aliases
             </div>
             <div class="flex flex-wrap gap-2">
               <div
-                v-for="c in named"
+                v-for="c in aliases"
                 :key="c"
                 class="inline-flex items-center gap-2 rounded-md px-2 py-1.5" :class="[getIconColor(c).bg, getIconColor(c).text]"
               >
@@ -93,19 +94,19 @@ const healthMap = [
         <table class="w-full text-sm">
           <thead>
             <tr class="border-b border-default">
-              <th class="text-left text-[10px] uppercase tracking-wider text-dimmed font-semibold py-2">
+              <th class="text-left text-label text-dimmed py-2">
                 Status
               </th>
-              <th class="text-left text-[10px] uppercase tracking-wider text-dimmed font-semibold py-2">
+              <th class="text-left text-label text-dimmed py-2">
                 Dot
               </th>
-              <th class="text-left text-[10px] uppercase tracking-wider text-dimmed font-semibold py-2">
+              <th class="text-left text-label text-dimmed py-2">
                 Text
               </th>
-              <th class="text-left text-[10px] uppercase tracking-wider text-dimmed font-semibold py-2">
+              <th class="text-left text-label text-dimmed py-2">
                 Bg
               </th>
-              <th class="text-left text-[10px] uppercase tracking-wider text-dimmed font-semibold py-2">
+              <th class="text-left text-label text-dimmed py-2">
                 Color
               </th>
             </tr>
@@ -137,7 +138,7 @@ const healthMap = [
       <UCard variant="outline">
         <div class="grid md:grid-cols-3 gap-5">
           <div>
-            <div class="text-xs uppercase tracking-wider text-dimmed font-semibold mb-2">
+            <div class="text-label text-dimmed mb-2">
               health
             </div>
             <ul class="space-y-1.5 text-sm">
@@ -148,7 +149,7 @@ const healthMap = [
             </ul>
           </div>
           <div>
-            <div class="text-xs uppercase tracking-wider text-dimmed font-semibold mb-2">
+            <div class="text-label text-dimmed mb-2">
               threshold (good 1.5, poor 3)
             </div>
             <ul class="space-y-1.5 text-sm font-mono text-xs">
@@ -167,7 +168,7 @@ const healthMap = [
             </ul>
           </div>
           <div>
-            <div class="text-xs uppercase tracking-wider text-dimmed font-semibold mb-2">
+            <div class="text-label text-dimmed mb-2">
               trend
             </div>
             <ul class="space-y-1.5 text-sm font-mono text-xs">

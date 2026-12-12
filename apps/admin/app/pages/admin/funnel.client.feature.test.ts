@@ -41,12 +41,12 @@ async function mount() {
   const app = createApp(Funnel)
   app.component('UFormField', defineComponent({ setup: (_, { slots }) => () => h('label', slots.default?.()) }))
   app.component('UButton', defineComponent({ setup: (_, { slots, attrs }) => () => h('button', { type: 'button', ...attrs }, slots.default?.()) }))
-  app.component('UInput', defineComponent({
+  app.component('UiInput', defineComponent({
     props: ['modelValue'],
     emits: ['update:modelValue'],
     setup: (props, { emit, attrs }) => () => h('input', { ...attrs, value: props.modelValue, onInput: (event: Event) => emit('update:modelValue', (event.target as HTMLInputElement).value) }),
   }))
-  app.component('USelect', defineComponent({
+  app.component('UiSelect', defineComponent({
     props: ['modelValue', 'items'],
     emits: ['update:modelValue'],
     setup: (props, { emit, attrs }) => () => h('select', { ...attrs, value: props.modelValue, onChange: (event: Event) => emit('update:modelValue', (event.target as HTMLSelectElement).value) }, props.items.map((item: { label: string, value: string }) => h('option', { value: item.value }, item.label))),

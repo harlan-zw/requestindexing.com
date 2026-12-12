@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CompareMode } from '@gscdump/sdk/period'
+import type { CompareMode, DateRangeResult } from '@gscdump/sdk/period'
 import type { Period } from '../../composables/useGscPeriod'
 import { GSC_STABLE_LATENCY_DAYS } from '@gscdump/sdk/gsc-constants'
 import { COMPARE_OPTIONS, PERIOD_PRESETS } from '@gscdump/sdk/period-presets'
@@ -11,9 +11,11 @@ import { computed, onUnmounted, ref } from 'vue'
 import { ClientOnly, UiIcon, UiMetricLabel, UiPopover, UiTooltip, USwitch } from '#components'
 import { compareRange, parseCustomPeriod, periodToDateRange } from '../../composables/useGscPeriod'
 
-const { showCompare = true, showStable = true } = defineProps<{
+const { showCompare = true, showStable = true, dateRange: dateRangeOverride } = defineProps<{
   showCompare?: boolean
   showStable?: boolean
+  /** Override the displayed range when a surface anchors dates to provider data (for example Bing). */
+  dateRange?: DateRangeResult
 }>()
 
 const period = defineModel<Period>('period', { required: true })
@@ -45,7 +47,7 @@ if (import.meta.client) {
 const rollingPresets = PERIOD_PRESETS.filter(p => p.group === 'rolling')
 const calendarPresets = PERIOD_PRESETS.filter(p => p.group === 'calendar')
 
-const dateRange = computed(() => periodToDateRange(period.value, stableData.value))
+const dateRange = computed(() => dateRangeOverride ?? periodToDateRange(period.value, stableData.value))
 const cmpRange = computed(() => compareRange(dateRange.value, compareMode.value))
 
 // Reporting-day labels — UTC frame so they don't drift per viewer (ADR-0082).
@@ -98,7 +100,9 @@ function selectPeriod(p: Period) {
     <!-- Trigger -->
     <button
       type="button"
-      :aria-label="`Date range: ${getPeriodLabel(period)}`"
+      :aria-label="showCompare && compareMode !== 'none'
+        ? `Date range: ${getPeriodLabel(period)} vs ${compareMode === 'year' ? 'YoY' : 'prev'}`
+        : `Date range: ${getPeriodLabel(period)}`"
       :aria-expanded="open"
       class="min-h-11 sm:min-h-0 sm:h-8 cursor-pointer inline-flex items-center gap-2 px-2.5 rounded-lg text-xs font-medium transition-colors duration-150 border outline-none focus-visible:ring-2 focus-visible:ring-primary"
       :class="[

@@ -45,26 +45,32 @@ async function continuePage() {
         </p>
       </div>
     </div>
-    <UButton
-      v-if="url"
-      :loading="saving"
-      color="primary"
-      trailing-icon="next"
-      class="min-h-11 w-full shrink-0 justify-center sm:min-h-0 sm:w-auto"
-      @click="continuePage"
-    >
-      {{ loggedIn ? 'Open Indexing' : 'Connect Google' }}
-    </UButton>
-    <UButton
-      v-else
-      :to="loggedIn ? '/pro/dashboard/indexing' : '/pro/onboarding'"
-      color="primary"
-      trailing-icon="next"
-      class="min-h-11 w-full shrink-0 justify-center sm:min-h-0 sm:w-auto"
-      @click="trackToolFathomEvent('tool:inspection-cta')"
-    >
-      {{ loggedIn ? 'Open Indexing' : 'Connect Google' }}
-    </UButton>
+    <div class="w-full sm:w-fit sm:shrink-0">
+      <UiButton
+        v-if="url"
+        :loading="saving"
+        purpose="cta"
+        intensity="subtle"
+        block
+        trailing-icon="next"
+        class="min-h-11 justify-center sm:min-h-0"
+        @click="continuePage"
+      >
+        {{ loggedIn ? 'Open Indexing' : 'Connect Google' }}
+      </UiButton>
+      <UiButton
+        v-else
+        :to="loggedIn ? '/pro/dashboard/indexing' : '/pro/onboarding'"
+        purpose="cta"
+        intensity="subtle"
+        block
+        trailing-icon="next"
+        class="min-h-11 justify-center sm:min-h-0"
+        @click="trackToolFathomEvent('tool:inspection-cta')"
+      >
+        {{ loggedIn ? 'Open Indexing' : 'Connect Google' }}
+      </UiButton>
+    </div>
     <p v-if="error" role="alert" class="text-sm text-error">
       {{ error }}
     </p>

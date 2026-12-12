@@ -1,15 +1,4 @@
-import type { CompareMode } from '../composables/useGscPeriod'
-
-// Aligning a comparison overlay means pairing each current-period day with its
-// counterpart in the compare window. The right counterpart depends on the
-// compare mode:
-//   - 'previous' → the SAME ordinal day of the preceding window, i.e. a fixed
-//     whole-day offset back (period length). Calendar-day matching is wrong here
-//     (the prev window is days, not a year, away).
-//   - 'year' → the SAME calendar day one year earlier (Feb 15 → Feb 15), which a
-//     fixed day offset can't express exactly across a leap boundary.
-// Deriving the offset from the WINDOW DEFINITION (not the data) keeps alignment
-// correct even when the compare window's most recent day has no rows.
+export { resolveCompareAligner } from '@nuxtseo/pro-search/shared/compare-align'
 
 const DAY_MS = 86_400_000
 
@@ -25,33 +14,6 @@ export function fromUtcDay(ms: number): string {
 
 /** Maps a current ISO date (`YYYY-MM-DD`) to its compare-period counterpart. */
 export type CompareAligner = (currentDate: string) => string
-
-/** Same calendar day one year earlier — exact for year-over-year (no leap drift). */
-export function calendarYearAligner(): CompareAligner {
-  return (date) => {
-    const [y, m, d] = date.split('-')
-    return `${Number(y) - 1}-${m}-${d}`
-  }
-}
-
-/** Fixed whole-day shift back — correct for the immediately-preceding period. */
-export function offsetAligner(offsetDays: number): CompareAligner {
-  return date => fromUtcDay(toUtcDay(date) - offsetDays * DAY_MS)
-}
-
-/**
- * Pick the aligner for a compare mode. `'year'` uses calendar matching;
- * everything else uses the fixed `offsetDays`. Returns `null` when there is no
- * usable strategy (no comparison, or `'previous'` with an unknown offset), in
- * which case `alignPrev` leaves rows un-paired.
- */
-export function resolveCompareAligner(mode: CompareMode | undefined, offsetDays: number | null): CompareAligner | null {
-  if (mode === 'year')
-    return calendarYearAligner()
-  if (offsetDays != null)
-    return offsetAligner(offsetDays)
-  return null
-}
 
 /**
  * Fallback offset when no window definition is available: anchor on the most

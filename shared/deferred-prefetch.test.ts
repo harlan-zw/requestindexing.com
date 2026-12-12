@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { disableDeferredPrefetch } from './deferred-prefetch'
+import { disableDeferredPrefetch, disableEntryDynamicPrefetch } from './deferred-prefetch'
 
 const source = 'layers/pro-gsc/app/internal/gscdump-realtime-runtime.ts'
 
@@ -37,5 +37,47 @@ describe('deferred resource hints', () => {
 
   it('rejects a missing deferred entry instead of silently restoring speculative downloads', () => {
     expect(() => disableDeferredPrefetch({}, source)).toThrow('Deferred entry is missing')
+  })
+
+  it('stops entry dynamic imports and their css from prefetching on every page while keeping preloads', () => {
+    const manifest = {
+      'entry': {
+        file: 'entry.js',
+        isEntry: true,
+        preload: true,
+        prefetch: false,
+        imports: ['runtime'],
+        dynamicImports: ['entry', 'pro-dashboard', 'toaster'],
+      },
+      'runtime': { file: 'runtime.js', preload: true, prefetch: true },
+      'pro-dashboard': {
+        file: 'pro-dashboard.js',
+        preload: true,
+        prefetch: true,
+        imports: ['gscdump-sdk'],
+        css: ['pro-dashboard.css'],
+      },
+      'gscdump-sdk': { file: 'gscdump-sdk.js', preload: true, prefetch: true },
+      'pro-dashboard.css': { file: 'pro-dashboard.css', preload: true, prefetch: true },
+      'toaster': { file: 'toaster.js', preload: true, prefetch: true },
+      'onboarding': { file: 'onboarding.js', preload: true, prefetch: true },
+    }
+
+    disableEntryDynamicPrefetch(manifest)
+
+    expect(Object.entries(manifest).filter(([, c]) => c.prefetch).map(([k]) => k)).toEqual(['runtime', 'onboarding'])
+    expect(Object.entries(manifest).filter(([, c]) => c.preload).map(([k]) => k)).toEqual([
+      'entry',
+      'runtime',
+      'pro-dashboard',
+      'gscdump-sdk',
+      'pro-dashboard.css',
+      'toaster',
+      'onboarding',
+    ])
+  })
+
+  it('rejects a manifest without an entry chunk', () => {
+    expect(() => disableEntryDynamicPrefetch({})).toThrow('Entry chunk is missing')
   })
 })

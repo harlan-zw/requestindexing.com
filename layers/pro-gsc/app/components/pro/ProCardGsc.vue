@@ -7,9 +7,10 @@ import { useChartBrush } from '@nuxtseo/design-system/app/composables/useChartBr
 import { useChartHover } from '@nuxtseo/design-system/app/composables/useChartHover'
 import { usePortfolioChartRefreshing, usePortfolioChartSync } from '@nuxtseo/design-system/app/composables/usePortfolioChartSync'
 import { onKeyStroke } from '@vueuse/core'
+import { resolveFleetTrendCompareAlignment } from '../../../shared/fleet-search-console'
 import { compareRange, getGscUnstableCutoffDate, parseCustomPeriod, periodToDateRange } from '../../composables/useGscPeriod'
 import { useProGscFilters } from '../../composables/useProGscFilters'
-import { anchorOffsetDays, calendarChartRows, resolveCompareAligner, toUtcDay } from '../../utils/compare-align'
+import { anchorOffsetDays, calendarChartRows, resolveCompareAligner } from '../../utils/compare-align'
 import ProGraphGsc from './ProGraphGsc.vue'
 
 interface DateAnalytics {
@@ -141,7 +142,7 @@ const compareOffsetDays = computed<number | null>(() => {
   const current = chartDateRange.value
   const previous = compareRange(current, compareMode.value)
   if (previous)
-    return (toUtcDay(current.start) - toUtcDay(previous.start)) / 86_400_000
+    return resolveFleetTrendCompareAlignment(compareMode.value, current, previous).compareOffsetDays ?? null
   return props.prevDates?.length ? anchorOffsetDays(props.dates, props.prevDates) : null
 })
 const compareAligner = computed(() => resolveCompareAligner(compareMode.value, compareOffsetDays.value))

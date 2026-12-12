@@ -4,7 +4,7 @@ import route from './google-indexing.get'
 
 const state = vi.hoisted(() => ({
   session: {} as Record<string, unknown>,
-  setUserSession: vi.fn(),
+  replaceUserSession: vi.fn(),
   grant: vi.fn(),
   fetch: vi.fn(),
 }))
@@ -28,10 +28,11 @@ function request(query: string) {
 
 beforeEach(() => {
   vi.stubGlobal('getUserSession', async () => state.session)
-  vi.stubGlobal('setUserSession', state.setUserSession)
+  vi.stubGlobal('replaceUserSession', state.replaceUserSession)
+  vi.stubGlobal('useRuntimeConfig', () => ({}))
   vi.stubGlobal('$fetch', undefined)
   state.session = {}
-  state.setUserSession.mockReset()
+  state.replaceUserSession.mockReset()
   state.fetch.mockReset()
   state.grant.mockReset().mockResolvedValue(undefined)
 })
@@ -39,7 +40,7 @@ beforeEach(() => {
 describe('indexing API OAuth state', () => {
   it('writes server-only state with the parsed return path', async () => {
     const location = new URL(await request('?returnTo=/pro/dashboard/account'))
-    expect(state.setUserSession).toHaveBeenCalledWith(expect.anything(), {
+    expect(state.replaceUserSession).toHaveBeenCalledWith(expect.anything(), {
       secure: { googleIndexingAuth: { state: location.searchParams.get('state'), returnTo: '/pro/dashboard/account' } },
     })
   })

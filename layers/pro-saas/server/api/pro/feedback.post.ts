@@ -16,9 +16,10 @@ import { checkProFeedbackRateLimit, PRO_FEEDBACK_HOURLY_LIMIT } from '#layers/pr
 export default defineProApiHandler({ team: true, body: feedbackSubmitSchema }, async ({ event, db, caller, team, body }): Promise<DashboardFeedbackWrite> => {
   assertGscdumpBrowserUnsafeMethodOrigin(event)
   await checkProFeedbackRateLimit(event, caller.user.id)
+  const row = toDashboardFeedbackRow(body, { userId: caller.user.id, teamId: team.team.teamId })
   const record = await recordDashboardFeedback(
     db,
-    toDashboardFeedbackRow(body, { userId: caller.user.id, teamId: team.team.teamId }),
+    row,
     { hourlyLimit: import.meta.dev ? undefined : PRO_FEEDBACK_HOURLY_LIMIT },
   )
   if (record._tag === 'RateLimited') {
@@ -40,7 +41,7 @@ export default defineProApiHandler({ team: true, body: feedbackSubmitSchema }, a
     userId: caller.user.id,
     siteId: body.siteId ?? null,
     viewport: body.viewport ?? null,
-    clientErrors: body.clientErrors ?? null,
+    clientErrors: Array.isArray(row.metadata.clientErrors) ? row.metadata.clientErrors as string[] : null,
   }).catch((error: unknown) => {
     logWarn('email.send_failed', error, { stage: 'feedback_received', feedbackId: record.feedbackId, userId: caller.user.id })
   })

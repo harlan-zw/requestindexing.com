@@ -1,4 +1,4 @@
-import type { IndexingIssueDetail, IssueSeverity } from '@gscdump/sdk/indexing-issues'
+import type { IndexingIssueDetail } from '@gscdump/sdk/indexing-issues'
 import type { SemanticStatus } from '@nuxtseo/design-system/app/composables/semanticColors'
 import { issueDetails, issueGroups } from '@gscdump/sdk/indexing-issues'
 
@@ -61,45 +61,6 @@ export const issueIcons: Record<string, string> = {
   page_removed: 'i-lucide-eraser',
   fragment_url: 'i-lucide-hash',
   not_indexed: 'i-lucide-x-circle',
-}
-
-export const severityConfig: Record<IssueSeverity, { label: string, headerIcon: string, border: string, borderActive: string, bg: string, bgActive: string, ring: string, focusRing: string, text: string, iconBg: string }> = {
-  error: {
-    label: 'Errors',
-    headerIcon: 'i-lucide-alert-triangle',
-    border: 'border-default',
-    borderActive: 'border-error/50',
-    bg: 'bg-elevated hover:border-error/30',
-    bgActive: 'bg-error/10',
-    ring: 'ring-2 ring-error/20',
-    focusRing: 'focus-visible:ring-error/50',
-    text: 'text-error',
-    iconBg: 'bg-error/15',
-  },
-  warning: {
-    label: 'Warnings',
-    headerIcon: 'i-lucide-alert-circle',
-    border: 'border-default',
-    borderActive: 'border-warning/50',
-    bg: 'bg-elevated hover:border-warning/30',
-    bgActive: 'bg-warning/10',
-    ring: 'ring-2 ring-warning/20',
-    focusRing: 'focus-visible:ring-warning/50',
-    text: 'text-warning',
-    iconBg: 'bg-warning/15',
-  },
-  info: {
-    label: 'Info',
-    headerIcon: 'i-lucide-info',
-    border: 'border-default',
-    borderActive: 'border-info/50',
-    bg: 'bg-elevated hover:border-info/30',
-    bgActive: 'bg-info/10',
-    ring: 'ring-2 ring-info/20',
-    focusRing: 'focus-visible:ring-info/50',
-    text: 'text-info',
-    iconBg: 'bg-info/15',
-  },
 }
 
 // Investigation status configuration for Phase 3

@@ -84,13 +84,13 @@ function inspectStage(key: string) {
 
     <form class="flex flex-wrap items-end gap-3" @submit.prevent="applyFilters()">
       <UFormField label="Signup from (UTC)">
-        <UInput v-model="from" type="date" aria-label="Signup from (UTC)" />
+        <UiInput v-model="from" type="date" aria-label="Signup from (UTC)" />
       </UFormField>
       <UFormField label="Signup through (UTC)">
-        <UInput v-model="to" type="date" aria-label="Signup through (UTC)" />
+        <UiInput v-model="to" type="date" aria-label="Signup through (UTC)" />
       </UFormField>
       <UFormField label="Signup source">
-        <USelect v-model="source" :items="sourceOptions" class="min-w-52" aria-label="Signup source" />
+        <UiSelect v-model="source" :items="sourceOptions" class="min-w-52" aria-label="Signup source" />
       </UFormField>
       <UButton type="submit" color="primary" :loading="status === 'pending'">
         Apply filters
@@ -416,8 +416,8 @@ function inspectStage(key: string) {
           Users in this cohort
         </h2>
         <form class="flex flex-wrap gap-3" @submit.prevent="applyFilters()">
-          <USelect v-model="stage" :items="stageOptions" class="min-w-64" aria-label="Onboarding progress" />
-          <UInput v-model="search" placeholder="Search name or email" aria-label="Search cohort users" class="min-w-64" />
+          <UiSelect v-model="stage" :items="stageOptions" class="min-w-64" aria-label="Onboarding progress" />
+          <UiInput v-model="search" placeholder="Search name or email" aria-label="Search cohort users" class="min-w-64" />
           <UButton type="submit" color="neutral" variant="outline">
             Filter users
           </UButton>

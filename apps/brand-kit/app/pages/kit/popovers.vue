@@ -56,7 +56,7 @@ useHead({ title: 'Popovers & Tooltips · Brand Kit' })
             </UButton>
             <template #panel>
               <div class="p-4 w-64 space-y-3">
-                <div class="text-xs uppercase tracking-wider text-dimmed font-semibold">
+                <div class="text-label text-dimmed">
                   Status
                 </div>
                 <div class="space-y-1.5">

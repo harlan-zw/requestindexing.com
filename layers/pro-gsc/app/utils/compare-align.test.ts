@@ -16,6 +16,14 @@ describe('comparison date alignment', () => {
       .toEqual(current)
   })
 
+  it('pairs year-over-year tooltips by the selected comparison window', () => {
+    const current = [{ date: '2026-09-03' }]
+    const previous = [{ date: '2025-09-03', clicks: 10 }, { date: '2025-09-04', clicks: 20 }]
+
+    expect(alignPrev(current, previous, resolveCompareAligner('year', 364)))
+      .toEqual([{ ...current[0], prev: previous[1] }])
+  })
+
   it('leaves the overlay absent without an explicit window offset', () => {
     const current = [{ date: '2026-09-03' }]
     expect(alignPrev(current, [{ date: '2025-09-03' }], resolveCompareAligner('previous', null))).toEqual(current)

@@ -10,22 +10,34 @@ import type { ProFeatureFlags } from '#layers/pro-features/shared/manifest'
 import { expandProSiteRoute, proSiteFeatureChildren, proSiteFeatureManifest, proSiteFeatureNavOrder } from '#layers/pro-features/shared/manifest'
 import { proNavGroups } from '#layers/pro-features/shared/nav-groups'
 
-/** The pages outside any one Site. The shell draws them after its Sites group. */
-export const PRO_FLEET_COMMAND_GROUP: ProShellCommandGroup = {
-  id: 'navigation',
-  label: 'Navigation',
-  commands: [
-    { id: 'dashboard', label: 'Dashboard', icon: 'home', to: '/pro/dashboard' },
-    { id: 'indexing', label: 'Indexing (all Sites)', icon: 'database', to: '/pro/dashboard/indexing', keywords: ['submit', 'coverage', 'indexed'] },
-    { id: 'manage-sites', label: 'Manage Sites', icon: 'settings', to: '/pro/dashboard/sites', keywords: ['remove', 'sites'] },
-    { id: 'connect-site', label: 'Connect a Site', icon: 'add', to: '/pro/dashboard/sites/connect', keywords: ['search console', 'gsc', 'properties'] },
-    { id: 'team-settings', label: 'Team settings', icon: 'settings', to: '/pro/dashboard/team/settings', keywords: ['workspace'] },
-    { id: 'members', label: 'Members', icon: 'users', to: '/pro/dashboard/team/members', keywords: ['invite', 'team'] },
-    { id: 'account', label: 'Account', icon: 'user', to: '/pro/dashboard/account' },
-    { id: 'integrations', label: 'Integrations', icon: 'plug', to: '/pro/dashboard/integrations', keywords: ['search console', 'gsc', 'bing', 'reconnect'] },
-    { id: 'developers', label: 'Developers', icon: 'terminal', to: '/pro/dashboard/developers', keywords: ['api', 'mcp', 'cli', 'gscdump'] },
-  ],
+/** The pages outside any one Site, filtered by runtime feature flags. */
+export function proFleetCommandGroup(flags: ProFeatureFlags = {}): ProShellCommandGroup {
+  return {
+    id: 'navigation',
+    label: 'Navigation',
+    commands: [
+      { id: 'dashboard', label: 'Dashboard', icon: 'home', to: '/pro/dashboard' },
+      { id: 'search-console-performance', label: 'Search Console · Performance', icon: 'google', to: '/pro/dashboard/search-console/overview', keywords: ['gsc', 'clicks', 'impressions', 'queries', 'pages'] },
+      { id: 'indexing', label: 'Search Console · Indexing', icon: 'database', to: '/pro/dashboard/indexing', keywords: ['submit', 'coverage', 'indexed'] },
+      ...(flags.bing
+        ? [
+            { id: 'bing-performance', label: 'Bing · Performance', icon: 'bing', to: '/pro/dashboard/webmaster-tools/overview', keywords: ['bing', 'webmaster tools', 'clicks', 'impressions', 'queries', 'pages'] },
+            { id: 'bing-indexing', label: 'Bing · Indexing', icon: 'bing', to: '/pro/dashboard/webmaster-tools/indexing', keywords: ['bing', 'crawl', 'index', 'sitemaps', 'webmaster tools'] },
+          ]
+        : []),
+      { id: 'manage-sites', label: 'Manage Sites', icon: 'settings', to: '/pro/dashboard/sites', keywords: ['remove', 'sites'] },
+      { id: 'connect-site', label: 'Connect a Site', icon: 'add', to: '/pro/dashboard/sites/connect', keywords: ['search console', 'gsc', 'properties'] },
+      { id: 'team-settings', label: 'Team settings', icon: 'settings', to: '/pro/dashboard/team/settings', keywords: ['workspace'] },
+      { id: 'members', label: 'Members', icon: 'users', to: '/pro/dashboard/team/members', keywords: ['invite', 'team'] },
+      { id: 'account', label: 'Account', icon: 'user', to: '/pro/dashboard/account' },
+      { id: 'integrations', label: 'Integrations', icon: 'plug', to: '/pro/dashboard/integrations', keywords: ['search console', 'gsc', 'bing', 'reconnect'] },
+      { id: 'developers', label: 'Developers', icon: 'terminal', to: '/pro/dashboard/developers', keywords: ['api', 'mcp', 'cli', 'gscdump'] },
+    ],
+  }
 }
+
+/** The pages outside any one Site. The shell draws them after its Sites group. */
+export const PRO_FLEET_COMMAND_GROUP: ProShellCommandGroup = proFleetCommandGroup()
 
 const SITE_PLACEHOLDER = ':site'
 const groupLabels = new Map(proNavGroups.map(group => [group.id, group.label]))
