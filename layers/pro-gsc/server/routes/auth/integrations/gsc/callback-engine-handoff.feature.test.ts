@@ -133,6 +133,7 @@ describe('the first Google grant', () => {
     resume.resolve()
     expect(await first).toBe('/pro/dashboard/onboarding?step=sites')
     expect(other).toContain('error=gsc_connect_failed')
+    expect(connectEvents()).toEqual([{ type: 'gsc_connect_failed', reason: 'connect_in_progress', attempt: 'attempt-1' }])
     expect(state.register).toHaveBeenCalledTimes(1)
   })
 

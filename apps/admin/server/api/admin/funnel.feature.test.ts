@@ -7,6 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { migratedDatabase } from '~~/tests/support/migrated-d1'
 import { mockRequestEvent } from '../../../../../tests/support/mock-request-event'
 
+// Keep the admin account lookup separate from the report's raw D1 fixture.
+vi.mock('~~/layers/core/server/app/utils/auth', () => ({ authenticateUser: async () => ({ userId: 9 }) }))
+
 let sqlite: DatabaseSync
 let query: Record<string, unknown>
 
@@ -14,7 +17,7 @@ beforeEach(() => {
   sqlite = migratedDatabase()
   query = { from: '2026-10-01', to: '2026-10-07' }
   vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
-  vi.stubGlobal('getUserSession', vi.fn(async () => ({ user: { email: 'harlan@harlanzw.com' } })))
+  vi.stubGlobal('getUserSession', vi.fn(async () => ({ user: { id: 9, email: 'harlan@harlanzw.com' }, secure: { accountPublicId: 'u_admin' } })))
   vi.stubGlobal('getQuery', () => query)
   vi.stubGlobal('createError', createError)
   // D1 returns named rows for raw SQL; the shared sqlite-proxy fixture returns positional rows.

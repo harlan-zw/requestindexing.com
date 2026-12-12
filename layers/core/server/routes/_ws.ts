@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { defineWebSocketHandler } from 'nitro/h3'
 import { users } from '~~/layers/core/server/db/schema'
 import { userTopic } from '~~/layers/core/server/utils/realtime'
+import { matchesSessionAccount } from '~~/shared/server/session-identity'
 
 export default defineWebSocketHandler({
   async upgrade(request) {
@@ -17,7 +18,7 @@ export default defineWebSocketHandler({
     const user = session.user
       ? await useDrizzle(peer.request).query.users.findFirst({ where: eq(users.userId, session.user.id) })
       : undefined
-    if (!user) {
+    if (!user || !matchesSessionAccount(session, user)) {
       peer.close(4401, 'Unauthorized')
       return
     }

@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import type { AuthProviderId, NormalizedIdentity } from '../../../shared/types/auth'
 import { eq } from 'drizzle-orm'
+import { authenticateUser } from '~~/layers/core/server/app/utils/auth'
 import { logError } from '~~/shared/logging'
 import { logger } from '~~/shared/server/logger'
 import * as schema from '#layers/pro-saas/server/database'
@@ -172,8 +173,9 @@ export async function attachIdentityToCurrentSession({ event, provider, identity
   if (!sameOriginOk)
     throw createError({ statusCode: 403, statusMessage: 'cross_origin_link_blocked' })
 
+  const { userId } = await authenticateUser(event)
   const db = useDrizzle(event)
-  const result = await attachIdentityToUser(db, session.user.id as unknown as number, provider, identity)
+  const result = await attachIdentityToUser(db, userId, provider, identity)
   if (!result.ok) {
     if (result.reason === 'already_linked_other_user')
       return sendRedirect(event, `/account?error=link_conflict&provider=${provider}`)
@@ -183,7 +185,7 @@ export async function attachIdentityToCurrentSession({ event, provider, identity
   try {
     await useAuthHooks().callHook('user:identity-linked', {
       event,
-      user: { id: session.user.id as unknown as number, source: null },
+      user: { id: userId, source: null },
       identity: result.identity,
     })
   }

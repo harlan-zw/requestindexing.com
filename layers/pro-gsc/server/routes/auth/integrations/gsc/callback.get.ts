@@ -173,8 +173,12 @@ export default defineEventHandler(async (event) => {
   if (!reserved)
     return stop(GSC_CONNECT_FAILED_ERROR, 'gsc_connect_failed', { reason: 'credential_write' })
   const [existingUser] = reserved
-  if (!existingUser)
+  if (!existingUser) {
+    const owner = await db.select({ id: schema.users.userId }).from(schema.users).where(account).get()
+    if (owner)
+      return stop(GSC_CONNECT_FAILED_ERROR, 'gsc_connect_failed', { reason: 'connect_in_progress' })
     return sendRedirect(event, gscCallbackErrorRedirect(returnTo, GSC_CONNECT_FAILED_ERROR))
+  }
 
   try {
     // Sync user with gscdump.com partner API

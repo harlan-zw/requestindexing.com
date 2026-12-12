@@ -79,7 +79,8 @@ describe('requireAdminOrApiKey', () => {
   })
 
   it('authenticates a signed-in admin session', async () => {
-    vi.stubGlobal('getUserSession', vi.fn(async () => ({ user: { id: 1, email: 'harlan@harlanzw.com' } })))
+    vi.stubGlobal('useDrizzle', () => ({ query: { users: { findFirst: async () => ({ userId: 1, publicId: 'u_admin' }) } } }))
+    vi.stubGlobal('getUserSession', vi.fn(async () => ({ user: { id: 1, email: 'harlan@harlanzw.com' }, secure: { accountPublicId: 'u_admin' } })))
     await expect(requireAdminOrApiKey(makeEvent())).resolves.toEqual({
       _tag: 'Session',
       userId: 1,

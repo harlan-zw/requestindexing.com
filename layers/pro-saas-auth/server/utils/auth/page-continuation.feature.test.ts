@@ -71,6 +71,18 @@ it('keeps the same account identifier through signup and the next sign-in', asyn
   expect(h.session.secure?.accountPublicId).toBe(account!.publicId)
 })
 
+it('keeps pending integrations only when signing back into the same account', async () => {
+  await login()
+  const googleIndexingAuth = { state: 'pending', returnTo: '/pro/dashboard' }
+  const bingPartnerConsent = { attempt: 'attempt', siteId: 'site', verifier: 'verifier' }
+  Object.assign(h.session.secure, { googleIndexingAuth, bingPartnerConsent })
+  await login()
+  expect(h.session.secure).toMatchObject({ googleIndexingAuth, bingPartnerConsent })
+  await login('second-user')
+  expect(h.session.secure.googleIndexingAuth).toBeUndefined()
+  expect(h.session.secure.bingPartnerConsent).toBeUndefined()
+})
+
 it('opens Agent setup for a new signup with no saved page', async () => {
   expect(await login()).toBe('/pro/dashboard/onboarding?step=agent')
 })

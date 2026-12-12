@@ -26,7 +26,14 @@ export async function setAuthSession(
   const pageTask = secure?.pageTask?.ownerId === user.id ? secure.pageTask : undefined
   await replaceUserSession(event, {
     user: buildSessionUser(user, identity),
-    secure: { accountPublicId: user.publicId, pageTask },
+    secure: {
+      accountPublicId: user.publicId,
+      pageTask,
+      ...(secure?.accountPublicId === user.publicId && {
+        googleIndexingAuth: secure.googleIndexingAuth,
+        bingPartnerConsent: secure.bingPartnerConsent,
+      }),
+    },
   })
 }
 
