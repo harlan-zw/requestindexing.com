@@ -92,6 +92,7 @@ export default defineEventHandler(async (event) => {
 
   const state = await startGscAttempt(event, {
     accountPublicId,
+    startedAtMs: Date.now(),
     requiredScopes: requestedScope === 'read' ? [] : scopes.slice(1),
     attempt,
     returnTo: safeAuthRedirect(returnTo) ?? undefined,

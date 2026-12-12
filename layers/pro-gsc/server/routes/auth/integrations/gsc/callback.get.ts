@@ -1,6 +1,6 @@
 import type { GscdumpKeyProbe } from '#layers/pro-gsc/server/utils/gscdump-key-repair'
 import type { GscCallbackError } from '#layers/pro-gsc/shared/gsc-grant'
-import { and, eq, isNull, lte, or } from 'drizzle-orm'
+import { and, eq, isNull, lt, lte, or } from 'drizzle-orm'
 import { exchangeAuthCodeResult, introspectAccessTokenResult } from 'gscdump'
 import { $fetch } from 'ofetch'
 import { withQuery } from 'ufo'
@@ -156,10 +156,14 @@ export default defineEventHandler(async (event) => {
   const account = and(eq(schema.users.userId, userId), eq(schema.users.publicId, accountPublicId))
   const now = Date.now()
   const leaseUntil = now + 120_000
+  // A delayed tab must not downgrade a newer saved grant. A cancelled
+  // attempt never advances this timestamp. Legacy attempts sort first.
+  const startedAtMs = pending?.startedAtMs ?? 0
   const reserved = await db.update(schema.users)
     .set({ gscConnectLeaseUntil: leaseUntil })
     .where(and(
       account,
+      or(isNull(schema.users.gscConnectedAttemptAt), lt(schema.users.gscConnectedAttemptAt, startedAtMs)),
       or(isNull(schema.users.gscConnectLeaseUntil), lte(schema.users.gscConnectLeaseUntil, now)),
     ))
     .returning({
@@ -174,9 +178,14 @@ export default defineEventHandler(async (event) => {
     return stop(GSC_CONNECT_FAILED_ERROR, 'gsc_connect_failed', { reason: 'credential_write' })
   const [existingUser] = reserved
   if (!existingUser) {
-    const owner = await db.select({ id: schema.users.userId }).from(schema.users).where(account).get()
-    if (owner)
-      return stop(GSC_CONNECT_FAILED_ERROR, 'gsc_connect_failed', { reason: 'connect_in_progress' })
+    const owner = await db.select({ savedAt: schema.users.gscConnectedAttemptAt }).from(schema.users).where(account).get().catch(() => {
+      logger.warn('[google auth] could not check the previous connection', { attempt })
+      return null
+    })
+    if (owner) {
+      const superseded = owner.savedAt !== null && owner.savedAt >= startedAtMs
+      return stop(GSC_CONNECT_FAILED_ERROR, 'gsc_connect_failed', { reason: superseded ? 'superseded' : 'connect_in_progress' })
+    }
     return sendRedirect(event, gscCallbackErrorRedirect(returnTo, GSC_CONNECT_FAILED_ERROR))
   }
 
@@ -340,6 +349,7 @@ export default defineEventHandler(async (event) => {
           ...(accepted && {
             gscdumpUserId,
             gscdumpApiKey,
+            gscConnectedAttemptAt: startedAtMs,
             gscAuthFailingSince: null,
             ...(recoveredMissingGscdumpUser && { gscdumpRecoveryLinkReconcileUserId: gscdumpUserId }),
           }),
@@ -354,7 +364,10 @@ export default defineEventHandler(async (event) => {
           credentialWriteFailed = true
           logger.error('[google auth] credential write failed', { attempt })
         }),
-      readCurrentTeam(db, session.user.id),
+      readCurrentTeam(db, session.user.id).catch(() => {
+        logger.warn('[google auth] could not read the current team', { attempt })
+        return null
+      }),
     ])
 
     if (reservationLost)

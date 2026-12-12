@@ -111,6 +111,13 @@ describe('the first Google grant', () => {
     expect(state.register).not.toHaveBeenCalled()
   })
 
+  it('still saves the partner key if the team read fails', async () => {
+    sqlite.exec('DROP TABLE team_memberships')
+    state.register.mockResolvedValue({ userId: 'u_new', apiKey: 'gsd_new' })
+    expect(await connect()).toBe('/pro/dashboard/onboarding?step=sites')
+    expect(sqlite.prepare('SELECT gscdump_api_key FROM users WHERE user_id = 42').get()?.gscdump_api_key).toBe('gsd_new')
+  })
+
   it('preserves a successful redirect if lease cleanup fails', async () => {
     sqlite.exec(`CREATE TRIGGER reject_release BEFORE UPDATE OF gsc_connect_lease_until ON users
       WHEN NEW.gsc_connect_lease_until IS NULL BEGIN SELECT RAISE(ABORT, 'unavailable'); END`)

@@ -69,6 +69,7 @@ export const users = sqliteTable('users', {
   gscdumpUserId: text('gscdump_user_id'),
   gscdumpApiKey: text('gscdump_api_key'),
   gscConnectLeaseUntil: integer('gsc_connect_lease_until'),
+  gscConnectedAttemptAt: integer('gsc_connected_attempt_at'),
   // A recovered engine account needs one full Site-link pass. The engine id
   // binds this request to its replacement, so an older worker cannot clear it.
   gscdumpRecoveryLinkReconcileUserId: text('gscdump_recovery_link_reconcile_user_id'),

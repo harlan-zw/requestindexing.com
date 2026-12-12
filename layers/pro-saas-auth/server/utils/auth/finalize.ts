@@ -127,11 +127,12 @@ export async function signInOrCreate({ event, provider, identity }: SignInOrCrea
     columns: { currentTeamId: true },
   }).catch(() => null)
 
-  const pageTask = await claimPageTask(event, dbUserId)
+  const pageTask = await claimPageTask(event, dbUserId, account.publicId)
   await setAuthSession(
     event,
     { id: dbUserId, publicId: account.publicId, currentTeamId: finalUser?.currentTeamId ?? null },
     identityRow,
+    pageTask,
   )
 
   if (isNewUser) {

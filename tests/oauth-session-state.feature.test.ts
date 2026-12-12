@@ -24,6 +24,7 @@ const h = vi.hoisted(() => ({
   exchange: vi.fn(),
   fetch: vi.fn(),
   register: vi.fn(),
+  update: vi.fn(),
   grant: vi.fn(),
   record: vi.fn(async () => undefined),
 }))
@@ -45,7 +46,7 @@ vi.mock('gscdump', async importOriginal => ({
   exchangeAuthCodeResult: h.exchange,
 }))
 vi.mock('#layers/pro-saas/server/utils/pro-events', () => ({ recordGoogleConnectEvent: h.record }))
-vi.mock('#layers/pro-gsc/server/utils/gscdump-client', () => ({ useGscdumpClient: () => ({ registerUser: h.register }) }))
+vi.mock('#layers/pro-gsc/server/utils/gscdump-client', () => ({ useGscdumpClient: () => ({ registerUser: h.register, updateUserTokens: h.update }) }))
 vi.mock('#layers/pro-gsc/server/utils/reconcile-gscdump-onboarding', () => ({ scheduleGscdumpOnboardingReconcile: () => undefined }))
 vi.mock('#layers/pro-gsc/server/utils/gscdump-account-status', () => ({ forgetGscdumpAccountStatus: async () => undefined }))
 vi.mock('#layers/pro-gsc/server/utils/site-registration-refusal', () => ({ releaseRefusedSites: async () => undefined }))
@@ -152,7 +153,7 @@ beforeEach(() => {
   vi.stubGlobal('useDrizzle', () => proDatabase(sqlite))
   vi.stubGlobal('schema', schema)
   vi.stubGlobal('emitFirstProEvent', async () => false)
-  vi.stubGlobal('useGscdumpClient', () => ({ registerUser: h.register }))
+  vi.stubGlobal('useGscdumpClient', () => ({ registerUser: h.register, updateUserTokens: h.update }))
   h.record.mockResolvedValue(undefined)
   h.grant.mockResolvedValue(undefined)
   h.register.mockResolvedValue({ userId: 'u_owner', apiKey: 'gsd_key' })
@@ -168,6 +169,30 @@ describe('google Search Console OAuth state', () => {
     expect(location.pathname).toBe('/auth/google')
     expect(location.searchParams.get('redirect')).toContain('step=connect')
     expect(h.record).not.toHaveBeenCalled()
+  })
+
+  it('keeps a newer verification grant when an earlier read request returns last', async () => {
+    const tab = await signedIn({ accountPublicId: 'u_42' })
+    const start = async (scope: string) => {
+      const response = await tab.visit(gscConnect as Handler, `/auth/integrations/gsc/connect?scope=${scope}`)
+      return new URL(response.headers.get('location')!).searchParams.get('state')
+    }
+    const read = await start('read')
+    const verify = await start('verify')
+    const finish = (state: string | null) => tab.visit(gscCallback as Handler, `/auth/integrations/gsc/callback?code=good&state=${state}`)
+    const tokens = { accessToken: 'access', refreshToken: 'refresh', expiresAt: 12345 }
+    h.exchange.mockResolvedValueOnce({
+      ok: true,
+      value: { ...tokens, scope: 'email https://www.googleapis.com/auth/webmasters https://www.googleapis.com/auth/siteverification' },
+    }).mockResolvedValueOnce({
+      ok: true,
+      value: { ...tokens, scope: 'email https://www.googleapis.com/auth/webmasters.readonly' },
+    })
+    expect((await finish(verify)).headers.get('location')).toBe('/pro/dashboard')
+    const earlier = await finish(read)
+    expect(h.update).not.toHaveBeenCalled()
+    expect(earlier.headers.get('location')).toContain('error=gsc_connect_failed')
+    expect(h.register).toHaveBeenCalledOnce()
   })
 
   it('does not hand a partial verification grant to Search Console', async () => {

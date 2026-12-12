@@ -8,16 +8,17 @@ import { sites, users } from '../database'
 export interface FollowUpRead { progress: FollowUpProgress, resumePage: boolean }
 
 export async function readOnboardingFollowUp(
-  deps: { db: ReturnType<typeof useDrizzle>, now: Date, readLifecycle: (id: string) => Promise<PartnerLifecycleResponse>, readTask: (userId: number) => Promise<unknown> },
+  deps: { db: ReturnType<typeof useDrizzle>, now: Date, readLifecycle: (id: string) => Promise<PartnerLifecycleResponse>, readTask: (accountPublicId: string) => Promise<unknown> },
   userId: number,
 ): Promise<FollowUpRead> {
   const user = await deps.db.select({
+    publicId: users.publicId,
     teamId: users.currentTeamId,
     gscdumpUserId: users.gscdumpUserId,
     hasKey: users.gscdumpApiKey,
     onboardingCompletedAt: users.onboardingCompletedAt,
   }).from(users).where(eq(users.userId, userId)).get()
-  const rawTask = await deps.readTask(userId)
+  const rawTask = user ? await deps.readTask(user.publicId) : null
   const task = readPageTask(rawTask, userId, deps.now.getTime())
   const resumePage = task._tag === 'Available' && task.task.evidenceViewedAt === null && user?.onboardingCompletedAt == null
   if (!user?.gscdumpUserId || !user.hasKey)

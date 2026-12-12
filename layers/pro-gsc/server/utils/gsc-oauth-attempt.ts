@@ -6,6 +6,7 @@ import { randomUUID } from 'uncrypto'
 
 interface Attempt extends Record<string, unknown> {
   accountPublicId: string
+  startedAtMs: number
   requiredScopes: string[]
   returnTo?: string
   attempt: string
