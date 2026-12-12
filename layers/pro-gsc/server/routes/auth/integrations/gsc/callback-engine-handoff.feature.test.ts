@@ -42,6 +42,7 @@ beforeEach(() => {
   vi.stubGlobal('getQuery', () => ({ code: 'code', state: 'expected' }))
   vi.stubGlobal('getUserSession', async () => ({ user: { id: 42 }, secure: { googleOauthState: 'expected', googleOauthReturnTo: '/pro/dashboard/onboarding?step=sites', googleOauthAttempt: 'attempt-1' } }))
   vi.stubGlobal('setUserSession', state.session)
+  vi.stubGlobal('replaceUserSession', async () => undefined)
   vi.stubGlobal('useRuntimeConfig', () => ({ oauth: { google: { clientId: 'client', clientSecret: 'secret' } } }))
   vi.stubGlobal('getRequestHeader', () => 'request.test')
   vi.stubGlobal('createError', createError)

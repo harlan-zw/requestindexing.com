@@ -14,6 +14,7 @@ import { authenticateUser } from '~~/layers/core/server/app/utils/auth'
 import { googleIndexingClient, gscdumpUserIdFor, toGoogleSubmissionError } from '~~/layers/indexing/server/utils/google-indexing'
 import { createGscdumpPublicV1Client } from '#layers/pro-gsc/server/utils/gscdump-origin'
 import { safeAuthRedirect } from '#layers/pro-saas-auth/shared/utils/auth-redirect'
+import { setSecureSession } from '#layers/pro-saas/server/utils/secure-session'
 
 const AUTHORIZATION_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
@@ -49,7 +50,11 @@ export default defineEventHandler(async (event) => {
 
   if (error) {
     const session = await getUserSession(event) as unknown as UserSession
-    return sendRedirect(event, session.secure?.googleIndexingAuth?.returnTo || DEFAULT_RETURN_TO)
+    const authPayload = session.secure?.googleIndexingAuth
+    const returnTo = safeAuthRedirect(authPayload?.returnTo) ?? DEFAULT_RETURN_TO
+    if (authPayload && typeof state === 'string' && state === authPayload.state)
+      await setSecureSession(event, { googleIndexingAuth: undefined })
+    return sendRedirect(event, returnTo)
   }
 
   if (!code) {
@@ -57,7 +62,7 @@ export default defineEventHandler(async (event) => {
     // holds, so a link from another site cannot choose the return page.
     const returnTo = safeAuthRedirect(query.returnTo) ?? DEFAULT_RETURN_TO
     const oauthState = randomUUID()
-    await setUserSession(event, { secure: { googleIndexingAuth: { returnTo, state: oauthState } } })
+    await setSecureSession(event, { googleIndexingAuth: { returnTo, state: oauthState } })
     return sendRedirect(event, withQuery(AUTHORIZATION_URL, {
       response_type: 'code',
       client_id: client.clientId,
@@ -74,7 +79,9 @@ export default defineEventHandler(async (event) => {
   const authPayload = session.secure?.googleIndexingAuth
   if (!authPayload || authPayload.state !== state)
     throw createError({ statusCode: 401, statusMessage: 'Invalid state' })
-  const returnTo = authPayload.returnTo || DEFAULT_RETURN_TO
+  // The state is spent as soon as it matches, whatever happens next.
+  await setSecureSession(event, { googleIndexingAuth: undefined })
+  const returnTo = safeAuthRedirect(authPayload.returnTo) ?? DEFAULT_RETURN_TO
 
   const gscdumpUserId = await gscdumpUserIdFor(event, user.userId)
   if (!gscdumpUserId)

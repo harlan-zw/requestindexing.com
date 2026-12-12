@@ -16,6 +16,7 @@ import { safeAuthRedirect } from '#layers/pro-saas-auth/shared/utils/auth-redire
 import { readCurrentTeam } from '#layers/pro-saas/server/utils/current-team'
 import { enrolConnectSiteDrip } from '#layers/pro-saas/server/utils/drip-sequences'
 import { recordGoogleConnectEvent } from '#layers/pro-saas/server/utils/pro-events'
+import { setSecureSession } from '#layers/pro-saas/server/utils/secure-session'
 import { gscCallbackErrorRedirect } from '#layers/pro-saas/shared/onboarding'
 
 function errorDetails(error: unknown) {
@@ -67,8 +68,11 @@ export default defineEventHandler(async (event) => {
   }
 
   if (legacy) {
-    // The session merge skips undefined, so explicitly invalidate the old nonce.
-    await setUserSession(event, { secure: { googleOauthState: '', googleOauthReturnTo: '', googleOauthAttempt: '' } })
+    await setSecureSession(event, {
+      googleOauthState: undefined,
+      googleOauthReturnTo: undefined,
+      googleOauthAttempt: undefined,
+    })
   }
 
   if (error) {

@@ -10,15 +10,15 @@ import { mockRequestEvent } from '../../../../../../../tests/support/mock-reques
 const TEST_ADMIN_KEY = 'view-test-admin-api-key-0123456789'
 
 let sqlite: DatabaseSync
-const setUserSessionMock = vi.fn()
+const replaceUserSessionMock = vi.fn()
 
 beforeEach(() => {
   sqlite = migratedDatabase()
-  setUserSessionMock.mockReset().mockResolvedValue(undefined)
+  replaceUserSessionMock.mockReset().mockResolvedValue(undefined)
   vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
   vi.stubGlobal('getUserSession', async () => ({ user: { id: 1, email: 'harlan@harlanzw.com' } }))
   vi.stubGlobal('useRuntimeConfig', vi.fn(() => ({ adminApiKey: TEST_ADMIN_KEY })))
-  vi.stubGlobal('setUserSession', setUserSessionMock)
+  vi.stubGlobal('replaceUserSession', replaceUserSessionMock)
   vi.stubGlobal('createError', createError)
   vi.stubGlobal('useDrizzle', vi.fn(() => proDatabase(sqlite)))
 
@@ -58,7 +58,7 @@ describe('pOST /api/admin/users/[id]/view', () => {
       readOnly: true,
     })
     expect(result.expiresAt).toBeGreaterThanOrEqual(before + ADMIN_VIEW_LIFETIME_MS)
-    expect(setUserSessionMock).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+    expect(replaceUserSessionMock).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       user: expect.objectContaining({ id: 2, email: 'ada@example.test', currentTeamId: 2 }),
       readOnly: true,
       secure: {
@@ -82,7 +82,7 @@ describe('pOST /api/admin/users/[id]/view', () => {
       readOnly: true,
     })
     expect(result.expiresAt).toBeGreaterThanOrEqual(before + ADMIN_VIEW_LIFETIME_MS)
-    expect(setUserSessionMock).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+    expect(replaceUserSessionMock).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       user: expect.objectContaining({ id: 2, email: 'ada@example.test', currentTeamId: 2 }),
       readOnly: true,
       secure: {
@@ -109,7 +109,7 @@ describe('pOST /api/admin/users/[id]/view', () => {
     await expect(startView('1')).rejects.toMatchObject({ statusCode: 403 })
     vi.stubGlobal('getUserSession', async () => ({}))
     await expect(startView('1', { 'x-admin-api-key': TEST_ADMIN_KEY })).rejects.toMatchObject({ statusCode: 403 })
-    expect(setUserSessionMock).not.toHaveBeenCalled()
+    expect(replaceUserSessionMock).not.toHaveBeenCalled()
   })
 
   it('refuses unauthenticated, invalid API key, non-admin caller, or active read-only admin view', async () => {

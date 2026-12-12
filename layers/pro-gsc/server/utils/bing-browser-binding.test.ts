@@ -1,25 +1,11 @@
 import type { H3Event } from 'h3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// nuxt-auth-utils merges `setUserSession` data over the stored session with
-// `defu`, after a JSON round trip. So `undefined` never deletes a key. This
-// fake keeps that behaviour, which the confirm depends on.
-function merge(next: Record<string, unknown>, old: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...old }
-  for (const [key, value] of Object.entries(next)) {
-    const prior = old[key]
-    out[key] = value && typeof value === 'object' && !Array.isArray(value) && prior && typeof prior === 'object'
-      ? merge(value as Record<string, unknown>, prior as Record<string, unknown>)
-      : value
-  }
-  return out
-}
-
 const h = vi.hoisted(() => ({ session: {} as Record<string, unknown> }))
 
 vi.stubGlobal('getUserSession', async () => h.session)
-vi.stubGlobal('setUserSession', async (_event: unknown, data: Record<string, unknown>) => {
-  h.session = merge(JSON.parse(JSON.stringify(data)), h.session)
+vi.stubGlobal('replaceUserSession', async (_event: unknown, data: Record<string, unknown>) => {
+  h.session = JSON.parse(JSON.stringify(data))
   return h.session
 })
 
@@ -27,8 +13,8 @@ const { startBingBrowserBinding, takeBingBrowserVerifier } = await import('./bin
 
 const event = {} as H3Event
 
-function stored(): { attempt: string, siteId: string, verifier: string } {
-  return (h.session.secure as { bingPartnerConsent: { attempt: string, siteId: string, verifier: string } }).bingPartnerConsent
+function stored(): { attempt: string, siteId: string, verifier: string } | undefined {
+  return (h.session.secure as { bingPartnerConsent?: { attempt: string, siteId: string, verifier: string } }).bingPartnerConsent
 }
 
 async function challengeOf(verifier: string): Promise<string> {
@@ -44,7 +30,7 @@ describe('the Bing browser binding (gscdump ADR-0049)', () => {
   it('keeps a fresh verifier in this session and gives out only its S256 challenge', async () => {
     const { attempt, browserChallenge } = await startBingBrowserBinding(event, 's_site-1')
 
-    const slot = stored()
+    const slot = stored()!
     expect(slot.siteId).toBe('s_site-1')
     expect(slot.attempt).toBe(attempt)
     expect(attempt).toMatch(/^[\w-]{22}$/)
@@ -58,11 +44,11 @@ describe('the Bing browser binding (gscdump ADR-0049)', () => {
 
   it('replaces the verifier of an earlier authorization, so only the newest can confirm', async () => {
     const first = await startBingBrowserBinding(event, 's_site-1')
-    const firstVerifier = stored().verifier
+    const firstVerifier = stored()!.verifier
     const second = await startBingBrowserBinding(event, 's_site-2')
 
     expect(second.attempt).not.toBe(first.attempt)
-    const secondVerifier = stored().verifier
+    const secondVerifier = stored()!.verifier
     expect(secondVerifier).not.toBe(firstVerifier)
     expect(await takeBingBrowserVerifier(event, first.attempt)).toBeNull()
     expect(await takeBingBrowserVerifier(event, second.attempt)).toEqual({ siteId: 's_site-2', verifier: secondVerifier })
@@ -70,20 +56,20 @@ describe('the Bing browser binding (gscdump ADR-0049)', () => {
 
   it('confirms once: the take reads and clears the verifier', async () => {
     const { attempt } = await startBingBrowserBinding(event, 's_site-1')
-    const verifier = stored().verifier
+    const verifier = stored()!.verifier
 
     expect(await takeBingBrowserVerifier(event, attempt)).toEqual({ siteId: 's_site-1', verifier })
-    expect(stored()).toEqual({ attempt: '', siteId: '', verifier: '' })
+    expect(stored()).toBeUndefined()
     expect(await takeBingBrowserVerifier(event, attempt)).toBeNull()
   })
 
   it('leaves a newer verifier alone when an older attempt returns', async () => {
     const older = await startBingBrowserBinding(event, 's_site-1')
     const newer = await startBingBrowserBinding(event, 's_site-1')
-    const verifier = stored().verifier
+    const verifier = stored()!.verifier
 
     expect(await takeBingBrowserVerifier(event, older.attempt)).toBeNull()
-    expect(stored().verifier).toBe(verifier)
+    expect(stored()!.verifier).toBe(verifier)
     expect(await takeBingBrowserVerifier(event, newer.attempt)).toEqual({ siteId: 's_site-1', verifier })
   })
 

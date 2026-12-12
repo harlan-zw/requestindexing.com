@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   query: {} as Record<string, unknown>,
   exchange: vi.fn(),
   setUserSession: vi.fn(),
+  replaceUserSession: vi.fn(),
   record: vi.fn(async () => undefined),
 }))
 vi.hoisted(() => {
@@ -27,12 +28,14 @@ beforeEach(() => {
   vi.stubGlobal('useDrizzle', () => ({}))
   vi.stubGlobal('getUserSession', async () => state.session)
   vi.stubGlobal('setUserSession', state.setUserSession)
+  vi.stubGlobal('replaceUserSession', state.replaceUserSession)
   vi.stubGlobal('useRuntimeConfig', () => ({ oauth: { google: { clientId: 'client', clientSecret: 'secret' } } }))
   vi.stubGlobal('getRequestHeader', () => 'request.test')
   vi.stubGlobal('createError', createError)
   vi.stubGlobal('sendRedirect', (_event: unknown, location: string) => location)
   state.exchange.mockReset()
   state.setUserSession.mockReset()
+  state.replaceUserSession.mockReset()
   state.record.mockClear()
 })
 
@@ -54,6 +57,7 @@ describe('search Console callback session boundary', () => {
     state.session = { user: { id: 42 }, secure: pending }
     expect(await callback(event)).toBe('/pro/dashboard/onboarding?step=connect&error=gsc_connect_failed')
     expect(state.setUserSession).not.toHaveBeenCalled()
+    expect(state.replaceUserSession).not.toHaveBeenCalled()
     expect(state.record).not.toHaveBeenCalled()
   })
 
