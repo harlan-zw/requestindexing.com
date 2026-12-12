@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   exchange: vi.fn(),
   fetch: vi.fn(),
   register: vi.fn(),
+  session: vi.fn(),
   emitFirst: vi.fn(async () => true),
 }))
 vi.hoisted(() => {
@@ -40,7 +41,7 @@ beforeEach(() => {
   state.emitFirst.mockResolvedValue(true)
   vi.stubGlobal('getQuery', () => ({ code: 'code', state: 'expected' }))
   vi.stubGlobal('getUserSession', async () => ({ user: { id: 42 }, secure: { googleOauthState: 'expected', googleOauthReturnTo: '/pro/dashboard/onboarding?step=sites', googleOauthAttempt: 'attempt-1' } }))
-  vi.stubGlobal('setUserSession', async () => undefined)
+  vi.stubGlobal('setUserSession', state.session)
   vi.stubGlobal('useRuntimeConfig', () => ({ oauth: { google: { clientId: 'client', clientSecret: 'secret' } } }))
   vi.stubGlobal('getRequestHeader', () => 'request.test')
   vi.stubGlobal('createError', createError)
@@ -72,15 +73,23 @@ describe('the first Google grant', () => {
   it('records a failed connect, not Connected Google, when the gscdump hand-off fails', async () => {
     state.register.mockRejectedValue(createError({ statusCode: 503, message: 'Unavailable', data: { code: 'temporarily_unavailable' } }))
     // The step that asked shows the failed alert, as a cancelled grant does.
-    expect(await connect()).toMatch(/^\/pro\/dashboard\/onboarding\?step=connect&error=gsc_connect_failed/)
+    const location = await connect()
+    expect(location).toMatch(/^\/pro\/dashboard\/onboarding\?step=connect&error=gsc_connect_failed/)
+    expect(location).not.toContain('Unavailable')
+    expect(state.session).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ gscConnected: true }))
     expect(state.emitFirst).not.toHaveBeenCalledWith(expect.anything(), 42, 'gsc_connected', expect.anything())
     expect(connectEvents()).toEqual([{ type: 'gsc_connect_failed', reason: 'engine', attempt: 'attempt-1' }])
   })
 
   it('records a failed connect when Google returned no refresh token', async () => {
+    sqlite.exec(`INSERT INTO google_oauth_clients (google_oauth_client_id, label, client_id, client_secret)
+      VALUES (1, 'indexing', 'id', 'secret')`)
+    sqlite.prepare(`INSERT INTO google_accounts (user_id, type, payload, tokens, google_oauth_client_id)
+      VALUES (42, 'indexing', '{}', ?, 1)`).run(JSON.stringify({ refresh_token: 'unrelated' }))
     state.exchange.mockResolvedValue({ ok: true, value: { accessToken: 'access', refreshToken: null, expiresAt: 12345, scope: 'email https://www.googleapis.com/auth/webmasters.readonly' } })
     expect(await connect()).toMatch(/error=gsc_connect_failed/)
     expect(state.emitFirst).not.toHaveBeenCalledWith(expect.anything(), 42, 'gsc_connected', expect.anything())
+    expect(state.register).not.toHaveBeenCalled()
     expect(connectEvents()).toEqual([{ type: 'gsc_connect_failed', reason: 'refresh_token', attempt: 'attempt-1' }])
   })
 

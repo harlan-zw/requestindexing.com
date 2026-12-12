@@ -22,9 +22,11 @@ function retryGoogleSignIn(event: RequestEvent) {
   if (redirect)
     params.set('redirect', redirect)
 
-  deleteCookie(event, 'nuxt-auth-state', { path: '/' })
-  deleteCookie(event, 'auth-redirect', { path: '/' })
-  deleteCookie(event, 'auth-intent', { path: '/' })
+  if (!('error' in query) || (query.state && query.state === getCookie(event, 'nuxt-auth-state'))) {
+    deleteCookie(event, 'nuxt-auth-state', { path: '/' })
+    deleteCookie(event, 'auth-redirect', { path: '/' })
+    deleteCookie(event, 'auth-intent', { path: '/' })
+  }
   return sendRedirect(event, `/login?${params}`)
 }
 
@@ -120,7 +122,6 @@ export default defineHandler(async (event) => {
   // A callback must belong to a browser transaction. The provider wrapper
   // accepts two absent state values as equal, so reject them before exchange.
   if ('code' in query && (typeof query.state !== 'string' || !query.state || !stateCookie || query.state !== stateCookie)) {
-    deleteCookie(event, 'nuxt-auth-state', { path: '/' })
     throw createError({ statusCode: 401, statusMessage: 'Invalid state' })
   }
 

@@ -3,7 +3,9 @@ import type { GscCallbackError } from '#layers/pro-gsc/shared/gsc-grant'
 import { eq } from 'drizzle-orm'
 import { exchangeAuthCodeResult, introspectAccessTokenResult } from 'gscdump'
 import { $fetch } from 'ofetch'
+import { withQuery } from 'ufo'
 import { logger } from '~~/shared/server/logger'
+import { takeGscAttempt } from '#layers/pro-gsc/server/utils/gsc-oauth-attempt'
 import { forgetGscdumpAccountStatus } from '#layers/pro-gsc/server/utils/gscdump-account-status'
 import { probeGscdumpUserKey, shouldRepairGscdumpKey } from '#layers/pro-gsc/server/utils/gscdump-key-repair'
 import { scheduleGscdumpOnboardingReconcile } from '#layers/pro-gsc/server/utils/reconcile-gscdump-onboarding'
@@ -31,7 +33,7 @@ export default defineEventHandler(async (event) => {
   const session = await getUserSession(event)
 
   if (!session.user?.id) {
-    throw createError({ statusCode: 401, statusMessage: 'Not authenticated' })
+    return sendRedirect(event, '/login?redirect=%2Fpro%2Fdashboard%2Fintegrations')
   }
   const userId = session.user.id
 
@@ -41,9 +43,11 @@ export default defineEventHandler(async (event) => {
   // nothing read, or on a 422 page whose Try again repeated the failure.
   // The connect route already parsed `returnTo`; the session is still
   // untrusted storage.
-  const returnTo = safeAuthRedirect(session.secure?.googleOauthReturnTo)
-  const stateMatches = typeof state === 'string' && !!state && state === session.secure?.googleOauthState
-  const attempt = session.secure?.googleOauthAttempt
+  const pending = await takeGscAttempt(event, state, userId)
+  // Accept in-flight grants started before the deployment.
+  const legacy = !pending && typeof state === 'string' && !!state && state === session.secure?.googleOauthState
+  const returnTo = safeAuthRedirect(pending ? pending.returnTo : session.secure?.googleOauthReturnTo)
+  const attempt = pending ? pending.attempt : session.secure?.googleOauthAttempt
 
   // Only a callback whose state matches this session's attempt may record an
   // outcome and end the attempt. Each outcome names the attempt, so a retry
@@ -51,22 +55,20 @@ export default defineEventHandler(async (event) => {
   async function stop(marker: GscCallbackError, type: 'gsc_connect_cancelled' | 'gsc_connect_failed' | 'gsc_scope_missing', payload?: Record<string, unknown>) {
     if (attempt)
       event.waitUntil(recordGoogleConnectEvent(useDrizzle(event), userId, type, attempt, payload))
-    await setUserSession(event, {
-      secure: {
-        googleOauthState: undefined,
-        googleOauthReturnTo: undefined,
-        googleOauthAttempt: undefined,
-      },
-    })
     return sendRedirect(event, gscCallbackErrorRedirect(returnTo, marker))
   }
 
   // A state that does not match this session: a second Connect tab, the back
   // button, or a forged request. No token is exchanged and nothing records.
   // The session keeps its pending attempt, so the newer tab can still finish.
-  if (!stateMatches) {
+  if (!pending && !legacy) {
     logger.warn('[google auth] callback state did not match the session for user:', userId)
     return sendRedirect(event, gscCallbackErrorRedirect(returnTo, GSC_CONNECT_FAILED_ERROR))
+  }
+
+  if (legacy) {
+    // The session merge skips undefined, so explicitly invalidate the old nonce.
+    await setUserSession(event, { secure: { googleOauthState: '', googleOauthReturnTo: '', googleOauthAttempt: '' } })
   }
 
   if (error) {
@@ -77,7 +79,7 @@ export default defineEventHandler(async (event) => {
       : stop(GSC_CONNECT_FAILED_ERROR, 'gsc_connect_failed', { reason: googleError.reason })
   }
 
-  if (!code)
+  if (typeof code !== 'string' || !code)
     return stop(GSC_CONNECT_FAILED_ERROR, 'gsc_connect_failed', { reason: 'missing_code' })
 
   const { clientId, clientSecret } = useRuntimeConfig().oauth?.google ?? {}
@@ -88,7 +90,7 @@ export default defineEventHandler(async (event) => {
   const redirectUri = `${protocol}://${host}/auth/integrations/gsc/callback`
 
   const tokenResult = await exchangeAuthCodeResult(
-    String(code),
+    code,
     clientId,
     clientSecret,
     redirectUri,
@@ -124,32 +126,18 @@ export default defineEventHandler(async (event) => {
     return null
   })
 
-  logger.log('[google auth] connected:', googleUser?.email)
-
   const db = useDrizzle(event)
 
-  // V1: GSC tokens live on `google_accounts` (type='auth' or 'indexing'),
-  // not on the users row. Pull the existing auth row to backfill the refresh
-  // token if Google didn't return a new one this round. The two reads do not
-  // depend on each other, so they share one wait on D1.
-  const [[existingUser], existingAuthAccount] = await Promise.all([
-    db
-      .select({
-        gscdumpUserId: schema.users.gscdumpUserId,
-        gscdumpApiKey: schema.users.gscdumpApiKey,
-      })
-      .from(schema.users)
-      .where(eq(schema.users.userId, session.user.id)),
-    db
-      .select()
-      .from(schema.googleAccounts)
-      .where(eq(schema.googleAccounts.userId, session.user.id))
-      .get(),
-  ])
-
-  const existingRefreshToken = (existingAuthAccount?.tokens as { refresh_token?: string | null } | undefined)?.refresh_token ?? null
-  // Use new refresh token if provided, otherwise keep existing
-  const refreshToken = tokenRes.refreshToken || existingRefreshToken
+  // The Indexing API uses a different OAuth client. Only the new Search
+  // Console grant can supply the refresh token handed to gscdump.
+  const [existingUser] = await db
+    .select({
+      gscdumpUserId: schema.users.gscdumpUserId,
+      gscdumpApiKey: schema.users.gscdumpApiKey,
+    })
+    .from(schema.users)
+    .where(eq(schema.users.userId, session.user.id))
+  const refreshToken = tokenRes.refreshToken
 
   // Sync user with gscdump.com partner API
   let gscdumpUserId = existingUser?.gscdumpUserId
@@ -165,7 +153,7 @@ export default defineEventHandler(async (event) => {
   // The credential write to D1 did not land.
   let credentialWriteFailed = false
   let gscdumpSyncReason: string | null = null
-  let gscdumpSyncMessage: string | null = null
+
   let recoveredMissingGscdumpUser = false
   if (googleUser?.id && refreshToken) {
     const gscdump = useGscdumpClient()
@@ -230,7 +218,6 @@ export default defineEventHandler(async (event) => {
           logger.error('[google auth] gscdump token update failed for user:', gscdumpUserId, details.data)
           gscdumpSyncFailed = true
           gscdumpSyncReason = details.reason || 'UNKNOWN'
-          gscdumpSyncMessage = details.message
         }
       }
     }
@@ -246,7 +233,6 @@ export default defineEventHandler(async (event) => {
         logger.warn('[google auth] gscdump registration failed:', details.message, details.reason)
         gscdumpSyncFailed = true
         gscdumpSyncReason = details.reason || 'REGISTER_FAILED'
-        gscdumpSyncMessage = details.message
         return null
       })
       if (registration) {
@@ -303,7 +289,6 @@ export default defineEventHandler(async (event) => {
   else if (googleUser?.id && !refreshToken) {
     gscdumpSyncFailed = true
     gscdumpSyncReason = 'MISSING_REFRESH_TOKEN'
-    gscdumpSyncMessage = 'Google did not return a refresh token. Please reconnect Google Search Console.'
   }
 
   // Update user record. Identity columns (google_id / google_email / google_name)
@@ -384,32 +369,22 @@ export default defineEventHandler(async (event) => {
 
   // Identity hints only; teams/currentTeam come from /api/pro/caller on
   // first paint after the redirect (ADR-0001/0002).
-  await setUserSession(event, {
-    user: {
-      ...session.user,
-      currentTeamId: currentTeam?.teamId ?? null,
-    },
-    gscConnected: true,
-    gscEmail: googleUser?.email,
-    secure: {
-      googleOauthState: undefined,
-      googleOauthReturnTo: undefined,
-      googleOauthAttempt: undefined,
-    },
-  })
+  if (engineReady) {
+    await setUserSession(event, {
+      user: {
+        ...session.user,
+        currentTeamId: currentTeam?.teamId ?? null,
+      },
+      gscConnected: true,
+      gscEmail: googleUser.email,
+    })
+  }
 
   // Redirect back to original page or dashboard. A round trip that left no
   // usable key marks the return as failed, so the page that asked shows the
   // failed alert; a connected account keeps its grant and sees none.
   const redirectUrl = engineReady ? returnTo || '/pro/dashboard' : gscCallbackErrorRedirect(returnTo, GSC_CONNECT_FAILED_ERROR)
-  const separator = redirectUrl.includes('?') ? '&' : '?'
-  if (gscdumpSyncFailed) {
-    const params = new URLSearchParams({ gsc_sync_warning: '1' })
-    if (gscdumpSyncReason)
-      params.set('gsc_sync_reason', gscdumpSyncReason)
-    if (gscdumpSyncMessage)
-      params.set('gsc_sync_message', gscdumpSyncMessage.slice(0, 300))
-    return sendRedirect(event, `${redirectUrl}${separator}${params.toString()}`)
-  }
-  return sendRedirect(event, redirectUrl)
+  return sendRedirect(event, gscdumpSyncFailed
+    ? withQuery(redirectUrl, { gsc_sync_warning: '1', gsc_sync_reason: gscdumpSyncReason })
+    : redirectUrl)
 })

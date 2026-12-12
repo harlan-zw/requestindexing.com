@@ -3,6 +3,7 @@ import { withQuery } from 'ufo'
 import { randomUUID } from 'uncrypto'
 import { safeAuthRedirect } from '#layers/pro-saas-auth/shared/utils/auth-redirect'
 import { recordGoogleConnectEvent } from '#layers/pro-saas/server/utils/pro-events'
+import { startGscAttempt } from '../../../../utils/gsc-oauth-attempt'
 
 type GrantScope = 'full' | 'write' | 'read' | 'verify'
 const GRANT_SCOPES: readonly unknown[] = ['full', 'write', 'read', 'verify'] satisfies GrantScope[]
@@ -79,15 +80,10 @@ export default defineEventHandler(async (event) => {
   const attempt = randomUUID()
   event.waitUntil(recordGoogleConnectEvent(useDrizzle(event), session.user.id, 'gsc_connect_started', attempt, { scope: requestedScope }))
 
-  const state = randomUUID()
-  await setUserSession(event, {
-    secure: {
-      googleOauthState: state,
-      googleOauthAttempt: attempt,
-      // Parsed once here: the callback redirects to whatever this holds, so an
-      // unchecked value is an open redirect off the back of a Google round trip.
-      googleOauthReturnTo: safeAuthRedirect(returnTo) ?? undefined,
-    },
+  const state = await startGscAttempt(event, {
+    userId: session.user.id,
+    attempt,
+    returnTo: safeAuthRedirect(returnTo) ?? undefined,
   })
 
   const host = getRequestHeader(event, 'host')
