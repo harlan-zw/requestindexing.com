@@ -14,6 +14,7 @@ import { safeAuthRedirect } from '#layers/pro-saas-auth/shared/utils/auth-redire
 import { readCurrentTeam } from '#layers/pro-saas/server/utils/current-team'
 import { enrolConnectSiteDrip } from '#layers/pro-saas/server/utils/drip-sequences'
 import { recordGoogleConnectEvent } from '#layers/pro-saas/server/utils/pro-events'
+import { setSecureSession } from '#layers/pro-saas/server/utils/secure-session'
 import { gscCallbackErrorRedirect } from '#layers/pro-saas/shared/onboarding'
 
 function errorDetails(error: unknown) {
@@ -48,16 +49,9 @@ export default defineEventHandler(async (event) => {
   // Only a callback whose state matches this session's attempt may record an
   // outcome and end the attempt. Each outcome names the attempt, so a retry
   // records again and the funnel reads the latest.
-  async function stop(marker: GscCallbackError, type: 'gsc_connect_cancelled' | 'gsc_connect_failed' | 'gsc_scope_missing', payload?: Record<string, unknown>) {
+  function stop(marker: GscCallbackError, type: 'gsc_connect_cancelled' | 'gsc_connect_failed' | 'gsc_scope_missing', payload?: Record<string, unknown>) {
     if (attempt)
       event.waitUntil(recordGoogleConnectEvent(useDrizzle(event), userId, type, attempt, payload))
-    await setUserSession(event, {
-      secure: {
-        googleOauthState: undefined,
-        googleOauthReturnTo: undefined,
-        googleOauthAttempt: undefined,
-      },
-    })
     return sendRedirect(event, gscCallbackErrorRedirect(returnTo, marker))
   }
 
@@ -68,6 +62,13 @@ export default defineEventHandler(async (event) => {
     logger.warn('[google auth] callback state did not match the session for user:', userId)
     return sendRedirect(event, gscCallbackErrorRedirect(returnTo, GSC_CONNECT_FAILED_ERROR))
   }
+
+  // The state is spent as soon as it matches, whatever happens next.
+  await setSecureSession(event, {
+    googleOauthState: undefined,
+    googleOauthReturnTo: undefined,
+    googleOauthAttempt: undefined,
+  })
 
   if (error) {
     const googleError = resolveGoogleOAuthError(error)
@@ -391,11 +392,6 @@ export default defineEventHandler(async (event) => {
     },
     gscConnected: true,
     gscEmail: googleUser?.email,
-    secure: {
-      googleOauthState: undefined,
-      googleOauthReturnTo: undefined,
-      googleOauthAttempt: undefined,
-    },
   })
 
   // Redirect back to original page or dashboard. A round trip that left no

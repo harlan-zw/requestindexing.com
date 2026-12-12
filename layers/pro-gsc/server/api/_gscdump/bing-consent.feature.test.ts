@@ -9,19 +9,6 @@ import proxy from './[surface]/v1/[...path]'
 
 vi.mock('#layers/pro-saas/server/utils/handler', () => ({ defineProApiHandler: (_options: unknown, handler: unknown) => handler }))
 
-// nuxt-auth-utils deep-merges over the stored session after a JSON round
-// trip, so `undefined` never deletes a key.
-function merge(next: Record<string, unknown>, old: Record<string, unknown>): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...old }
-  for (const [key, value] of Object.entries(next)) {
-    const prior = old[key]
-    out[key] = value && typeof value === 'object' && !Array.isArray(value) && prior && typeof prior === 'object'
-      ? merge(value as Record<string, unknown>, prior as Record<string, unknown>)
-      : value
-  }
-  return out
-}
-
 const CNAME = { _tag: 'cname', name: 'abc123', value: 'verify.bing.com' }
 
 const registration = {
@@ -116,8 +103,8 @@ beforeEach(() => {
   vi.stubGlobal('useRuntimeConfig', () => ({ public: { features: { bing: true } }, gscdump: { apiKey: 'partner-fixture', apiUrl: 'https://engine.test/api' } }))
   vi.stubGlobal('fetch', upstream)
   vi.stubGlobal('getUserSession', async () => state.session)
-  vi.stubGlobal('setUserSession', async (_event: unknown, data: Record<string, unknown>) => {
-    state.session = merge(JSON.parse(JSON.stringify(data)), state.session)
+  vi.stubGlobal('replaceUserSession', async (_event: unknown, data: Record<string, unknown>) => {
+    state.session = JSON.parse(JSON.stringify(data))
     return state.session
   })
   vi.spyOn(console, 'warn').mockImplementation(() => {})

@@ -10,6 +10,7 @@ import publicSession from '../../../../node_modules/nuxt-auth-utils/dist/runtime
 import { getUserSession, replaceUserSession, setUserSession, USER_SESSION_COOKIE_NAME } from '../../../../node_modules/nuxt-auth-utils/dist/runtime/server/utils/session.js'
 import { createPageTask } from '../../shared/page-task'
 import { claimPageTask, savePageTask } from './page-task'
+import { setSecureSession } from './secure-session'
 
 vi.mock('nuxt/internal/server-runtime-config', () => ({ useRuntimeConfig: () => ({ appSecret: 'page-session-test-secret-32-characters-long' }) }))
 vi.mock('./pro-events', () => ({ emitFirstProEvent: vi.fn(async () => true) }))
@@ -39,7 +40,7 @@ it('preserves a maximum-size page privately through sign-in, Google integration 
   await claimPageTask(signIn, 7)
   await setAuthSession(signIn, { id: 7, currentTeamId: 1 }, { provider: 'google', email: 'person@example.test', displayName: 'Example Person', avatarUrl: `https://example.test/${'b'.repeat(200)}` } as AuthIdentityRow)
   const integration = event(signIn)
-  await setUserSession(integration, { secure: { googleOauthState: crypto.randomUUID(), googleOauthReturnTo: '/pro/dashboard/url-inspection' } })
+  await setSecureSession(integration, { googleOauthState: crypto.randomUUID(), googleOauthReturnTo: '/pro/dashboard/url-inspection' })
   const callback = event(integration)
   const session = await getUserSession(callback)
   expect(session.secure?.pageTask).toMatchObject({ url, ownerId: 7 })

@@ -3,6 +3,7 @@ import type { PageTask } from '../../shared/page-task'
 import { logger } from '~~/shared/server/logger'
 import { bindPageTask, PAGE_TASK_TTL, readPageTask } from '../../shared/page-task'
 import { emitFirstProEvent } from './pro-events'
+import { setSecureSession } from './secure-session'
 
 const key = (userId: number) => `onboarding:page:${userId}`
 
@@ -28,9 +29,7 @@ export async function loadPageTask(event: H3Event) {
 
 export async function savePageTask(event: H3Event, task: PageTask) {
   // Sealed state survives a private-storage outage. Optional resume must not block sign-in.
-  // setUserSession deep-defaults null fields. Replacement must clear the old task's evidence.
-  const { id: _sessionId, ...session } = await getUserSession(event)
-  await replaceUserSession(event, { ...session, secure: { ...session.secure, pageTask: task } })
+  await setSecureSession(event, { pageTask: task })
   if (task.ownerId !== null) {
     await useStorage('cache').setItem(key(task.ownerId), task, { ttl: Math.ceil(Math.min(PAGE_TASK_TTL, task.expiresAt - Date.now()) / 1000) }).catch(() => logger.warn('Saved-page storage is unavailable. This browser keeps its sealed task.'))
   }
@@ -45,9 +44,7 @@ export async function claimPageTask(event: H3Event, userId: number) {
     await Promise.resolve().then(() => emitFirstProEvent(useDrizzle(event), userId, 'page_task_started', { taskId: task.id })).catch(() => logger.warn('Saved-page progress could not be recorded. Sign-in continues.'))
   }
   else if (session.secure?.pageTask) {
-    const { pageTask: _oldTask, ...secure } = session.secure
-    const { id: _sessionId, ...data } = session
-    await replaceUserSession(event, { ...data, secure })
+    await setSecureSession(event, { pageTask: undefined })
   }
   return task
 }

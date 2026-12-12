@@ -14,7 +14,7 @@ const SITE_VERIFICATION = 'https://www.googleapis.com/auth/siteverification'
 
 const h = vi.hoisted(() => ({
   session: { user: { id: 1 } } as Record<string, unknown>,
-  setUserSession: vi.fn(async () => undefined),
+  replaceUserSession: vi.fn(async () => undefined),
   record: vi.fn(async () => undefined),
 }))
 
@@ -23,7 +23,7 @@ vi.mock('#layers/pro-saas/server/utils/pro-events', () => ({ recordGoogleConnect
 vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
 vi.stubGlobal('createError', createError)
 vi.stubGlobal('getUserSession', async () => h.session)
-vi.stubGlobal('setUserSession', h.setUserSession)
+vi.stubGlobal('replaceUserSession', h.replaceUserSession)
 vi.stubGlobal('getQuery', (event: { query: Record<string, string> }) => event.query)
 vi.stubGlobal('getRequestHeader', () => 'requestindexing.com')
 vi.stubGlobal('useRuntimeConfig', () => ({ oauth: { google: { clientId: 'client-1', clientSecret: 'secret-1' } } }))
@@ -41,7 +41,7 @@ async function requestedScopes(query: Record<string, unknown>): Promise<string[]
 }
 
 beforeEach(() => {
-  h.setUserSession.mockClear()
+  h.replaceUserSession.mockClear()
   h.record.mockClear()
 })
 
@@ -65,7 +65,7 @@ describe('the Search Console grant', () => {
     await connect({ scope: 'read', returnTo: '/pro/dashboard/onboarding?step=sites' })
     const [, userId, type, attempt, payload] = h.record.mock.calls[0] as unknown as [unknown, number, string, string, unknown]
     expect([userId, type, payload]).toEqual([1, 'gsc_connect_started', { scope: 'read' }])
-    expect(h.setUserSession).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ secure: expect.objectContaining({ googleOauthAttempt: attempt }) }))
+    expect(h.replaceUserSession).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ secure: expect.objectContaining({ googleOauthAttempt: attempt }) }))
   })
 
   it('merges the verify step-up with the grant the reader already gave', async () => {
@@ -78,7 +78,7 @@ describe('the Search Console grant', () => {
   it('brings the reader back to the page that asked, with the grant marker', async () => {
     await connect({ scope: 'verify', returnTo: '/pro/dashboard/onboarding?step=sites&gsc_scope_granted=verify' })
 
-    expect(h.setUserSession).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+    expect(h.replaceUserSession).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
       secure: expect.objectContaining({ googleOauthReturnTo: '/pro/dashboard/onboarding?step=sites&gsc_scope_granted=verify' }),
     }))
   })
@@ -99,7 +99,8 @@ describe('the Search Console grant', () => {
 
   it('keeps the OAuth state in the server-only part of the cookie', async () => {
     const location = await connect({ returnTo: '/pro/dashboard/account' })
-    expect(h.setUserSession).toHaveBeenCalledWith(expect.anything(), {
+    expect(h.replaceUserSession).toHaveBeenCalledWith(expect.anything(), {
+      user: { id: 1 },
       secure: { googleOauthState: location.searchParams.get('state'), googleOauthReturnTo: '/pro/dashboard/account', googleOauthAttempt: expect.any(String) },
     })
   })
