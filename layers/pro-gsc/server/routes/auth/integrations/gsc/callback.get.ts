@@ -73,6 +73,8 @@ export default defineEventHandler(async (event) => {
     return sendRedirect(event, gscCallbackErrorRedirect(returnTo, GSC_CONNECT_FAILED_ERROR))
   }
 
+  // takeGscAttempt already spent the dedicated attempt cookie.
+  // Spend legacy session state before any downstream operation can fail.
   if (legacy) {
     await setSecureSession(event, {
       googleOauthState: undefined,

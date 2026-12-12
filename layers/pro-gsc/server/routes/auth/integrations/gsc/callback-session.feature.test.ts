@@ -40,7 +40,7 @@ beforeEach(() => {
 })
 
 // The callback records a stop after the response, through `waitUntil`.
-const event = { waitUntil: (work: Promise<unknown>) => work } as never
+const event = { waitUntil: (work: Promise<unknown>) => work, res: { headers: new Headers(), errHeaders: new Headers() } } as never
 const WIZARD = '/pro/dashboard/onboarding?step=sites'
 const pending = { accountPublicId: 'u_42', googleOauthState: 'expected', googleOauthReturnTo: WIZARD, googleOauthAttempt: 'attempt-1' }
 
