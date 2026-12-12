@@ -76,10 +76,10 @@ const paths = [
         <table class="w-full text-sm">
           <thead>
             <tr class="border-b border-default">
-              <th class="text-left text-[10px] uppercase tracking-wider text-dimmed font-semibold py-2">
+              <th class="text-left text-label text-dimmed py-2">
                 Metric
               </th>
-              <th class="text-right text-[10px] uppercase tracking-wider text-dimmed font-semibold py-2">
+              <th class="text-right text-label text-dimmed py-2">
                 Value
               </th>
             </tr>
@@ -114,16 +114,16 @@ const paths = [
         <table class="w-full text-sm">
           <thead>
             <tr class="border-b border-default">
-              <th class="text-left text-[10px] uppercase tracking-wider text-dimmed font-semibold py-2">
+              <th class="text-left text-label text-dimmed py-2">
                 Notes
               </th>
-              <th class="text-right text-[10px] uppercase tracking-wider text-dimmed font-semibold py-2">
+              <th class="text-right text-label text-dimmed py-2">
                 Current
               </th>
-              <th class="text-right text-[10px] uppercase tracking-wider text-dimmed font-semibold py-2">
+              <th class="text-right text-label text-dimmed py-2">
                 Previous
               </th>
-              <th class="text-right text-[10px] uppercase tracking-wider text-dimmed font-semibold py-2">
+              <th class="text-right text-label text-dimmed py-2">
                 Δ
               </th>
             </tr>

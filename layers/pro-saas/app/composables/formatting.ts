@@ -106,11 +106,5 @@ export function getSitemapName(path: string): string {
   }
 }
 
-export function formatSitemapDate(dateStr: string | null | undefined): string {
-  if (!dateStr)
-    return 'Never'
-  return new Date(dateStr).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' })
-}
-
 // Country helpers - delegate to canonical source in utils/countries.ts
 export { countryCodeToFlagIcon as countryFlag, getCountryName as countryName } from '../utils/countries'

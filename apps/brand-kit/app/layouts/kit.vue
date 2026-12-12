@@ -59,7 +59,7 @@ const sections = [
 
         <nav class="space-y-5 text-sm">
           <div v-for="group in sections" :key="group.heading" class="space-y-1.5">
-            <div class="text-[10px] uppercase tracking-wider text-dimmed font-semibold px-2">
+            <div class="text-label text-dimmed px-2">
               {{ group.heading }}
             </div>
             <NuxtLink

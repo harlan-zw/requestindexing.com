@@ -6,7 +6,7 @@ defineProps<{
 
 <template>
   <div class="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6">
-    <div class="text-xs uppercase tracking-wider text-dimmed font-medium sm:w-40 shrink-0">
+    <div class="text-label text-dimmed sm:w-40 shrink-0">
       {{ label }}
     </div>
     <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
