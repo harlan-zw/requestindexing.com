@@ -244,9 +244,11 @@ export async function disconnectIdentity(
 ): Promise<{ ok: boolean, reason?: 'last_identity' | 'not_found' }> {
   const target = and(eq(userIdentities.userId, userId), eq(userIdentities.provider, provider))
   const other = provider === 'google' ? 'github' : 'google'
-  if (!proSaasFeatureEnabled(features, other === 'github' ? 'githubSignIn' : 'googleSignIn'))
-    return { ok: false, reason: 'last_identity' }
-  const another = db.select({ id: userIdentities.userId }).from(userIdentities).where(and(eq(userIdentities.userId, userId), eq(userIdentities.provider, other)))
+  const enabled = proSaasFeatureEnabled(features, other === 'github' ? 'githubSignIn' : 'googleSignIn')
+  const another = db.select({ id: userIdentities.userId }).from(userIdentities).where(and(
+    eq(userIdentities.userId, userId),
+    enabled ? eq(userIdentities.provider, other) : sql`0`,
+  ))
   const subject = db.select({ sub: userIdentities.providerUserId }).from(userIdentities).where(target)
 
   // D1 commits both changes together. Check for another provider inside the
@@ -282,6 +284,16 @@ export async function attachIdentityToUser(
     return { ok: false, reason: 'already_linked_other_user' }
   if (conflict && conflict.userId === userId)
     return { ok: false, reason: 'already_linked_self' }
+  if (provider === 'github') {
+    // Preserve the original sign-in before adding the first linked provider.
+    // Do not infer a verified email from a legacy profile.
+    await db.run(sql`
+      INSERT INTO user_identities (user_id, provider, provider_user_id, linked_at)
+      SELECT user_id, 'google', sub, unixepoch() FROM users
+      WHERE user_id = ${userId} AND sub NOT LIKE 'unlinked:%'
+        AND NOT EXISTS (SELECT 1 FROM user_identities WHERE user_id = ${userId})
+    `)
+  }
   const row = await upsertIdentity(db, { userId, provider, identity })
   return { ok: true, identity: row }
 }

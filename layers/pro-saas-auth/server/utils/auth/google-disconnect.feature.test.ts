@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest'
 import { d1Database, migratedSqlite, seedUser } from '~~/tests/utils/pro-database'
 import { userIdentities } from '#layers/pro-saas/server/database'
-import { disconnectIdentity, resolveExistingUser, upsertIdentity } from './identity'
+import { attachIdentityToUser, disconnectIdentity, resolveExistingUser, upsertIdentity } from './identity'
 
 let sqlite: ReturnType<typeof migratedSqlite>
 let db: ReturnType<typeof d1Database>
@@ -79,4 +79,18 @@ it('lets two first sign-ins claim the same legacy account once', async () => {
   const results = await Promise.all([upsertIdentity(db, first), upsertIdentity(db, first)])
   expect(results.map(row => row.userId)).toEqual([7, 7])
   expect(await db.select().from(userIdentities)).toHaveLength(1)
+})
+
+it('keeps the original Google sign-in when a legacy account adds GitHub', async () => {
+  const linked = await attachIdentityToUser(db, 7, 'github', { ...signIn.identity, providerUserId: github.providerUserId })
+  expect(linked.ok).toBe(true)
+  expect((await resolveExistingUser(db, 'google', 'sub-7')).user?.userId).toBe(7)
+  expect((await resolveExistingUser(db, 'github', 'github-7')).user?.userId).toBe(7)
+  expect(await disconnectIdentity(db, 7, 'google', { githubSignIn: true })).toEqual({ ok: true })
+  expect((await resolveExistingUser(db, 'google', 'sub-7')).user).toBeNull()
+})
+
+it('reports a missing method even if the other provider is disabled', async () => {
+  await db.insert(userIdentities).values(github)
+  expect(await disconnectIdentity(db, 7, 'google', { githubSignIn: false })).toEqual({ ok: false, reason: 'not_found' })
 })
