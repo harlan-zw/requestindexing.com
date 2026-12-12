@@ -1,8 +1,7 @@
-import { z } from 'zod'
 import { GSC_CONNECT_COPY } from './gsc-connect-copy'
 
-export const PAGE_TASK_ROUTE = '/pro/dashboard/url-inspection'
 export const PAGE_TASK_TTL = 7 * 24 * 60 * 60 * 1000
+export const PAGE_TASK_ROUTE = '/pro/dashboard/url-inspection'
 export const PAGE_SETUP_COPY = {
   heading: 'Keep checking your page',
   introduction: 'Connect the Site that contains this page. Your selected URL stays with you through setup.',
@@ -48,16 +47,39 @@ export const PAGE_SETUP_COPY = {
   changed: 'Your saved page changed. Reload this page before you inspect it.',
 } as const
 
-const taskSchema = z.object({
-  id: z.string().min(1).max(64),
-  url: z.string().max(1024),
-  ownerId: z.number().int().positive().nullable(),
-  createdAt: z.number().int().nonnegative(),
-  expiresAt: z.number().int().positive(),
-  evidenceViewedAt: z.number().int().nonnegative().nullable(),
-})
-export type PageTask = z.infer<typeof taskSchema>
+export interface PageTask {
+  id: string
+  url: string
+  ownerId: number | null
+  createdAt: number
+  expiresAt: number
+  evidenceViewedAt: number | null
+}
 export type PageTaskRead = { _tag: 'Available', task: PageTask } | { _tag: 'Missing' } | { _tag: 'Expired' }
+
+function isSafeInt(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value)
+}
+
+function parsePageTask(value: unknown): PageTask | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return null
+  const record = value as Record<string, unknown>
+  const { id, url, ownerId, createdAt, expiresAt, evidenceViewedAt } = record
+  if (typeof id !== 'string' || id.length < 1 || id.length > 64)
+    return null
+  if (typeof url !== 'string' || url.length > 1024)
+    return null
+  if (ownerId !== null && (!isSafeInt(ownerId) || ownerId <= 0))
+    return null
+  if (!isSafeInt(createdAt) || createdAt < 0)
+    return null
+  if (!isSafeInt(expiresAt) || expiresAt <= 0)
+    return null
+  if (evidenceViewedAt !== null && (!isSafeInt(evidenceViewedAt) || evidenceViewedAt < 0))
+    return null
+  return { id, url, ownerId, createdAt, expiresAt, evidenceViewedAt }
+}
 
 export function createPageTask(input: unknown, ownerId: number | null, now: number, id: string): { _tag: 'Ok', task: PageTask } | { _tag: 'Err', message: string } {
   if (typeof input !== 'string' || !/^https?:\/\//i.test(input.trim()) || !URL.canParse(input.trim()))
@@ -72,10 +94,9 @@ export function createPageTask(input: unknown, ownerId: number | null, now: numb
 }
 
 export function readPageTask(value: unknown, ownerId: number | null, now: number): PageTaskRead {
-  const result = taskSchema.safeParse(value)
-  if (!result.success || result.data.ownerId !== ownerId)
+  const task = parsePageTask(value)
+  if (!task || task.ownerId !== ownerId)
     return { _tag: 'Missing' }
-  const task = result.data
   if (task.createdAt > now || task.expiresAt <= task.createdAt)
     return { _tag: 'Missing' }
   if (task.evidenceViewedAt !== null && (task.evidenceViewedAt < task.createdAt || task.evidenceViewedAt > now))

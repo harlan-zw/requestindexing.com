@@ -82,7 +82,7 @@ const reportToastBug = useToastBugReporter()
         </SkewNotification>
       </UApp>
       <ClientOnly>
-        <UiToaster v-bind="toasterConfig" :report-bug="reportToastBug" />
+        <LazyUiToaster v-bind="toasterConfig" :report-bug="reportToastBug" />
       </ClientOnly>
     </MotionConfig>
   </ConfigProvider>

@@ -136,7 +136,7 @@ const scrollBody = { padding: 0, margin: 0 } as const
         </div>
       </UApp>
       <ClientOnly>
-        <UiToaster v-bind="toasterConfig" :report-bug="reportToastBug" />
+        <LazyUiToaster v-bind="toasterConfig" :report-bug="reportToastBug" />
       </ClientOnly>
     </MotionConfig>
   </ConfigProvider>

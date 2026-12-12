@@ -122,7 +122,7 @@ useSeoMeta({
   >
     <template #brand>
       <div class="flex flex-1 justify-center">
-        <NuxtLink to="/" aria-label="Request Indexing home" class="inline-flex min-h-11 items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+        <NuxtLink to="/" :prefetch="false" aria-label="Request Indexing home" class="inline-flex min-h-11 items-center rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
           <OgBrand :size="34" wordmark semantic />
         </NuxtLink>
       </div>
@@ -169,7 +169,7 @@ useSeoMeta({
 
         <p class="mt-2 flex flex-wrap items-center gap-x-1 text-sm text-muted">
           Already have an account?
-          <ULink to="/login" class="inline-flex min-h-11 items-center font-medium text-highlighted underline underline-offset-4 transition-colors hover:text-primary">
+          <ULink to="/login" :prefetch="false" class="inline-flex min-h-11 items-center font-medium text-highlighted underline underline-offset-4 transition-colors hover:text-primary">
             Sign in
           </ULink>
         </p>
