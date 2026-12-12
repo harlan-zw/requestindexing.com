@@ -34,7 +34,8 @@ export async function signInOrCreate({ event, provider, identity }: SignInOrCrea
   const db = useDrizzle(event)
   const source = readAuthSource(event)
 
-  const { user: existing } = await resolveExistingUser(
+  let createdPublicId: string | undefined
+  const { user: existing, matchedBy } = await resolveExistingUser(
     db,
     provider,
     identity.providerUserId,
@@ -78,6 +79,7 @@ export async function signInOrCreate({ event, provider, identity }: SignInOrCrea
       logError('auth.account_create_failed', err, { provider, providerUserId: identity.providerUserId })
       return null
     })
+    createdPublicId = created?.user.publicId
     if (!created)
       // `/login` renders the error UI; `/pro` does not exist in this app and
       // returned 404, hiding the failure behind a missing page.
@@ -92,6 +94,7 @@ export async function signInOrCreate({ event, provider, identity }: SignInOrCrea
     userId: dbUserId!,
     provider,
     identity,
+    signIn: { publicId: existing?.publicId ?? createdPublicId!, legacy: matchedBy === 'legacy-sub' },
   })
 
   // For new users we await the user:created hook to give subscribers the chance

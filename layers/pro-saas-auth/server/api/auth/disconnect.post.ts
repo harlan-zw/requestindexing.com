@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
   const { provider } = await readValidatedBody(event, Body.parse)
 
   const db = useDrizzle(event)
-  const result = await disconnectIdentity(db, userId, provider)
+  const result = await disconnectIdentity(db, userId, provider, useAppConfig().proSaas?.features)
   if (!result.ok) {
     if (result.reason === 'last_identity')
       throw createError({ statusCode: 422, statusMessage: 'Cannot disconnect your only sign-in method' })

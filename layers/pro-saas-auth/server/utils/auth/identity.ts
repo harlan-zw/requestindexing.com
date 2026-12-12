@@ -1,6 +1,8 @@
+import type { ProSaasFeatures } from '#layers/pro-saas/shared/features'
 import type { AuthIdentityRow, AuthProviderId, NormalizedIdentity } from '../../../shared/types/auth'
-import { and, eq, exists, inArray, ne, notExists } from 'drizzle-orm'
+import { and, eq, exists, inArray, ne, notExists, sql } from 'drizzle-orm'
 import * as schema from '#layers/pro-saas/server/database'
+import { proSaasFeatureEnabled } from '#layers/pro-saas/shared/features'
 
 const { users, userIdentities } = schema
 
@@ -37,20 +39,16 @@ export async function resolveExistingUser(
   provider: AuthProviderId,
   providerUserId: string,
 ) {
-  const match = await db.select({ user: users }).from(userIdentities).innerJoin(users, eq(users.userId, userIdentities.userId)).where(and(eq(userIdentities.provider, provider), eq(userIdentities.providerUserId, providerUserId))).get()
-  if (match)
-    return { user: match.user, matchedBy: 'identity' as const }
-
-  // Accounts from before multi-provider sign-in have only a Google subject.
-  // Once a provider is linked, the identity table owns sign-in decisions.
-  if (provider === 'google') {
-    const linked = db.select({ id: userIdentities.userId }).from(userIdentities).where(eq(userIdentities.userId, users.userId))
-    const legacyUser = await db.select().from(users).where(and(eq(users.sub, providerUserId), notExists(linked))).get()
-    if (legacyUser)
-      return { user: legacyUser, matchedBy: 'legacy-sub' as const }
-  }
-
-  return { user: null, matchedBy: null }
+  // Resolve both possibilities in one snapshot while a first login migrates.
+  const providerKey = and(eq(userIdentities.provider, provider), eq(userIdentities.providerUserId, providerUserId))
+  const user = { userId: users.userId, publicId: users.publicId }
+  const linked = db.select({ user, legacy: sql<number>`0`.as('is_legacy') }).from(userIdentities).innerJoin(users, eq(users.userId, userIdentities.userId)).where(providerKey)
+  const anyIdentity = db.select({ id: userIdentities.userId }).from(userIdentities).where(eq(userIdentities.userId, users.userId))
+  const original = db.select({ user, legacy: sql<number>`1`.as('is_legacy') }).from(users).where(and(eq(users.sub, providerUserId), notExists(anyIdentity)))
+  const match = await (provider === 'google' ? linked.unionAll(original) : linked).limit(1).get()
+  if (!match)
+    return { user: null, matchedBy: null }
+  return { user: match.user, matchedBy: match.legacy ? 'legacy-sub' as const : 'identity' as const }
 }
 
 export async function findCrossProviderConflict(
@@ -180,45 +178,61 @@ export interface UpsertIdentityInput {
   userId: number
   provider: AuthProviderId
   identity: NormalizedIdentity
+  signIn?: { publicId: string, legacy?: boolean }
 }
 
 export async function upsertIdentity(
   db: ReturnType<typeof useDrizzle>,
   input: UpsertIdentityInput,
 ): Promise<AuthIdentityRow> {
+  const { userId, provider, identity, signIn } = input
   const now = new Date()
-  const existing = await db.query.userIdentities.findFirst({
-    where: and(eq(userIdentities.provider, input.provider), eq(userIdentities.providerUserId, input.identity.providerUserId)),
-  }).catch(() => null)
-  if (existing) {
-    await db.update(userIdentities)
-      .set({
-        email: input.identity.email,
-        emailVerified: input.identity.emailVerified,
-        displayName: input.identity.name ?? existing.displayName ?? null,
-        avatarUrl: input.identity.avatarUrl ?? existing.avatarUrl ?? null,
-        lastUsedAt: now,
-      })
-      .where(and(eq(userIdentities.provider, input.provider), eq(userIdentities.providerUserId, input.identity.providerUserId)))
-      .catch(() => null)
-    return rowToIdentity({ ...existing, lastUsedAt: now })
-  }
-  await db.insert(userIdentities).values({
-    userId: input.userId,
-    provider: input.provider,
-    providerUserId: input.identity.providerUserId,
-    email: input.identity.email,
-    emailVerified: input.identity.emailVerified,
-    displayName: input.identity.name ?? null,
-    avatarUrl: input.identity.avatarUrl ?? null,
-    linkedAt: now,
+  const fields = {
+    email: identity.email,
+    emailVerified: identity.emailVerified,
+    displayName: identity.name ?? undefined,
+    avatarUrl: identity.avatarUrl ?? undefined,
     lastUsedAt: now,
-  }).catch(() => null)
-  const row = await db.query.userIdentities.findFirst({
-    where: and(eq(userIdentities.provider, input.provider), eq(userIdentities.providerUserId, input.identity.providerUserId)),
-  })
+  }
+
+  if (signIn) {
+    if (signIn.legacy && provider === 'google') {
+      // Claim an unmigrated account only while the original subject still matches.
+      // A concurrent first login can create the same row before this statement.
+      await db.run(sql`
+        INSERT INTO user_identities (user_id, provider, provider_user_id, linked_at)
+        SELECT user_id, 'google', sub, unixepoch() FROM users
+        WHERE user_id = ${userId} AND public_id = ${signIn.publicId} AND sub = ${identity.providerUserId}
+          AND NOT EXISTS (SELECT 1 FROM user_identities WHERE user_id = ${userId})
+        ON CONFLICT DO NOTHING
+      `)
+    }
+    // A sign-in may refresh an identity, but only an explicit link can add one.
+    const owner = db.select({ id: users.userId }).from(users).where(and(eq(users.userId, userId), eq(users.publicId, signIn.publicId)))
+    const [row] = await db.update(userIdentities).set(fields).where(and(
+      eq(userIdentities.userId, userId),
+      eq(userIdentities.provider, provider),
+      eq(userIdentities.providerUserId, identity.providerUserId),
+      exists(owner),
+    )).returning()
+    if (!row)
+      throw new Error('Sign-in method changed. Please sign in again.')
+    return rowToIdentity(row)
+  }
+
+  const [row] = await db.insert(userIdentities).values({
+    ...fields,
+    userId,
+    provider,
+    providerUserId: identity.providerUserId,
+    linkedAt: now,
+  }).onConflictDoUpdate({
+    target: [userIdentities.provider, userIdentities.providerUserId],
+    set: fields,
+    setWhere: eq(userIdentities.userId, userId),
+  }).returning()
   if (!row)
-    throw new Error('upsertIdentity: insert failed')
+    throw new Error('This sign-in method belongs to another account.')
   return rowToIdentity(row)
 }
 
@@ -226,9 +240,13 @@ export async function disconnectIdentity(
   db: ReturnType<typeof useDrizzle>,
   userId: number,
   provider: AuthProviderId,
+  features?: Partial<ProSaasFeatures>,
 ): Promise<{ ok: boolean, reason?: 'last_identity' | 'not_found' }> {
   const target = and(eq(userIdentities.userId, userId), eq(userIdentities.provider, provider))
-  const another = db.select({ id: userIdentities.userId }).from(userIdentities).where(and(eq(userIdentities.userId, userId), ne(userIdentities.provider, provider)))
+  const other = provider === 'google' ? 'github' : 'google'
+  if (!proSaasFeatureEnabled(features, other === 'github' ? 'githubSignIn' : 'googleSignIn'))
+    return { ok: false, reason: 'last_identity' }
+  const another = db.select({ id: userIdentities.userId }).from(userIdentities).where(and(eq(userIdentities.userId, userId), eq(userIdentities.provider, other)))
   const subject = db.select({ sub: userIdentities.providerUserId }).from(userIdentities).where(target)
 
   // D1 commits both changes together. Check for another provider inside the
