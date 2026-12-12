@@ -1,27 +1,30 @@
 import type { GenerativeAiReportDataV1 } from '@gscdump/contracts/v1'
+import type { Period } from '@gscdump/sdk/period'
+import type { App, WatchSource } from 'vue'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createSSRApp, defineComponent, h, onServerPrefetch, shallowRef } from 'vue'
+import { createApp, createSSRApp, defineComponent, h, onMounted, onServerPrefetch, shallowRef, watch } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import ProGscGenerativeAiEvidence from './ProGscGenerativeAiEvidence.vue'
 
 const mock = vi.hoisted(() => ({ getSiteGenerativeAiReport: vi.fn() }))
 
 vi.mock('#layers/pro-gsc/app/composables/useProGscdump/_internal', () => ({
-  useGscdumpQuery: (_key: unknown, siteId: () => string | undefined, read: (
+  useGscdumpQuery: (key: WatchSource<string>, siteId: () => string | undefined, read: (
     siteId: string,
     client: typeof mock,
     signal: AbortSignal,
   ) => Promise<GenerativeAiReportDataV1>) => {
-    const id = siteId()
     const data = shallowRef<GenerativeAiReportDataV1 | null>(null)
     const status = shallowRef('pending')
-    if (id) {
-      // gscdump is the transport boundary. Resolve before rendering the view.
-      onServerPrefetch(async () => {
+    async function load() {
+      const id = siteId()
+      if (id) {
         data.value = await read(id, mock, new AbortController().signal)
         status.value = 'success'
-      })
+      }
     }
+    onServerPrefetch(load)
+    onMounted(() => watch(key, load, { immediate: true }))
     return { data, status, error: shallowRef(null), refresh: vi.fn() }
   },
 }))
@@ -51,12 +54,16 @@ function render(overrides: Partial<InstanceType<typeof ProGscGenerativeAiEvidenc
     stableData: true,
     ...overrides,
   })
+  registerUi(app)
+  return renderToString(app)
+}
+
+function registerUi(app: App) {
   app.component('UiCard', defineComponent({ setup: (_, { slots }) => () => h('section', [slots.actions?.(), slots.default?.()]) }))
   app.component('UiButton', defineComponent({ props: { to: String }, setup: (props, { slots }) => () => h('a', { href: props.to }, slots.default?.()) }))
   app.component('UiStat', defineComponent({ props: { title: String, value: [String, Number] }, setup: props => () => h('span', `${props.title}: ${props.value}`) }))
   app.component('UiChartSkeleton', defineComponent({ render: () => null }))
   app.component('UiEmptyState', defineComponent({ props: { title: String }, setup: props => () => h('p', props.title) }))
-  return renderToString(app)
 }
 
 beforeEach(() => {
@@ -112,6 +119,33 @@ it('does not request an AI report for a range with only provisional days', async
 
   expect(mock.getSiteGenerativeAiReport).not.toHaveBeenCalled()
   expect(html).toContain('Choose an earlier date range to see finalized data.')
+})
+
+it('uses the new stable cutoff when the Page filter changes after a day rolls over', async () => {
+  const period = shallowRef<Period>('custom:2026-06-01:2026-06-20')
+  const app = createApp({ setup: () => () => h(ProGscGenerativeAiEvidence, {
+    siteId: 's_local',
+    gscdumpSiteId: 's_engine',
+    pageUrl,
+    searchType: 'web',
+    stableData: false,
+    period: period.value,
+  }) })
+  registerUi(app)
+  app.mount(document.createElement('div'))
+  try {
+    expect(mock.getSiteGenerativeAiReport).toHaveBeenCalledTimes(1)
+    vi.setSystemTime(new Date('2026-06-21T18:00:00Z'))
+    period.value = 'custom:2026-06-02:2026-06-21'
+
+    await vi.waitFor(() => expect(mock.getSiteGenerativeAiReport).toHaveBeenLastCalledWith({
+      params: { siteId: 's_engine' },
+      query: expect.objectContaining({ startDate: '2026-06-02', endDate: '2026-06-18' }),
+    }, { signal: expect.any(AbortSignal) }))
+  }
+  finally {
+    app.unmount()
+  }
 })
 
 it.each(['custom:2026-05-01:2026-06-01', 'custom:2026-05-01:2026-05-10'] as const)('does not forward a page URL with credentials in %s', async (period) => {

@@ -41,6 +41,8 @@ const { loading: loadingProp, ...props } = defineProps<{
   dateRange?: Period
   /** Reporting range when the source caps the dates in the selected period. */
   reportedDateRange?: { start: string, end: string }
+  /** Use for a secondary chart that follows another chart's date selection. */
+  disableZoom?: boolean
   showButtons?: boolean
   columns?: string[]
   /** Selected site info for indicator overlay (single) */
@@ -150,7 +152,7 @@ const compareAligner = computed(() => resolveCompareAligner(compareMode.value, c
 // 3. emits zoom (range | null) for drag commit / reset
 // 4. optimistically slices its own data + suppresses its own loading while the page
 //    refetches for siblings — since we already have the data we need.
-const zoomedRange = computed(() => props.dateRange ? parseCustomPeriod(props.dateRange) : null)
+const zoomedRange = computed(() => !props.disableZoom && props.dateRange ? parseCustomPeriod(props.dateRange) : null)
 const isZoomed = computed(() => zoomedRange.value !== null)
 
 // Index range within the currently-held dates. Used for optimistic slicing while
@@ -638,7 +640,7 @@ const zoomRangeLabel = computed(() => {
       @mousemove="(e: MouseEvent) => { onChartMove(e); resolveTooltipFromPointer(e) }"
       @mouseleave="onChartLeave"
       @pointerenter="refreshChartRect"
-      @pointerdown="onPointerDown"
+      @pointerdown="!disableZoom && onPointerDown($event)"
     >
       <UiChartFrame
         :drag-range="dragRange"

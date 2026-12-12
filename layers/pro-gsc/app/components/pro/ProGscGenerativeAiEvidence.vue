@@ -22,23 +22,24 @@ const { siteId, gscdumpSiteId, pageUrl, period, stableData, searchType } = defin
   searchType: GscSearchType
 }>()
 
-const emit = defineEmits<{ zoom: [range: { start: string, end: string } | null] }>()
-
 const columns = ['impressions', 'clicks', 'ctr']
 const aiSearchType = computed(() => GENERATIVE_AI_SEARCH_TYPES.find(type => type === searchType))
-const range = computed(() => periodToDateRange(period, stableData))
-const stableEnd = getGscUnstableCutoffDate()
+const range = computed(() => {
+  const { start, end } = periodToDateRange(period, stableData)
+  return { start, end, stableEnd: getGscUnstableCutoffDate() }
+})
 const beforeReporting = computed(() => range.value.end < GENERATIVE_AI_FIRST_DATE)
-const afterReporting = computed(() => range.value.start > stableEnd)
+const afterReporting = computed(() => range.value.start > range.value.stableEnd)
 const firstReportingDate = formatReportingDay(GENERATIVE_AI_FIRST_DATE, { month: 'short', day: 'numeric', year: 'numeric' })
 const selection = computed(() => {
   if (!aiSearchType.value)
     return null
 
-  const overlapsFirstDay = !beforeReporting.value && range.value.start < GENERATIVE_AI_FIRST_DATE
+  const { start, end, stableEnd } = range.value
+  const overlapsFirstDay = !beforeReporting.value && start < GENERATIVE_AI_FIRST_DATE
   const parsed = generativeAiReportQueryV1Schema.safeParse({
-    startDate: overlapsFirstDay ? GENERATIVE_AI_FIRST_DATE : range.value.start,
-    endDate: !afterReporting.value && range.value.end > stableEnd ? stableEnd : range.value.end,
+    startDate: overlapsFirstDay ? GENERATIVE_AI_FIRST_DATE : start,
+    endDate: !afterReporting.value && end > stableEnd ? stableEnd : end,
     searchType: aiSearchType.value,
     page: pageUrl,
     dimension: 'date',
@@ -119,16 +120,16 @@ const indexingHref = computed(() => withQuery(`/pro/dashboard/sites/${siteId}/in
       </p>
       <ProCardGsc
         v-if="dates.length > 1"
+        :key="key"
         class="mt-4"
         :dates="dates"
-        :date-range="period"
         :reported-date-range="reportedDateRange"
         :period="metrics"
         :prev-dates="null"
         :prev-period="null"
         :columns="columns"
         :show-buttons="false"
-        @zoom="emit('zoom', $event)"
+        disable-zoom
       />
     </template>
     <UiEmptyState
