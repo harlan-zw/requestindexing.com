@@ -1,7 +1,6 @@
 import type { SignupAttribution } from '../../shared/signup-attribution'
 import type { AuthProviderId, NewUser } from '../database'
 import { eq, sql } from 'drizzle-orm'
-import { logWarn } from '~~/shared/logging'
 import { teams, userIdentities, users } from '../database'
 import { emitFirstProEvent } from './pro-events'
 
@@ -43,6 +42,7 @@ export async function createUserWithPersonalTeam(
   // Team first satisfies the required User link. Each statement can use the
   // preceding insert's numeric ID inside the same D1 transaction.
   const teamName = personalTeamName(userInsert, identity)
+  const now = new Date()
   const [, [userRow], [teamRow]] = await db.batch([
     db.insert(teams).values({ name: teamName, personalTeam: true }),
     db.insert(users).values({ ...userInsert, currentTeamId: sql<number>`last_insert_rowid()` }).returning(),
@@ -50,25 +50,24 @@ export async function createUserWithPersonalTeam(
       .set({ ownerId: sql<number>`last_insert_rowid()`, updatedAt: Date.now() })
       .where(eq(teams.teamId, sql<number>`(SELECT ${users.currentTeamId} FROM ${users} WHERE ${users.userId} = last_insert_rowid())`))
       .returning(),
+    // The owner update does not change the last inserted row ID.
+    ...(identity
+      ? [db.insert(userIdentities).values({
+          userId: sql<number>`last_insert_rowid()`,
+          provider: identity.provider,
+          providerUserId: identity.providerUserId,
+          email: identity.email ?? null,
+          emailVerified: identity.emailVerified ?? false,
+          displayName: identity.displayName ?? null,
+          avatarUrl: identity.avatarUrl ?? null,
+          linkedAt: now,
+          lastUsedAt: now,
+        })]
+      : []),
   ])
 
   if (!userRow || !teamRow)
     throw new Error('createUserWithPersonalTeam: account batch returned no row')
-
-  if (identity) {
-    const now = new Date()
-    await db.insert(userIdentities).values({
-      userId: userRow.userId,
-      provider: identity.provider,
-      providerUserId: identity.providerUserId,
-      email: identity.email ?? null,
-      emailVerified: identity.emailVerified ?? false,
-      displayName: identity.displayName ?? null,
-      avatarUrl: identity.avatarUrl ?? null,
-      linkedAt: now,
-      lastUsedAt: now,
-    }).catch(err => logWarn('create_user.identity_insert_failed', err, { userId: userRow.userId, provider: identity.provider }))
-  }
 
   // Record the first funnel milestone. The user row, the personal team and the
   // identity row all exist here, so this is the first moment an account is real.

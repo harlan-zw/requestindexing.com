@@ -40,6 +40,15 @@ beforeEach(() => {
 })
 
 describe.each(['google', 'github'])('%s browser OAuth transaction', (provider) => {
+  it('starts a normal sign-in without inheriting an abandoned account link', async () => {
+    const { default: route } = await import('./[provider].get')
+    const event = request(provider, '')
+    event.req.headers.set('cookie', 'auth-intent=link; auth-redirect=%2Fpro%2Fdashboard%2Fintegrations')
+    await route(event)
+    expect(event.res.headers.getSetCookie()).toContainEqual(expect.stringMatching(/^auth-intent=;/))
+    expect(event.res.headers.getSetCookie()).toContainEqual(expect.stringMatching(/^auth-redirect=;/))
+  })
+
   it.each([
     ['?code=dummy', undefined],
     ['?code=', undefined],
@@ -55,7 +64,7 @@ describe.each(['google', 'github'])('%s browser OAuth transaction', (provider) =
 
     await expect(route(event)).rejects.toMatchObject({ statusCode: 401 })
     expect(boundary.provider).not.toHaveBeenCalled()
-    expect(event.res.headers.get('set-cookie')).toContain('nuxt-auth-state=;')
+    expect(event.res.headers.getSetCookie()).toEqual([])
   })
 
   it('passes a matching browser transaction to the provider', async () => {
@@ -78,7 +87,7 @@ describe.each(['google', 'github'])('%s browser OAuth transaction', (provider) =
 
 describe('sign-in retry with Google', () => {
   it.each([
-    { name: 'cancelled sign-in', query: '?error=access_denied', calls: 1 },
+    { name: 'cancelled sign-in', query: '?error=access_denied&state=new-state', calls: 1 },
     { name: 'failed token exchange', query: '?code=failed-code&state=new-state', calls: 2 },
   ])('returns to login with the original app link after $name', async ({ query, calls }) => {
     const { default: route } = await import('./[provider].get')

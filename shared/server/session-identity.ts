@@ -37,3 +37,12 @@ export function resolveSessionIdentity(session: SessionIdentityInput | null | un
 
   return { _tag: 'SignedOut' }
 }
+
+/** SQLite can reuse numeric IDs. Only the account sealed at sign-in may resume. */
+export function matchesSessionAccount(
+  session: { secure?: { accountPublicId?: string, signInRevision?: number } },
+  account: { publicId: string, signInRevision?: number },
+): boolean {
+  return !!account.publicId && session.secure?.accountPublicId === account.publicId
+    && (session.secure.signInRevision ?? 0) === (account.signInRevision ?? 0)
+}

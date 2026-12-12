@@ -1,6 +1,8 @@
+import type { ProSaasFeatures } from '#layers/pro-saas/shared/features'
 import type { AuthIdentityRow, AuthProviderId, NormalizedIdentity } from '../../../shared/types/auth'
-import { and, eq, inArray, ne } from 'drizzle-orm'
+import { and, eq, exists, inArray, ne, notExists, sql } from 'drizzle-orm'
 import * as schema from '#layers/pro-saas/server/database'
+import { proSaasFeatureEnabled } from '#layers/pro-saas/shared/features'
 
 const { users, userIdentities } = schema
 
@@ -37,35 +39,16 @@ export async function resolveExistingUser(
   provider: AuthProviderId,
   providerUserId: string,
 ) {
-  // By identity row (the canonical answer).
-  const identityRow = await db.query.userIdentities.findFirst({
-    where: and(eq(userIdentities.provider, provider), eq(userIdentities.providerUserId, providerUserId)),
-  }).catch(() => null)
-  if (identityRow) {
-    const user = await db.query.users.findFirst({ where: eq(users.userId, identityRow.userId) }).catch(() => null)
-    if (user)
-      return { user, matchedBy: 'identity' as const }
-  }
-
-  // Legacy fallback. Every account created before `user_identities` existed
-  // stored Google's `sub` directly on `users.sub`, and none of them has an
-  // identity row (the table is empty in production while `users` holds 2570
-  // rows). Without this, each of those users looks brand new on sign-in, and
-  // account creation then dies on the `users_email_unique` / `users_sub_unique`
-  // constraints, surfacing as "Failed to create account".
-  //
-  // Google only: `users.sub` predates multi-provider auth, so a GitHub id could
-  // never have been written there, and matching it cross-provider would let a
-  // GitHub account with a colliding id claim someone else's row. The caller
-  // upserts the identity row afterwards, so each legacy user takes this path
-  // once and is matched canonically from then on.
-  if (provider === 'google') {
-    const legacyUser = await db.query.users.findFirst({ where: eq(users.sub, providerUserId) }).catch(() => null)
-    if (legacyUser)
-      return { user: legacyUser, matchedBy: 'legacy-sub' as const }
-  }
-
-  return { user: null, matchedBy: null }
+  // Resolve both possibilities in one snapshot while a first login migrates.
+  const providerKey = and(eq(userIdentities.provider, provider), eq(userIdentities.providerUserId, providerUserId))
+  const user = { userId: users.userId, publicId: users.publicId, signInRevision: users.signInRevision }
+  const linked = db.select({ user, legacy: sql<number>`0`.as('is_legacy') }).from(userIdentities).innerJoin(users, eq(users.userId, userIdentities.userId)).where(providerKey)
+  const anyIdentity = db.select({ id: userIdentities.userId }).from(userIdentities).where(eq(userIdentities.userId, users.userId))
+  const original = db.select({ user, legacy: sql<number>`1`.as('is_legacy') }).from(users).where(and(eq(users.sub, providerUserId), notExists(anyIdentity)))
+  const match = await (provider === 'google' ? linked.unionAll(original) : linked).limit(1).get()
+  if (!match)
+    return { user: null, matchedBy: null }
+  return { user: match.user, matchedBy: match.legacy ? 'legacy-sub' as const : 'identity' as const }
 }
 
 export async function findCrossProviderConflict(
@@ -195,64 +178,98 @@ export interface UpsertIdentityInput {
   userId: number
   provider: AuthProviderId
   identity: NormalizedIdentity
+  signIn?: { publicId: string, legacy?: boolean }
 }
 
 export async function upsertIdentity(
   db: ReturnType<typeof useDrizzle>,
   input: UpsertIdentityInput,
 ): Promise<AuthIdentityRow> {
+  const { userId, provider, identity, signIn } = input
   const now = new Date()
-  const existing = await db.query.userIdentities.findFirst({
-    where: and(eq(userIdentities.provider, input.provider), eq(userIdentities.providerUserId, input.identity.providerUserId)),
-  }).catch(() => null)
-  if (existing) {
-    await db.update(userIdentities)
-      .set({
-        email: input.identity.email,
-        emailVerified: input.identity.emailVerified,
-        displayName: input.identity.name ?? existing.displayName ?? null,
-        avatarUrl: input.identity.avatarUrl ?? existing.avatarUrl ?? null,
-        lastUsedAt: now,
-      })
-      .where(and(eq(userIdentities.provider, input.provider), eq(userIdentities.providerUserId, input.identity.providerUserId)))
-      .catch(() => null)
-    return rowToIdentity({ ...existing, lastUsedAt: now })
-  }
-  await db.insert(userIdentities).values({
-    userId: input.userId,
-    provider: input.provider,
-    providerUserId: input.identity.providerUserId,
-    email: input.identity.email,
-    emailVerified: input.identity.emailVerified,
-    displayName: input.identity.name ?? null,
-    avatarUrl: input.identity.avatarUrl ?? null,
-    linkedAt: now,
+  const fields = {
+    email: identity.email,
+    emailVerified: identity.emailVerified,
+    displayName: identity.name ?? undefined,
+    avatarUrl: identity.avatarUrl ?? undefined,
     lastUsedAt: now,
-  }).catch(() => null)
-  const row = await db.query.userIdentities.findFirst({
-    where: and(eq(userIdentities.provider, input.provider), eq(userIdentities.providerUserId, input.identity.providerUserId)),
-  })
+  }
+
+  if (signIn) {
+    if (signIn.legacy && provider === 'google') {
+      // Claim an unmigrated account only while the original subject still matches.
+      // A concurrent first login can create the same row before this statement.
+      await db.run(sql`
+        INSERT INTO user_identities (user_id, provider, provider_user_id, linked_at)
+        SELECT user_id, 'google', sub, unixepoch() FROM users
+        WHERE user_id = ${userId} AND public_id = ${signIn.publicId} AND sub = ${identity.providerUserId}
+          AND NOT EXISTS (SELECT 1 FROM user_identities WHERE user_id = ${userId})
+        ON CONFLICT DO NOTHING
+      `)
+    }
+    // A sign-in may refresh an identity, but only an explicit link can add one.
+    const owner = db.select({ id: users.userId }).from(users).where(and(eq(users.userId, userId), eq(users.publicId, signIn.publicId)))
+    const [row] = await db.update(userIdentities).set(fields).where(and(
+      eq(userIdentities.userId, userId),
+      eq(userIdentities.provider, provider),
+      eq(userIdentities.providerUserId, identity.providerUserId),
+      exists(owner),
+    )).returning()
+    if (!row)
+      throw new Error('Sign-in method changed. Please sign in again.')
+    return rowToIdentity(row)
+  }
+
+  const [row] = await db.insert(userIdentities).values({
+    ...fields,
+    userId,
+    provider,
+    providerUserId: identity.providerUserId,
+    linkedAt: now,
+  }).onConflictDoUpdate({
+    target: [userIdentities.provider, userIdentities.providerUserId],
+    set: fields,
+    setWhere: eq(userIdentities.userId, userId),
+  }).returning()
   if (!row)
-    throw new Error('upsertIdentity: insert failed')
+    throw new Error('This sign-in method belongs to another account.')
   return rowToIdentity(row)
 }
 
 export async function disconnectIdentity(
   db: ReturnType<typeof useDrizzle>,
-  userId: number,
+  account: { userId: number, publicId: string },
   provider: AuthProviderId,
+  features?: Partial<ProSaasFeatures>,
 ): Promise<{ ok: boolean, reason?: 'last_identity' | 'not_found' }> {
-  const all = await db.query.userIdentities.findMany({
-    where: eq(userIdentities.userId, userId),
-  }).catch(() => [])
-  const target = all.find(r => r.provider === provider)
-  if (!target)
-    return { ok: false, reason: 'not_found' }
-  if (all.length <= 1)
-    return { ok: false, reason: 'last_identity' }
-  await db.delete(userIdentities)
-    .where(and(eq(userIdentities.userId, userId), eq(userIdentities.provider, provider)))
-  return { ok: true }
+  const { userId, publicId } = account
+  const owner = and(eq(users.userId, userId), eq(users.publicId, publicId))
+  const target = and(eq(userIdentities.userId, userId), eq(userIdentities.provider, provider))
+  const currentOwner = db.select({ id: users.userId }).from(users).where(owner)
+  const other = provider === 'google' ? 'github' : 'google'
+  const enabled = proSaasFeatureEnabled(features, other === 'github' ? 'githubSignIn' : 'googleSignIn')
+  const another = db.select({ id: userIdentities.userId }).from(userIdentities).where(and(
+    eq(userIdentities.userId, userId),
+    enabled ? eq(userIdentities.provider, other) : sql`0`,
+  ))
+  const subject = db.select({ sub: userIdentities.providerUserId }).from(userIdentities).where(target)
+
+  // D1 commits both changes together. Check for another provider inside the
+  // delete so two concurrent requests cannot remove the last sign-in method.
+  // The legacy column is unique and required, even after disconnection.
+  const [, removed] = await db.batch([
+    db.update(users)
+      .set({
+        sub: sql`CASE WHEN ${inArray(users.sub, subject)} THEN ${`unlinked:${crypto.randomUUID()}`} ELSE ${users.sub} END`,
+        signInRevision: sql`${users.signInRevision} + 1`,
+      })
+      .where(and(owner, exists(subject), exists(another))),
+    db.delete(userIdentities).where(and(target, exists(currentOwner), exists(another))).returning({ id: userIdentities.userId }),
+  ])
+  if (removed.length)
+    return { ok: true }
+  const remaining = await db.select({ id: userIdentities.userId }).from(userIdentities).where(and(target, exists(currentOwner))).get()
+  return { ok: false, reason: remaining ? 'last_identity' : 'not_found' }
 }
 
 export type AttachConflict
@@ -273,6 +290,16 @@ export async function attachIdentityToUser(
     return { ok: false, reason: 'already_linked_other_user' }
   if (conflict && conflict.userId === userId)
     return { ok: false, reason: 'already_linked_self' }
+  if (provider === 'github') {
+    // Preserve the original sign-in before adding the first linked provider.
+    // Do not infer a verified email from a legacy profile.
+    await db.run(sql`
+      INSERT INTO user_identities (user_id, provider, provider_user_id, linked_at)
+      SELECT user_id, 'google', sub, unixepoch() FROM users
+      WHERE user_id = ${userId} AND sub NOT LIKE 'unlinked:%'
+        AND NOT EXISTS (SELECT 1 FROM user_identities WHERE user_id = ${userId})
+    `)
+  }
   const row = await upsertIdentity(db, { userId, provider, identity })
   return { ok: true, identity: row }
 }

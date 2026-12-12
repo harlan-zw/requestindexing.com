@@ -1,4 +1,5 @@
 import { and, eq } from 'drizzle-orm'
+import { authenticateUser } from '~~/layers/core/server/app/utils/auth'
 import * as schema from '#layers/pro-saas/server/database'
 import { getUserIdentities } from '../../utils/auth/identity'
 
@@ -9,7 +10,7 @@ import { getUserIdentities } from '../../utils/auth/identity'
 // upgrades it without a second OAuth bounce.
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event)
-  const userId = session.user.id
+  const { userId } = await authenticateUser(event)
   const db = useDrizzle(event)
 
   const identities = await getUserIdentities(db, userId)

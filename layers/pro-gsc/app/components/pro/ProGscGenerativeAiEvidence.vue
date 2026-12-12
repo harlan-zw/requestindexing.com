@@ -2,13 +2,15 @@
 import type { GscSearchType } from '@gscdump/contracts'
 import type { GenerativeAiReportDataV1 } from '@gscdump/contracts/v1'
 import type { Period } from '@gscdump/sdk/period'
+import type { SearchConsoleTrendDay } from '@nuxtseo/pro-search/shared/search-console-trend'
 import { GENERATIVE_AI_FIRST_DATE, GENERATIVE_AI_SEARCH_TYPES } from '@gscdump/contracts/search-types'
 import { generativeAiReportQueryV1Schema } from '@gscdump/contracts/v1'
-import { periodToDateRange } from '@gscdump/sdk/period'
+import { getGscUnstableCutoffDate, periodToDateRange } from '@gscdump/sdk/period'
 import { fmtGscMetric, formatReportingDay } from '@nuxtseo/design-system/app/composables/formatting'
 import { withQuery } from 'ufo'
 import { computed } from 'vue'
 import { useGscdumpQuery } from '#layers/pro-gsc/app/composables/useProGscdump/_internal'
+import ProGraphGsc from './ProGraphGsc.vue'
 import ProGscReadError from './ProGscReadError.vue'
 
 const { siteId, gscdumpSiteId, pageUrl, period, stableData, searchType } = defineProps<{
@@ -20,29 +22,35 @@ const { siteId, gscdumpSiteId, pageUrl, period, stableData, searchType } = defin
   searchType: GscSearchType
 }>()
 
+const columns = ['impressions', 'clicks', 'ctr']
 const aiSearchType = computed(() => GENERATIVE_AI_SEARCH_TYPES.find(type => type === searchType))
-const range = computed(() => periodToDateRange(period, stableData))
-const beforeReporting = computed(() => range.value.end < GENERATIVE_AI_FIRST_DATE)
 const firstReportingDate = formatReportingDay(GENERATIVE_AI_FIRST_DATE, { month: 'short', day: 'numeric', year: 'numeric' })
 const selection = computed(() => {
   if (!aiSearchType.value)
     return null
 
-  const overlapsFirstDay = !beforeReporting.value && range.value.start < GENERATIVE_AI_FIRST_DATE
+  const { start, end } = periodToDateRange(period, stableData)
+  const stableEnd = getGscUnstableCutoffDate()
+  const beforeReporting = end < GENERATIVE_AI_FIRST_DATE
+  const afterReporting = start > stableEnd
+  const overlapsFirstDay = !beforeReporting && start < GENERATIVE_AI_FIRST_DATE
   const parsed = generativeAiReportQueryV1Schema.safeParse({
-    startDate: overlapsFirstDay ? GENERATIVE_AI_FIRST_DATE : range.value.start,
-    endDate: range.value.end,
+    startDate: overlapsFirstDay ? GENERATIVE_AI_FIRST_DATE : start,
+    endDate: !afterReporting && end > stableEnd ? stableEnd : end,
     searchType: aiSearchType.value,
     page: pageUrl,
+    dimension: 'date',
+    // One row per day fits the provider's 16-month reporting window.
+    limit: 500,
   })
-  return parsed.success ? parsed.data : null
+  return parsed.success ? { query: parsed.data, beforeReporting, afterReporting } : null
 })
-const key = computed(() => JSON.stringify(['gsc-ai-page', gscdumpSiteId, selection.value]))
+const key = computed(() => JSON.stringify(['gsc-ai-page', gscdumpSiteId, selection.value?.query]))
 const { data, status, error, refresh } = useGscdumpQuery<GenerativeAiReportDataV1>(
   key,
-  () => selection.value && !beforeReporting.value ? gscdumpSiteId : undefined,
+  () => selection.value && !selection.value.beforeReporting && !selection.value.afterReporting ? gscdumpSiteId : undefined,
   async (id, client, signal) => {
-    const query = selection.value
+    const query = selection.value?.query
     if (!query)
       throw new Error('A page report requires a valid Search Console URL, search type, and date range.')
     return client.getSiteGenerativeAiReport({ params: { siteId: id }, query }, { signal })
@@ -50,11 +58,29 @@ const { data, status, error, refresh } = useGscdumpQuery<GenerativeAiReportDataV
   [],
   { watch: false },
 )
-const metrics = computed(() => data.value?.rows[0])
+const dates = computed<SearchConsoleTrendDay[]>(() => data.value?.rows.flatMap(({ keys: [date], clicks, impressions, ctr }) =>
+  date ? [{ date, clicks, impressions, ctr, position: null }] : []) ?? [])
+const metrics = computed(() => {
+  if (!dates.value.length)
+    return null
+  let clicks = 0
+  let impressions = 0
+  for (const day of dates.value) {
+    clicks += day.clicks
+    impressions += day.impressions
+  }
+  return { clicks, impressions, ctr: impressions ? clicks / impressions : 0 }
+})
+const reportedDateRange = computed(() => data.value
+  ? { start: data.value.startDate, end: data.value.endDate }
+  : undefined)
 const reportingPeriod = computed(() => {
   if (!data.value)
     return null
   const format = { month: 'short', day: 'numeric', year: 'numeric' } as const
+  const [firstDate] = dates.value
+  if (dates.value.length === 1 && firstDate)
+    return formatReportingDay(firstDate.date, format)
   const { startDate, endDate } = data.value
   return `${formatReportingDay(startDate, startDate.slice(0, 4) !== endDate.slice(0, 4) ? format : undefined)} to ${formatReportingDay(endDate, format)}`
 })
@@ -64,19 +90,22 @@ const indexingHref = computed(() => withQuery(`/pro/dashboard/sites/${siteId}/in
 <template>
   <UiCard v-if="selection" title="Generative AI performance" title-tag="h2" data-testid="generative-ai-evidence">
     <template #actions>
-      <UiButton :to="indexingHref" purpose="link" trailing-icon="next" size="sm">
+      <UiButton :to="indexingHref" purpose="link" trailing-icon="next" size="sm" class="min-h-11 sm:min-h-0">
         Check indexing status
       </UiButton>
     </template>
-    <p v-if="beforeReporting" class="text-sm text-muted">
+    <p v-if="selection.beforeReporting" class="text-sm text-muted">
       Google provides generative AI data from {{ firstReportingDate }}.
     </p>
-    <div v-else-if="status === 'pending' || status === 'idle'" aria-busy="true">
-      <UiSkeleton type="block" class="h-16 rounded-lg" aria-label="Loading generative AI performance" />
+    <p v-else-if="selection.afterReporting" class="text-sm text-muted">
+      Choose an earlier date range to see finalized data.
+    </p>
+    <div v-else-if="status === 'pending' || status === 'idle'" role="status" aria-busy="true" aria-label="Loading generative AI performance">
+      <UiChartSkeleton variant="line" :height="220" />
     </div>
     <template v-else-if="error">
       <ProGscReadError :error="error" />
-      <UiButton purpose="secondary" size="sm" class="mt-3" @click="refresh()">
+      <UiButton purpose="secondary" size="sm" class="mt-3 min-h-11 sm:min-h-0" @click="refresh()">
         Try again
       </UiButton>
     </template>
@@ -89,9 +118,23 @@ const indexingHref = computed(() => withQuery(`/pro/dashboard/sites/${siteId}/in
       <p class="mt-2 text-xs text-muted">
         {{ reportingPeriod }}
       </p>
+      <ProGraphGsc
+        v-if="dates.length > 1"
+        :key="key"
+        class="mt-4"
+        :value="dates"
+        :date-range="reportedDateRange"
+        :prev-value="null"
+        :columns="columns"
+        reporting-days="gsc-finalized"
+      />
     </template>
-    <p v-else class="text-sm text-muted">
-      Google returned no generative AI data for this page from {{ reportingPeriod }}.
-    </p>
+    <UiEmptyState
+      v-else
+      compact
+      icon="chart-line"
+      title="No generative AI data for this page"
+      :description="reportingPeriod || undefined"
+    />
   </UiCard>
 </template>

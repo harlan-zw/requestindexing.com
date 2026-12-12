@@ -80,3 +80,15 @@ it('rolls back both records if the owner link fails', async () => {
   expect(state.sqlite.prepare('SELECT COUNT(*) AS n FROM users').get()).toEqual({ n: 0 })
   expect(state.sqlite.prepare('SELECT COUNT(*) AS n FROM teams').get()).toEqual({ n: 0 })
 })
+
+it('rolls back signup when the sign-in method cannot be saved', async () => {
+  const state = fixture()
+  state.sqlite.exec('CREATE TRIGGER reject_identity BEFORE INSERT ON user_identities BEGIN SELECT RAISE(ABORT, \'identity unavailable\'); END')
+  const method = { provider: 'github', providerUserId: 'github-ada' } as const
+  await expect(createUserWithPersonalTeam(state.db, { ...identity, sub: method.providerUserId }, method)).rejects.toThrow()
+  expect(state.sqlite.prepare('SELECT COUNT(*) AS n FROM users').get()).toEqual({ n: 0 })
+  expect(state.sqlite.prepare('SELECT COUNT(*) AS n FROM teams').get()).toEqual({ n: 0 })
+  state.sqlite.exec('DROP TRIGGER reject_identity')
+  const retried = await createUserWithPersonalTeam(state.db, { ...identity, sub: method.providerUserId }, method)
+  expect(state.sqlite.prepare('SELECT user_id FROM user_identities').get()).toEqual({ user_id: retried.user.userId })
+})

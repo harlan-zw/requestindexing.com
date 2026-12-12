@@ -124,7 +124,8 @@ export default defineEventHandler(async (event) => {
       .onConflictDoNothing()
   }
 
-  await setUserSession(event, {
+  await replaceUserSession(event, {
+    secure: { accountPublicId: user.publicId, signInRevision: user.signInRevision },
     user: {
       id: identity.userId,
       email: identity.email,

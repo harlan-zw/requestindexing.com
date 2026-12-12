@@ -229,7 +229,7 @@ describe('gET /api/admin/users/[id]/overserve', () => {
   })
 
   it('also allows an authenticated admin browser session', async () => {
-    vi.stubGlobal('getUserSession', vi.fn(async () => ({ user: { id: 1, email: 'harlan@harlanzw.com' } })))
+    vi.stubGlobal('getUserSession', vi.fn(async () => ({ user: { id: 1, email: 'harlan@harlanzw.com' }, secure: { accountPublicId: 'u_admin' } })))
     const result = await fetchOverserve('2')
     expect(result.user.id).toBe(2)
   })

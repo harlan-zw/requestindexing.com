@@ -1,6 +1,9 @@
-import { createError } from 'h3'
+import type { H3Event } from 'h3'
+import { createError, getQuery, mockEvent } from 'h3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import callback from './callback.get'
+
+vi.mock('nuxt/internal/server-runtime-config', () => ({ useRuntimeConfig: () => ({ appSecret: 'test-google-session-secret-32-characters-long' }) }))
 
 const state = vi.hoisted(() => ({
   session: {} as Record<string, unknown>,
@@ -39,7 +42,7 @@ beforeEach(() => {
 // The callback records a stop after the response, through `waitUntil`.
 const event = { waitUntil: (work: Promise<unknown>) => work, res: { headers: new Headers(), errHeaders: new Headers() } } as never
 const WIZARD = '/pro/dashboard/onboarding?step=sites'
-const pending = { googleOauthState: 'expected', googleOauthReturnTo: WIZARD, googleOauthAttempt: 'attempt-1' }
+const pending = { accountPublicId: 'u_42', googleOauthState: 'expected', googleOauthReturnTo: WIZARD, googleOauthAttempt: 'attempt-1' }
 
 describe('search Console callback session boundary', () => {
   it('returns a browser-readable legacy state as failed, before token exchange, and records nothing', async () => {
@@ -71,6 +74,30 @@ describe('search Console callback session boundary', () => {
     expect(await callback(event)).toBe('/pro/dashboard/onboarding?step=connect&error=gsc_connect_cancelled')
     expect(state.exchange).not.toHaveBeenCalled()
     expect(state.record).toHaveBeenCalledWith(expect.anything(), 42, 'gsc_connect_cancelled', 'attempt-1', undefined)
+  })
+
+  it('keeps each tab’s return page and attempt through cancellation', async () => {
+    vi.stubGlobal('getQuery', (event: H3Event) => getQuery(event))
+    vi.stubGlobal('setUserSession', async (_event: unknown, patch: object) => Object.assign(state.session, patch))
+    state.session = { user: { id: 42 }, secure: { accountPublicId: 'u_42' } }
+    const { default: start } = await import('./connect.get')
+    const cookies = new Map<string, string>()
+    const visit = async (path: string, handler: typeof start | typeof callback) => {
+      const request = mockEvent(path, { headers: { cookie: [...cookies.values()].join('; ') } })
+      const result = await handler(Object.assign(request, { waitUntil: (work: Promise<unknown>) => work }))
+      for (const item of request.res.headers.getSetCookie())
+        cookies.set(item.split('=')[0]!, item.split(';')[0]!)
+      return String(result)
+    }
+    const open = async (page: string) => new URL(await visit(`/connect?returnTo=/pro/dashboard/${page}`, start)).searchParams.get('state')
+    const cancel = (id: string | null) => visit(`/callback?state=${id}&error=access_denied`, callback)
+    const first = await open('sites')
+    const second = await open('integrations')
+    expect(await cancel(first)).toBe('/pro/dashboard/sites?error=gsc_connect_cancelled')
+    expect(await cancel(first)).toContain('error=gsc_connect_failed')
+    expect(await cancel(second)).toBe('/pro/dashboard/integrations?error=gsc_connect_cancelled')
+    const attempts = state.record.mock.calls.map(args => (args as unknown[])[3])
+    expect(attempts.slice(2)).toEqual(attempts.slice(0, 2))
   })
 
   it('returns another Google error as failed and records its code only', async () => {

@@ -52,6 +52,7 @@ export const users = sqliteTable('users', {
   // authPayload: text('auth_payload', { mode: 'json' }),
   lastLogin: integer('last_login').notNull(),
   sub: text('sub').notNull().unique(),
+  signInRevision: integer('sign_in_revision').notNull().default(0),
   // loginTokens: text('login_tokens', { mode: 'json' }).notNull().$type<Credentials>(),
 
   analyticsRange: text('analytics_range', { mode: 'json' }),
@@ -68,6 +69,8 @@ export const users = sqliteTable('users', {
   // gscdump partner integration
   gscdumpUserId: text('gscdump_user_id'),
   gscdumpApiKey: text('gscdump_api_key'),
+  gscConnectLeaseUntil: integer('gsc_connect_lease_until'),
+  gscConnectedAttemptAt: integer('gsc_connected_attempt_at'),
   // A recovered engine account needs one full Site-link pass. The engine id
   // binds this request to its replacement, so an older worker cannot clear it.
   gscdumpRecoveryLinkReconcileUserId: text('gscdump_recovery_link_reconcile_user_id'),
