@@ -10,7 +10,7 @@ import { fmtGscMetric, formatReportingDay } from '@nuxtseo/design-system/app/com
 import { withQuery } from 'ufo'
 import { computed } from 'vue'
 import { useGscdumpQuery } from '#layers/pro-gsc/app/composables/useProGscdump/_internal'
-import ProCardGsc from './ProCardGsc.vue'
+import ProGraphGsc from './ProGraphGsc.vue'
 import ProGscReadError from './ProGscReadError.vue'
 
 const { siteId, gscdumpSiteId, pageUrl, period, stableData, searchType } = defineProps<{
@@ -69,7 +69,7 @@ const metrics = computed(() => {
     clicks += day.clicks
     impressions += day.impressions
   }
-  return { clicks, impressions, ctr: impressions ? clicks / impressions : 0, position: null }
+  return { clicks, impressions, ctr: impressions ? clicks / impressions : 0 }
 })
 const reportedDateRange = computed(() => data.value
   ? { start: data.value.startDate, end: data.value.endDate }
@@ -118,18 +118,15 @@ const indexingHref = computed(() => withQuery(`/pro/dashboard/sites/${siteId}/in
       <p class="mt-2 text-xs text-muted">
         {{ reportingPeriod }}
       </p>
-      <ProCardGsc
+      <ProGraphGsc
         v-if="dates.length > 1"
         :key="key"
         class="mt-4"
-        :dates="dates"
-        :reported-date-range="reportedDateRange"
-        :period="metrics"
-        :prev-dates="null"
-        :prev-period="null"
+        :value="dates"
+        :date-range="reportedDateRange"
+        :prev-value="null"
         :columns="columns"
-        :show-buttons="false"
-        disable-zoom
+        reporting-days="gsc-finalized"
       />
     </template>
     <UiEmptyState

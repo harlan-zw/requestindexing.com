@@ -30,7 +30,12 @@ vi.mock('#layers/pro-gsc/app/composables/useProGscdump/_internal', () => ({
   },
 }))
 vi.mock('./ProGscReadError.vue', () => ({ default: defineComponent({ render: () => null }) }))
-vi.mock('./ProCardGsc.vue', () => ({ default: defineComponent({ render: () => h('div', { 'aria-label': 'Search Console trend' }) }) }))
+vi.mock('./ProGraphGsc.vue', () => ({
+  default: defineComponent({
+    props: { reportingDays: String },
+    setup: props => () => h('div', { 'aria-label': 'Search Console trend', 'data-reporting-days': props.reportingDays }),
+  }),
+}))
 
 const report: GenerativeAiReportDataV1 = {
   source: 'google',
@@ -86,6 +91,7 @@ it('plots the exact URL from the first supported date and weights CTR across the
   expect(html).toContain('Clicks: 1')
   expect(html).toContain('CTR: 2.4%')
   expect(html).toContain('aria-label="Search Console trend"')
+  expect(html).toContain('data-reporting-days="gsc-finalized"')
   expect(html).toContain('/pro/dashboard/sites/s_local/indexing/urls?search=')
 })
 

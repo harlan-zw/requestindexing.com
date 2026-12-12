@@ -13,12 +13,18 @@ import { useProGscFilters } from '../../composables/useProGscFilters'
 import { anchorOffsetDays, calendarChartRows, resolveCompareAligner } from '../../utils/compare-align'
 import ProGraphGsc from './ProGraphGsc.vue'
 
-type DateAnalytics = SearchConsoleTrendDay
+interface DateAnalytics {
+  date: string
+  clicks: number
+  impressions: number
+  position: number
+  ctr: number
+}
 
 interface PeriodTotals {
   clicks: number
   impressions: number
-  position: number | null
+  position: number
   ctr: number
   date?: string
 }
@@ -39,10 +45,6 @@ const { loading: loadingProp, ...props } = defineProps<{
   error?: unknown
   /** Current period filter for tooltip labels */
   dateRange?: Period
-  /** Reporting range when the source caps the dates in the selected period. */
-  reportedDateRange?: { start: string, end: string }
-  /** Use for a secondary chart that follows another chart's date selection. */
-  disableZoom?: boolean
   showButtons?: boolean
   columns?: string[]
   /** Selected site info for indicator overlay (single) */
@@ -135,10 +137,9 @@ watch(() => graph.value.length, (len) => {
 }, { immediate: true })
 
 const { period: selectedPeriod, compareMode, stableData } = useProGscFilters()
-const selectedDateRange = computed(() => periodToDateRange(props.dateRange ?? selectedPeriod.value, stableData.value))
-const chartDateRange = computed(() => props.reportedDateRange ?? selectedDateRange.value)
+const chartDateRange = computed(() => periodToDateRange(props.dateRange ?? selectedPeriod.value, stableData.value))
 const compareOffsetDays = computed<number | null>(() => {
-  const current = selectedDateRange.value
+  const current = chartDateRange.value
   const previous = compareRange(current, compareMode.value)
   if (previous)
     return resolveFleetTrendCompareAlignment(compareMode.value, current, previous).compareOffsetDays ?? null
@@ -152,7 +153,7 @@ const compareAligner = computed(() => resolveCompareAligner(compareMode.value, c
 // 3. emits zoom (range | null) for drag commit / reset
 // 4. optimistically slices its own data + suppresses its own loading while the page
 //    refetches for siblings — since we already have the data we need.
-const zoomedRange = computed(() => !props.disableZoom && props.dateRange ? parseCustomPeriod(props.dateRange) : null)
+const zoomedRange = computed(() => props.dateRange ? parseCustomPeriod(props.dateRange) : null)
 const isZoomed = computed(() => zoomedRange.value !== null)
 
 // Index range within the currently-held dates. Used for optimistic slicing while
@@ -332,7 +333,7 @@ function formatMetricValue(col: string, data: PeriodTotals | SearchConsoleTrendD
 
 function sparklineData(col: string): number[] {
   return (props.dates || []).map((d) => {
-    if ((col === 'position' || col === 'ctr') && (!(d.impressions > 0) || !Number.isFinite(d[col]) || (col === 'position' && (d.position ?? 0) < 1)))
+    if ((col === 'position' || col === 'ctr') && (!(d.impressions > 0) || !Number.isFinite(d[col]) || (col === 'position' && d.position < 1)))
       return Number.NaN
     if (col === 'ctr')
       return d.ctr * 100
@@ -520,7 +521,7 @@ const zoomRangeLabel = computed(() => {
               <span :class="heroNumberClass" class="tabular-nums">
                 <template v-if="col === 'clicks'">{{ useProHumanFriendlyNumber(displayedPeriod.clicks) }}</template>
                 <template v-else-if="col === 'impressions'">{{ useProHumanFriendlyNumber(displayedPeriod.impressions) }}</template>
-                <template v-else-if="col === 'position'">{{ displayedPeriod.position === null ? '—' : Math.round(displayedPeriod.position) }}</template>
+                <template v-else-if="col === 'position'">{{ Math.round(displayedPeriod.position) }}</template>
                 <template v-else-if="col === 'ctr'">{{ (displayedPeriod.ctr * 100).toFixed(1) }}%</template>
               </span>
             </template>
@@ -640,7 +641,7 @@ const zoomRangeLabel = computed(() => {
       @mousemove="(e: MouseEvent) => { onChartMove(e); resolveTooltipFromPointer(e) }"
       @mouseleave="onChartLeave"
       @pointerenter="refreshChartRect"
-      @pointerdown="!disableZoom && onPointerDown($event)"
+      @pointerdown="onPointerDown"
     >
       <UiChartFrame
         :drag-range="dragRange"

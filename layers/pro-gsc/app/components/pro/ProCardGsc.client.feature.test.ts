@@ -11,10 +11,7 @@ afterEach(() => {
   app?.unmount()
   vi.unstubAllGlobals()
 })
-it.each([
-  { zoomable: true, scenario: 'Escape cancels a pending drag' },
-  { zoomable: false, scenario: 'a read-only trend ignores drag and reset' },
-])('$scenario', async ({ zoomable }) => {
+it('escape cancels pending animation and cannot commit the abandoned selection', async () => {
   vi.stubGlobal('onMounted', onMounted)
   vi.stubGlobal('useId', useId)
   vi.stubGlobal('useProDevSkeleton', () => ref(false))
@@ -34,15 +31,7 @@ it.each([
   }
   const zoom = vi.fn()
   const dates = ['2026-10-01', '2026-10-02', '2026-10-03'].map(date => ({ date, clicks: 1, impressions: 10, ctr: 0.1, position: 2 }))
-  app = createApp(ProCardGsc, {
-    dates,
-    prevDates: null,
-    period: null,
-    prevPeriod: null,
-    dateRange: 'custom:2026-10-01:2026-10-03',
-    ...(zoomable ? {} : { disableZoom: true }),
-    onZoom: zoom,
-  })
+  app = createApp(ProCardGsc, { dates, prevDates: null, period: null, prevPeriod: null, onZoom: zoom })
   const pass = defineComponent({
     setup(_, { slots }) {
       return () => h('div', slots.default?.())
@@ -64,8 +53,6 @@ it.each([
   pointer(window, 'pointermove', 60)
   flush()
   pointer(window, 'pointermove', 100)
-  if (!zoomable)
-    pointer(window, 'pointerup', 100)
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
   flush()
   pointer(window, 'pointerup', 100)
