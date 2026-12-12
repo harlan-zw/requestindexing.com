@@ -75,7 +75,7 @@ export default defineEventHandler(async (event) => {
     createdAt: now,
   })
 
-  await setUserSession(event, {
+  await replaceUserSession(event, {
     user: sessionUser,
     readOnly: true,
     secure: {
