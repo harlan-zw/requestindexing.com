@@ -1,5 +1,6 @@
 import type { AuthProviderId } from '#layers/pro-saas-auth/shared/types/auth'
 import { logger } from '~~/shared/server/logger'
+import { matchesSessionAccount } from '~~/shared/server/session-identity'
 import { readGscdumpAccountStatus } from '#layers/pro-gsc/server/utils/gscdump-account-status'
 import { hasGscdumpConnection } from '#layers/pro-gsc/server/utils/search-console-properties'
 import { isAdminView } from '../utils/admin-view'
@@ -25,7 +26,10 @@ export default defineNitroPlugin(() => {
       return
     }
 
-    if (read._tag === 'NotFound') {
+    if (read._tag === 'NotFound' || !matchesSessionAccount(session, read.rows.user)) {
+      // The session endpoint returns this in-memory copy after the hook.
+      for (const key of Object.keys(session))
+        Reflect.deleteProperty(session, key)
       await clearUserSession(event)
       return
     }

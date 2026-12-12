@@ -6,7 +6,7 @@ import {
 } from 'h3'
 import { users } from '~~/layers/core/server/db/schema'
 import { logger } from '~~/shared/server/logger'
-import { resolveSessionIdentity } from '~~/shared/server/session-identity'
+import { matchesSessionAccount, resolveSessionIdentity } from '~~/shared/server/session-identity'
 import { lookupUser } from '~~/shared/server/user-lookup'
 
 /**
@@ -19,7 +19,8 @@ import { lookupUser } from '~~/shared/server/user-lookup'
  * `/api/gscdump/*` and `/auth/google-indexing` returned 500.
  */
 export async function authenticateUser(event: H3Event): Promise<UserSelect> {
-  const identity = resolveSessionIdentity(await getUserSession(event))
+  const session = await getUserSession(event)
+  const identity = resolveSessionIdentity(session)
   if (identity._tag === 'SignedOut') {
     throw createError({
       statusCode: 401,
@@ -42,7 +43,7 @@ export async function authenticateUser(event: H3Event): Promise<UserSelect> {
     })
   }
 
-  if (lookup._tag === 'NotFound') {
+  if (lookup._tag === 'NotFound' || !matchesSessionAccount(session, lookup.user)) {
     // The row is gone, so the cookie names a user that no longer exists.
     await clearUserSession(event)
     throw createError({

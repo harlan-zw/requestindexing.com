@@ -19,6 +19,8 @@ export default defineEventHandler(async (event) => {
   const db = useDrizzle(event)
   const target = await db.select({
     userId: users.userId,
+    publicId: users.publicId,
+    signInRevision: users.signInRevision,
     email: users.email,
     name: users.name,
     avatar: users.avatar,
@@ -79,6 +81,8 @@ export default defineEventHandler(async (event) => {
     user: sessionUser,
     readOnly: true,
     secure: {
+      accountPublicId: target.publicId,
+      signInRevision: target.signInRevision,
       adminView,
     },
   })

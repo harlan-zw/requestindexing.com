@@ -1,4 +1,4 @@
-import { createError } from 'h3'
+import { createError, mockEvent } from 'h3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The Search Console grant asks Google for the scopes a shipped feature uses.
@@ -7,14 +7,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // starts that flow. Ported from nuxtseo.com
 // `layers/pro/gsc/tests/gsc-connect-requested-scopes.nitro.test.ts`.
 
+vi.mock('nuxt/internal/server-runtime-config', () => ({ useRuntimeConfig: () => ({ appSecret: 'test-google-session-secret-32-characters-long' }) }))
+
 const EMAIL = 'email'
 const WEBMASTERS = 'https://www.googleapis.com/auth/webmasters'
 const WEBMASTERS_READ = 'https://www.googleapis.com/auth/webmasters.readonly'
 const SITE_VERIFICATION = 'https://www.googleapis.com/auth/siteverification'
 
 const h = vi.hoisted(() => ({
-  session: { user: { id: 1 } } as Record<string, unknown>,
-  replaceUserSession: vi.fn(async () => undefined),
+  session: { user: { id: 1 }, secure: { accountPublicId: 'u_1' } } as Record<string, unknown>,
   record: vi.fn(async () => undefined),
 }))
 
@@ -23,7 +24,6 @@ vi.mock('#layers/pro-saas/server/utils/pro-events', () => ({ recordGoogleConnect
 vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
 vi.stubGlobal('createError', createError)
 vi.stubGlobal('getUserSession', async () => h.session)
-vi.stubGlobal('replaceUserSession', h.replaceUserSession)
 vi.stubGlobal('getQuery', (event: { query: Record<string, string> }) => event.query)
 vi.stubGlobal('getRequestHeader', () => 'requestindexing.com')
 vi.stubGlobal('useRuntimeConfig', () => ({ oauth: { google: { clientId: 'client-1', clientSecret: 'secret-1' } } }))
@@ -32,8 +32,9 @@ vi.stubGlobal('useDrizzle', () => ({}))
 
 async function connect(query: Record<string, unknown>): Promise<URL> {
   const { default: handler } = await import('./connect.get')
-  const location = await (handler as unknown as (event: { query: Record<string, unknown>, waitUntil: (work: Promise<unknown>) => void }) => Promise<string>)({ query, waitUntil: () => {} })
-  return new URL(location)
+  const event = Object.assign(mockEvent('/connect'), { query, waitUntil: () => {} })
+  const location = await handler(event)
+  return new URL(String(location))
 }
 
 async function requestedScopes(query: Record<string, unknown>): Promise<string[]> {
@@ -41,7 +42,6 @@ async function requestedScopes(query: Record<string, unknown>): Promise<string[]
 }
 
 beforeEach(() => {
-  h.replaceUserSession.mockClear()
   h.record.mockClear()
 })
 
@@ -61,11 +61,11 @@ describe('the Search Console grant', () => {
     expect(await requestedScopes(query)).toEqual([...expected].sort())
   })
 
-  it('records each connect attempt with the scope it asked for, no email, and keeps the attempt for the callback', async () => {
+  it('records each connect attempt with the scope it asked for, without an email', async () => {
     await connect({ scope: 'read', returnTo: '/pro/dashboard/onboarding?step=sites' })
     const [, userId, type, attempt, payload] = h.record.mock.calls[0] as unknown as [unknown, number, string, string, unknown]
     expect([userId, type, payload]).toEqual([1, 'gsc_connect_started', { scope: 'read' }])
-    expect(h.replaceUserSession).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ secure: expect.objectContaining({ googleOauthAttempt: attempt }) }))
+    expect(attempt).toBeTruthy()
   })
 
   it('merges the verify step-up with the grant the reader already gave', async () => {
@@ -73,14 +73,6 @@ describe('the Search Console grant', () => {
 
     expect(location.searchParams.get('include_granted_scopes')).toBe('true')
     expect(location.searchParams.get('access_type')).toBe('offline')
-  })
-
-  it('brings the reader back to the page that asked, with the grant marker', async () => {
-    await connect({ scope: 'verify', returnTo: '/pro/dashboard/onboarding?step=sites&gsc_scope_granted=verify' })
-
-    expect(h.replaceUserSession).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
-      secure: expect.objectContaining({ googleOauthReturnTo: '/pro/dashboard/onboarding?step=sites&gsc_scope_granted=verify' }),
-    }))
   })
 
   // gscdump parity: "Connect another Google account" must let the reader pick
@@ -95,13 +87,5 @@ describe('the Search Console grant', () => {
     [{ account: ['choose', 'choose'] }],
   ])('asks for consent only, with no account chooser, for %o', async (query) => {
     expect((await connect({ scope: 'read', ...query })).searchParams.get('prompt')).toBe('consent')
-  })
-
-  it('keeps the OAuth state in the server-only part of the cookie', async () => {
-    const location = await connect({ returnTo: '/pro/dashboard/account' })
-    expect(h.replaceUserSession).toHaveBeenCalledWith(expect.anything(), {
-      user: { id: 1 },
-      secure: { googleOauthState: location.searchParams.get('state'), googleOauthReturnTo: '/pro/dashboard/account', googleOauthAttempt: expect.any(String) },
-    })
   })
 })

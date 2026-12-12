@@ -16,7 +16,7 @@ beforeEach(() => {
   sqlite = migratedDatabase()
   replaceUserSessionMock.mockReset().mockResolvedValue(undefined)
   vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
-  vi.stubGlobal('getUserSession', async () => ({ user: { id: 1, email: 'harlan@harlanzw.com' } }))
+  vi.stubGlobal('getUserSession', async () => ({ user: { id: 1, email: 'harlan@harlanzw.com' }, secure: { accountPublicId: 'u_admin' } }))
   vi.stubGlobal('useRuntimeConfig', vi.fn(() => ({ adminApiKey: TEST_ADMIN_KEY })))
   vi.stubGlobal('replaceUserSession', replaceUserSessionMock)
   vi.stubGlobal('createError', createError)
@@ -48,6 +48,13 @@ async function startView(id: string, headers: Record<string, string> = {}) {
 }
 
 describe('pOST /api/admin/users/[id]/view', () => {
+  it('refuses an expired administrator account before opening a user view', async () => {
+    vi.stubGlobal('getUserSession', async () => ({ user: { id: 1, email: 'harlan@harlanzw.com' }, secure: { accountPublicId: 'old' } }))
+    vi.stubGlobal('clearUserSession', vi.fn())
+    await expect(startView('2')).rejects.toMatchObject({ statusCode: 401 })
+    expect(replaceUserSessionMock).not.toHaveBeenCalled()
+  })
+
   it('starts a sealed 10-minute read-only view for a non-admin user via admin session', async () => {
     const before = Date.now()
     const result = await startView('2')
@@ -62,6 +69,8 @@ describe('pOST /api/admin/users/[id]/view', () => {
       user: expect.objectContaining({ id: 2, email: 'ada@example.test', currentTeamId: 2 }),
       readOnly: true,
       secure: {
+        accountPublicId: 'u_cust',
+        signInRevision: 0,
         adminView: {
           actorEmail: 'harlan@harlanzw.com',
           targetUserId: 2,
@@ -86,6 +95,8 @@ describe('pOST /api/admin/users/[id]/view', () => {
       user: expect.objectContaining({ id: 2, email: 'ada@example.test', currentTeamId: 2 }),
       readOnly: true,
       secure: {
+        accountPublicId: 'u_cust',
+        signInRevision: 0,
         adminView: {
           actor: 'admin-api-key',
           targetUserId: 2,

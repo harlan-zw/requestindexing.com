@@ -10,7 +10,7 @@ import { d1Database, migratedSqlite, seedUser } from '~~/tests/utils/pro-databas
 // then on the property list (about 1.6 s), with two D1 reads before both.
 
 const h = vi.hoisted(() => ({
-  session: { user: { id: 2, email: 'user-2@example.test' } } as Record<string, unknown>,
+  session: { user: { id: 2, email: 'user-2@example.test' }, secure: { accountPublicId: 'u_2' } } as Record<string, unknown>,
   db: null as unknown,
   client: null as unknown,
 }))

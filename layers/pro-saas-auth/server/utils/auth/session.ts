@@ -1,4 +1,5 @@
 import type { H3Event } from 'h3'
+import type { PageTask } from '#layers/pro-saas/shared/page-task'
 import type { AuthIdentityRow, AuthProviderId, SessionUser } from '../../../shared/types/auth'
 
 export function buildSessionUser(
@@ -17,10 +18,27 @@ export function buildSessionUser(
 
 export async function setAuthSession(
   event: H3Event,
-  user: { id: number, currentTeamId: number | null },
+  user: { id: number, publicId: string, signInRevision: number, currentTeamId: number | null },
   identity: AuthIdentityRow,
+  claimedPage: PageTask | null,
 ) {
-  await setUserSession(event, { user: buildSessionUser(user, identity) })
+  // Only the claimed page may cross an account change. Never transfer an
+  // earlier account's pending integrations to the new sign-in.
+  const { secure, gscEmail } = await getUserSession(event)
+  const sameAccount = secure?.accountPublicId === user.publicId && (secure.signInRevision ?? 0) === user.signInRevision
+  await replaceUserSession(event, {
+    user: buildSessionUser(user, identity),
+    gscEmail: sameAccount ? gscEmail : undefined,
+    secure: {
+      accountPublicId: user.publicId,
+      signInRevision: user.signInRevision,
+      pageTask: claimedPage ?? undefined,
+      ...(sameAccount && {
+        googleIndexingAuth: secure.googleIndexingAuth,
+        bingPartnerConsent: secure.bingPartnerConsent,
+      }),
+    },
+  })
 }
 
 export function rememberLastProvider(_event: H3Event, _providerId: AuthProviderId) {

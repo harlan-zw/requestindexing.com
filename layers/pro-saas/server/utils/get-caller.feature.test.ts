@@ -5,6 +5,7 @@ import { createError } from 'h3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { isAdminEmail } from '~~/apps/admin/server/utils/admin'
 import { d1Database, migratedSqlite, seedMembership, seedUser } from '~~/tests/utils/pro-database'
+import { disconnectIdentity } from '#layers/pro-saas-auth/server/utils/auth/identity'
 import { getCaller } from './get-caller'
 import { requireCurrentTeam } from './require-current-team'
 
@@ -12,7 +13,7 @@ import { requireCurrentTeam } from './require-current-team'
 // the roster and a Site read. D1 runs in WEUR, 110 to 300 ms from the Worker,
 // so each round trip here is paid on every page.
 const h = vi.hoisted(() => ({
-  session: { user: { id: 2, email: 'user-2@example.test' } } as Record<string, unknown>,
+  session: { user: { id: 2, email: 'user-2@example.test' }, secure: { accountPublicId: 'u_2' } } as Record<string, unknown>,
   db: null as unknown,
   clearUserSession: vi.fn(),
 }))
@@ -40,6 +41,7 @@ describe('getCaller', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    h.session = { user: { id: 2, email: 'user-2@example.test' }, secure: { accountPublicId: 'u_2' } }
     sqlite = migratedSqlite()
     roundTrips = []
     seedUser(sqlite, 1)
@@ -48,6 +50,21 @@ describe('getCaller', () => {
     sqlite.prepare('UPDATE users SET current_team_id = 1 WHERE user_id = 2').run()
     sqlite.prepare('INSERT INTO user_identities (user_id, provider, provider_user_id, email, display_name) VALUES (2, \'google\', \'g-2\', \'two@example.test\', \'Two\')').run()
     useDatabase()
+  })
+
+  it.each([undefined, 'previous'])('rejects a session without the current account identifier (%s)', async (accountPublicId) => {
+    h.session = { user: { id: 2 }, secure: { accountPublicId } }
+    expect(await getCaller(event())).toBeNull()
+    expect(h.clearUserSession).toHaveBeenCalledOnce()
+  })
+
+  it('rejects the previous session after a sign-in method is removed', async () => {
+    sqlite.exec('INSERT INTO user_identities (user_id, provider, provider_user_id) VALUES (2, \'github\', \'gh-2\')')
+    expect(await getCaller(event())).not.toBeNull()
+    const db = d1Database(sqlite)
+    expect(await disconnectIdentity(db, { userId: 2, publicId: 'u_2' }, 'google', { githubSignIn: true })).toEqual({ ok: true })
+    expect(await getCaller(event())).toBeNull()
+    expect(h.clearUserSession).toHaveBeenCalledOnce()
   })
 
   it('resolves the caller and its current team in one round trip', async () => {
@@ -73,7 +90,7 @@ describe('getCaller', () => {
 
     expect(await getCaller(event())).toBeNull()
     expect(h.clearUserSession).toHaveBeenCalledOnce()
-    h.session = { user: { id: 2, email: 'user-2@example.test' } }
+    h.session = { user: { id: 2, email: 'user-2@example.test' }, secure: { accountPublicId: 'u_2' } }
   })
 
   it('fails the request but keeps the session when the database does not answer', async () => {

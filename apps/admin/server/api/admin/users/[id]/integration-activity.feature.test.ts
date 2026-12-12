@@ -9,12 +9,15 @@ import { mockRequestEvent } from '../../../../../../../tests/support/mock-reques
 
 const fixture = vi.hoisted(() => ({ read: vi.fn() }))
 vi.mock('#layers/pro-gsc/server/utils/gscdump-origin', () => ({ createGscdumpPublicV1Client: () => ({ getUserIntegrationActivity: fixture.read }) }))
+// Keep the admin account lookup separate from the report's raw D1 fixture.
+vi.mock('~~/layers/core/server/app/utils/auth', () => ({ authenticateUser: async () => ({ userId: 9 }) }))
+
 let sqlite: DatabaseSync
 beforeEach(() => {
   sqlite = migratedDatabase()
   fixture.read.mockReset().mockResolvedValue({ data: { measuredAt: '2026-11-10T00:00:00.000Z', activities: [{ surface: 'cli', client: 'gscdump', label: 'CLI', configuredUsers: null, successfulUsers: 1, successfulCalls: 2, firstObservedAt: null, lastObservedAt: null, coverage: 'retained', note: 'Credential-bound observations only.' }] } })
   vi.stubGlobal('defineEventHandler', (handler: unknown) => handler)
-  vi.stubGlobal('getUserSession', async () => ({ user: { email: 'harlan@harlanzw.com' } }))
+  vi.stubGlobal('getUserSession', async () => ({ user: { id: 9, email: 'harlan@harlanzw.com' }, secure: { accountPublicId: 'u_admin' } }))
   vi.stubGlobal('createError', createError)
   const db = drizzle({
     prepare: (sql: string) => {

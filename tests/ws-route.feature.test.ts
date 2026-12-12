@@ -163,7 +163,7 @@ beforeEach(async () => {
   sqlite = migratedSqlite()
   seedUser(sqlite, 1)
   seedUser(sqlite, 2)
-  signedIn = await cookieFor({ user: { id: 1 } })
+  signedIn = await cookieFor({ user: { id: 1 }, secure: { accountPublicId: 'u_1' } })
 })
 
 describe('the /_ws websocket', () => {
@@ -200,6 +200,14 @@ describe('the /_ws websocket', () => {
   it('refuses the upgrade with a 401 for a session without a user', async () => {
     const durable = await runtime().wake()
     expect((await durable.fetch(upgradeRequest('/_ws', await cookieFor({ googleOauthState: 'x' })))).status).toBe(401)
+  })
+
+  it('closes the connection when the session belongs to an earlier account', async () => {
+    const { connections, wake } = runtime()
+    const durable = await wake()
+    const old = await cookieFor({ user: { id: 1 }, secure: { accountPublicId: 'previous' } })
+    await durable.fetch(upgradeRequest('/_ws', old))
+    expect(connections.map(connection => connection.closed)).toEqual([4401])
   })
 
   it('closes a socket whose session names a user that no longer exists', async () => {

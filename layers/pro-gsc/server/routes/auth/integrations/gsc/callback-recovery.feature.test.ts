@@ -46,7 +46,7 @@ beforeEach(() => {
   state.probe.mockResolvedValue('unauthorized')
   state.register.mockResolvedValue({ userId: 'u_recreated', apiKey: 'gsd_new' })
   vi.stubGlobal('getQuery', () => ({ code: 'code', state: 'expected' }))
-  vi.stubGlobal('getUserSession', async () => ({ user: { id: 42 }, secure: { googleOauthState: 'expected', googleOauthReturnTo: '/pro/dashboard/onboarding?step=sites' } }))
+  vi.stubGlobal('getUserSession', async () => ({ user: { id: 42 }, secure: { accountPublicId: 'u_42', googleOauthState: 'expected', googleOauthReturnTo: '/pro/dashboard/onboarding?step=sites' } }))
   vi.stubGlobal('setUserSession', state.setSession)
   vi.stubGlobal('replaceUserSession', async () => undefined)
   vi.stubGlobal('useRuntimeConfig', () => ({ oauth: { google: { clientId: 'client', clientSecret: 'secret' } } }))

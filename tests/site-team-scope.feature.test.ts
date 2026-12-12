@@ -15,7 +15,7 @@ import { migratedSqlite, proDatabase, seedMembership, seedSite, seedUser, siteRo
 // removed from team 1.
 const h = vi.hoisted(() => ({
   requireCaller: vi.fn(),
-  session: { user: { id: 2, email: 'user-2@example.test' } } as Record<string, unknown>,
+  session: { user: { id: 2, email: 'user-2@example.test' }, secure: { accountPublicId: 'u_2' } } as Record<string, unknown>,
   db: null as unknown,
 }))
 
