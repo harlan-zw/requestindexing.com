@@ -125,6 +125,7 @@ describe('the first Google grant', () => {
   })
 
   it('records a failed connect when Google returned no refresh token', async () => {
+    sqlite.exec('UPDATE users SET gsc_connect_lease_until = 9999999999999 WHERE user_id = 42')
     sqlite.exec(`INSERT INTO google_oauth_clients (google_oauth_client_id, label, client_id, client_secret)
       VALUES (1, 'indexing', 'id', 'secret')`)
     sqlite.prepare(`INSERT INTO google_accounts (user_id, type, payload, tokens, google_oauth_client_id)
@@ -137,6 +138,7 @@ describe('the first Google grant', () => {
   })
 
   it('records a failed connect, and marks the return, when Google user info fails', async () => {
+    sqlite.exec('UPDATE users SET gsc_connect_lease_until = 9999999999999 WHERE user_id = 42')
     state.fetch.mockRejectedValue(new Error('userinfo unavailable'))
     expect(await connect()).toMatch(/error=gsc_connect_failed/)
     expect(state.register).not.toHaveBeenCalled()

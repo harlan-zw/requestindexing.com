@@ -145,10 +145,14 @@ export default defineHandler(async (event) => {
     const redirect = safeAuthRedirect(query.redirect)
     if (redirect)
       setCookie(event, 'auth-redirect', redirect, { maxAge: 600, httpOnly: true })
+    else if (getCookie(event, 'auth-redirect'))
+      deleteCookie(event, 'auth-redirect', { path: '/' })
 
     // The provider callback omits the sign-in URL's query string.
     if (query.intent === 'link')
       setCookie(event, 'auth-intent', 'link', { maxAge: 600, httpOnly: true })
+    else if (getCookie(event, 'auth-intent'))
+      deleteCookie(event, 'auth-intent', { path: '/' })
   }
 
   // Workaround for nuxt-auth-utils stale state cookie:

@@ -40,6 +40,15 @@ beforeEach(() => {
 })
 
 describe.each(['google', 'github'])('%s browser OAuth transaction', (provider) => {
+  it('starts a normal sign-in without inheriting an abandoned account link', async () => {
+    const { default: route } = await import('./[provider].get')
+    const event = request(provider, '')
+    event.req.headers.set('cookie', 'auth-intent=link; auth-redirect=%2Fpro%2Fdashboard%2Fintegrations')
+    await route(event)
+    expect(event.res.headers.getSetCookie()).toContainEqual(expect.stringMatching(/^auth-intent=;/))
+    expect(event.res.headers.getSetCookie()).toContainEqual(expect.stringMatching(/^auth-redirect=;/))
+  })
+
   it.each([
     ['?code=dummy', undefined],
     ['?code=', undefined],
