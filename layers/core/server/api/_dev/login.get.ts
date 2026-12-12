@@ -125,7 +125,7 @@ export default defineEventHandler(async (event) => {
   }
 
   await replaceUserSession(event, {
-    secure: { accountPublicId: user.publicId },
+    secure: { accountPublicId: user.publicId, signInRevision: user.signInRevision },
     user: {
       id: identity.userId,
       email: identity.email,

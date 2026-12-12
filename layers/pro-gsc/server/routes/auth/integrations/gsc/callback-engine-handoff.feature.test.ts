@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as schema from '~~/layers/core/server/db/schema'
 import { logger } from '~~/shared/server/logger'
 import { migratedSqlite, proDatabase, seedSite, seedUser } from '~~/tests/utils/pro-database'
+import { disconnectIdentity } from '#layers/pro-saas-auth/server/utils/auth/identity'
 import callback from './callback.get'
 
 // Connected Google is the funnel milestone the admin stop table excludes. A
@@ -67,6 +68,14 @@ async function connect() {
 const connectEvents = () => sqlite.prepare('SELECT type, payload FROM pro_events WHERE user_id = 42 ORDER BY pro_event_id').all().map(row => ({ type: row.type, ...JSON.parse(row.payload as string) }))
 
 describe('the first Google grant', () => {
+  it('rejects a pending connection after a sign-in method was removed', async () => {
+    sqlite.exec('INSERT INTO user_identities (user_id, provider, provider_user_id) VALUES (42, \'google\', \'google-42\'), (42, \'github\', \'github-42\')')
+    await disconnectIdentity(proDatabase(sqlite), { userId: 42, publicId: 'u_42' }, 'google', { githubSignIn: true })
+    state.register.mockResolvedValue({ userId: 'u_new', apiKey: 'gsd_new' })
+    expect(await connect()).toContain('error=gsc_connect_failed')
+    expect(state.register).not.toHaveBeenCalled()
+  })
+
   it('keeps a replacement account untouched when the original account has gone', async () => {
     sqlite.exec('UPDATE users SET public_id = \'replacement\' WHERE user_id = 42')
     state.register.mockResolvedValue({ userId: 'u_new', apiKey: 'gsd_new' })

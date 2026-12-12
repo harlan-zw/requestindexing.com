@@ -35,7 +35,6 @@ export async function signInOrCreate({ event, provider, identity }: SignInOrCrea
   const db = useDrizzle(event)
   const source = readAuthSource(event)
 
-  let createdPublicId: string | undefined
   const { user: existing, matchedBy } = await resolveExistingUser(
     db,
     provider,
@@ -80,7 +79,6 @@ export async function signInOrCreate({ event, provider, identity }: SignInOrCrea
       logError('auth.account_create_failed', err, { provider, providerUserId: identity.providerUserId })
       return null
     })
-    createdPublicId = created?.user.publicId
     if (!created)
       // `/login` renders the error UI; `/pro` does not exist in this app and
       // returned 404, hiding the failure behind a missing page.
@@ -96,7 +94,7 @@ export async function signInOrCreate({ event, provider, identity }: SignInOrCrea
     userId: dbUserId,
     provider,
     identity,
-    signIn: { publicId: existing?.publicId ?? createdPublicId!, legacy: matchedBy === 'legacy-sub' },
+    signIn: { publicId: account.publicId, legacy: matchedBy === 'legacy-sub' },
   })
 
   // For new users we await the user:created hook to give subscribers the chance
@@ -127,13 +125,16 @@ export async function signInOrCreate({ event, provider, identity }: SignInOrCrea
 
   const finalUser = await db.query.users.findFirst({
     where: eq(users.userId, dbUserId),
-    columns: { currentTeamId: true },
-  }).catch(() => null)
+    columns: { currentTeamId: true, publicId: true, signInRevision: true },
+  })
+  // The sign-in hooks may have outlived this provider link.
+  if (!finalUser || finalUser.publicId !== account.publicId || finalUser.signInRevision !== account.signInRevision)
+    return sendRedirect(event, '/login?error=auth_failed')
 
   const pageTask = await claimPageTask(event, dbUserId, account.publicId)
   await setAuthSession(
     event,
-    { id: dbUserId, publicId: account.publicId, currentTeamId: finalUser?.currentTeamId ?? null },
+    { id: dbUserId, publicId: account.publicId, signInRevision: account.signInRevision, currentTeamId: finalUser.currentTeamId },
     identityRow,
     pageTask,
   )

@@ -38,7 +38,7 @@ it('preserves a maximum-size page privately through sign-in, Google integration 
   await savePageTask(start, task.task)
   const signIn = event(start)
   const page = await claimPageTask(signIn, 7, 'u_7')
-  await setAuthSession(signIn, { id: 7, publicId: 'u_7', currentTeamId: 1 }, { provider: 'google', email: 'person@example.test', displayName: 'Example Person', avatarUrl: `https://example.test/${'b'.repeat(200)}` } as AuthIdentityRow, page)
+  await setAuthSession(signIn, { id: 7, publicId: 'u_7', signInRevision: 0, currentTeamId: 1 }, { provider: 'google', email: 'person@example.test', displayName: 'Example Person', avatarUrl: `https://example.test/${'b'.repeat(200)}` } as AuthIdentityRow, page)
   const integration = event(signIn)
   await setSecureSession(integration, { googleOauthState: crypto.randomUUID(), googleOauthReturnTo: '/pro/dashboard/url-inspection' })
   const callback = event(integration)

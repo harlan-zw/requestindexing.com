@@ -3,11 +3,12 @@ import { IncomingMessage } from 'node:http'
 import { Socket } from 'node:net'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { migratedSqlite, proDatabase } from '~~/tests/utils/pro-database'
-import { proEvents } from '#layers/pro-saas/server/database'
+import { proEvents, userIdentities } from '#layers/pro-saas/server/database'
 import { ONBOARDING_AGENT_SETUP_PATH } from '#layers/pro-saas/shared/onboarding'
 import { createPageTask, PAGE_TASK_ROUTE } from '#layers/pro-saas/shared/page-task'
 import { mockRequestEvent } from '../../../../../tests/support/mock-request-event'
 import { signInOrCreate } from './finalize'
+import { disconnectIdentity } from './identity'
 
 const h = vi.hoisted(() => ({ db: null as unknown, session: {} as Record<string, any>, cookies: {} as Record<string, string>, write: vi.fn(), hook: vi.fn() }))
 vi.mock('#layers/pro-saas/server/utils/pro-events', async (original) => {
@@ -143,4 +144,16 @@ it('drops a previous account’s saved page even when the user number matches', 
   await login()
   expect(h.session.secure.pageTask).toBeUndefined()
   expect(h.write).not.toHaveBeenCalled()
+})
+
+it('does not finish sign-in after a disconnect during the sign-in hook', async () => {
+  await login()
+  const db = h.db as ReturnType<typeof useDrizzle>
+  const userId = h.session.user.id
+  const publicId = h.session.secure.accountPublicId
+  await db.insert(userIdentities).values({ userId, provider: 'github', providerUserId: 'github-user' })
+  h.session = {}
+  h.hook.mockImplementationOnce(() => disconnectIdentity(db, { userId, publicId }, 'google', { githubSignIn: true }))
+  expect(await login()).toContain('/login?error=')
+  expect(h.session.user).toBeUndefined()
 })

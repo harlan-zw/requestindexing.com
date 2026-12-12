@@ -6,6 +6,7 @@ import { randomUUID } from 'uncrypto'
 
 interface Attempt extends Record<string, unknown> {
   accountPublicId: string
+  signInRevision: number
   startedAtMs: number
   requiredScopes: string[]
   returnTo?: string
@@ -29,12 +30,12 @@ export async function startGscAttempt(event: H3Event, data: Attempt) {
   return state
 }
 
-export async function takeGscAttempt(event: H3Event, state: unknown, accountPublicId: string) {
+export async function takeGscAttempt(event: H3Event, state: unknown, accountPublicId: string, signInRevision: number) {
   if (typeof state !== 'string' || !/^[a-f0-9-]{36}$/.test(state) || !getCookie(event, `gsc-attempt-${state}`))
     return null
   const session = await attemptSession(event, state)
   const data = session.data
-  if (data.accountPublicId !== accountPublicId)
+  if (data.accountPublicId !== accountPublicId || data.signInRevision !== signInRevision)
     return null
   await session.clear()
   return data

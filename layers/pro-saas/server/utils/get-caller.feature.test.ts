@@ -5,6 +5,7 @@ import { createError } from 'h3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { isAdminEmail } from '~~/apps/admin/server/utils/admin'
 import { d1Database, migratedSqlite, seedMembership, seedUser } from '~~/tests/utils/pro-database'
+import { disconnectIdentity } from '#layers/pro-saas-auth/server/utils/auth/identity'
 import { getCaller } from './get-caller'
 import { requireCurrentTeam } from './require-current-team'
 
@@ -53,6 +54,15 @@ describe('getCaller', () => {
 
   it.each([undefined, 'previous'])('rejects a session without the current account identifier (%s)', async (accountPublicId) => {
     h.session = { user: { id: 2 }, secure: { accountPublicId } }
+    expect(await getCaller(event())).toBeNull()
+    expect(h.clearUserSession).toHaveBeenCalledOnce()
+  })
+
+  it('rejects the previous session after a sign-in method is removed', async () => {
+    sqlite.exec('INSERT INTO user_identities (user_id, provider, provider_user_id) VALUES (2, \'github\', \'gh-2\')')
+    expect(await getCaller(event())).not.toBeNull()
+    const db = d1Database(sqlite)
+    expect(await disconnectIdentity(db, { userId: 2, publicId: 'u_2' }, 'google', { githubSignIn: true })).toEqual({ ok: true })
     expect(await getCaller(event())).toBeNull()
     expect(h.clearUserSession).toHaveBeenCalledOnce()
   })

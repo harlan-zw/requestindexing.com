@@ -70,6 +70,7 @@ describe('pOST /api/admin/users/[id]/view', () => {
       readOnly: true,
       secure: {
         accountPublicId: 'u_cust',
+        signInRevision: 0,
         adminView: {
           actorEmail: 'harlan@harlanzw.com',
           targetUserId: 2,
@@ -95,6 +96,7 @@ describe('pOST /api/admin/users/[id]/view', () => {
       readOnly: true,
       secure: {
         accountPublicId: 'u_cust',
+        signInRevision: 0,
         adminView: {
           actor: 'admin-api-key',
           targetUserId: 2,

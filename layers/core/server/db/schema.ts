@@ -52,6 +52,7 @@ export const users = sqliteTable('users', {
   // authPayload: text('auth_payload', { mode: 'json' }),
   lastLogin: integer('last_login').notNull(),
   sub: text('sub').notNull().unique(),
+  signInRevision: integer('sign_in_revision').notNull().default(0),
   // loginTokens: text('login_tokens', { mode: 'json' }).notNull().$type<Credentials>(),
 
   analyticsRange: text('analytics_range', { mode: 'json' }),

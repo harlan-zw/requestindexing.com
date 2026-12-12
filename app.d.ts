@@ -67,6 +67,7 @@ module '#auth-utils' {
   export interface SecureSessionData {
     /** Stable account identifier sealed at sign-in. Numeric row IDs can be reused. */
     accountPublicId?: string
+    signInRevision?: number
     adminView?: import('./layers/pro-saas/shared/admin-view-policy').AdminView
     pageTask?: import('./layers/pro-saas/shared/page-task').PageTask
     googleOauthState?: string

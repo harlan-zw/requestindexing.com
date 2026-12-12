@@ -12,6 +12,7 @@ beforeEach(() => {
   db = d1Database(sqlite)
 })
 
+const account = { userId: 7, publicId: 'u_7' }
 const google = { userId: 7, provider: 'google', providerUserId: 'sub-7' } as const
 const github = { userId: 7, provider: 'github', providerUserId: 'github-7' } as const
 
@@ -24,10 +25,10 @@ it('recognises the original Google sign-in only before the account has any linke
 
 it('keeps Google disconnected and lets the remaining provider sign in', async () => {
   await db.insert(userIdentities).values([google, github])
-  expect(await disconnectIdentity(db, 7, 'google', { githubSignIn: true })).toEqual({ ok: true })
+  expect(await disconnectIdentity(db, account, 'google', { githubSignIn: true })).toEqual({ ok: true })
   expect((await resolveExistingUser(db, 'google', 'sub-7')).user).toBeNull()
   expect((await resolveExistingUser(db, 'github', 'github-7')).user?.userId).toBe(7)
-  expect(await disconnectIdentity(db, 7, 'google', { githubSignIn: true })).toEqual({ ok: false, reason: 'not_found' })
+  expect(await disconnectIdentity(db, account, 'google', { githubSignIn: true })).toEqual({ ok: false, reason: 'not_found' })
   // The previous subject must stay retired even if linked identities disappear later.
   await db.delete(userIdentities)
   expect((await resolveExistingUser(db, 'google', 'sub-7')).user).toBeNull()
@@ -35,7 +36,7 @@ it('keeps Google disconnected and lets the remaining provider sign in', async ()
 
 it('keeps one sign-in method when both removals arrive together', async () => {
   await db.insert(userIdentities).values([google, github])
-  const results = await Promise.all([disconnectIdentity(db, 7, 'google', { githubSignIn: true }), disconnectIdentity(db, 7, 'github')])
+  const results = await Promise.all([disconnectIdentity(db, account, 'google', { githubSignIn: true }), disconnectIdentity(db, account, 'github')])
   expect(results.filter(result => result.ok)).toHaveLength(1)
   expect(results).toContainEqual({ ok: false, reason: 'last_identity' })
   expect(await db.select().from(userIdentities)).toHaveLength(1)
@@ -48,7 +49,7 @@ it('reports an unavailable identity store instead of treating the account as new
 
 it('keeps Google when the only other sign-in provider is disabled', async () => {
   await db.insert(userIdentities).values([google, github])
-  expect(await disconnectIdentity(db, 7, 'google', { githubSignIn: false })).toEqual({ ok: false, reason: 'last_identity' })
+  expect(await disconnectIdentity(db, account, 'google', { githubSignIn: false })).toEqual({ ok: false, reason: 'last_identity' })
   expect((await resolveExistingUser(db, 'google', 'sub-7')).user?.userId).toBe(7)
 })
 
@@ -62,7 +63,7 @@ const signIn = {
 it('refuses to finish an earlier sign-in after the provider is removed', async () => {
   await db.insert(userIdentities).values([google, github])
   expect((await resolveExistingUser(db, 'google', 'sub-7')).matchedBy).toBe('identity')
-  await disconnectIdentity(db, 7, 'google', { githubSignIn: true })
+  await disconnectIdentity(db, account, 'google', { githubSignIn: true })
   await expect(upsertIdentity(db, signIn)).rejects.toThrow()
   expect((await resolveExistingUser(db, 'google', 'sub-7')).user).toBeNull()
 })
@@ -86,11 +87,18 @@ it('keeps the original Google sign-in when a legacy account adds GitHub', async 
   expect(linked.ok).toBe(true)
   expect((await resolveExistingUser(db, 'google', 'sub-7')).user?.userId).toBe(7)
   expect((await resolveExistingUser(db, 'github', 'github-7')).user?.userId).toBe(7)
-  expect(await disconnectIdentity(db, 7, 'google', { githubSignIn: true })).toEqual({ ok: true })
+  expect(await disconnectIdentity(db, account, 'google', { githubSignIn: true })).toEqual({ ok: true })
   expect((await resolveExistingUser(db, 'google', 'sub-7')).user).toBeNull()
 })
 
 it('reports a missing method even if the other provider is disabled', async () => {
   await db.insert(userIdentities).values(github)
-  expect(await disconnectIdentity(db, 7, 'google', { githubSignIn: false })).toEqual({ ok: false, reason: 'not_found' })
+  expect(await disconnectIdentity(db, account, 'google', { githubSignIn: false })).toEqual({ ok: false, reason: 'not_found' })
+})
+
+it('leaves both methods alone if the account changes before the removal writes', async () => {
+  await db.insert(userIdentities).values([google, github])
+  sqlite.exec('UPDATE users SET public_id = \'replacement\' WHERE user_id = 7')
+  expect((await disconnectIdentity(db, account, 'google', { githubSignIn: true })).ok).toBe(false)
+  expect(await db.select().from(userIdentities)).toHaveLength(2)
 })

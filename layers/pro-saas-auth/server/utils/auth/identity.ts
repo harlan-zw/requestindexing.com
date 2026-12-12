@@ -41,7 +41,7 @@ export async function resolveExistingUser(
 ) {
   // Resolve both possibilities in one snapshot while a first login migrates.
   const providerKey = and(eq(userIdentities.provider, provider), eq(userIdentities.providerUserId, providerUserId))
-  const user = { userId: users.userId, publicId: users.publicId }
+  const user = { userId: users.userId, publicId: users.publicId, signInRevision: users.signInRevision }
   const linked = db.select({ user, legacy: sql<number>`0`.as('is_legacy') }).from(userIdentities).innerJoin(users, eq(users.userId, userIdentities.userId)).where(providerKey)
   const anyIdentity = db.select({ id: userIdentities.userId }).from(userIdentities).where(eq(userIdentities.userId, users.userId))
   const original = db.select({ user, legacy: sql<number>`1`.as('is_legacy') }).from(users).where(and(eq(users.sub, providerUserId), notExists(anyIdentity)))
@@ -238,11 +238,14 @@ export async function upsertIdentity(
 
 export async function disconnectIdentity(
   db: ReturnType<typeof useDrizzle>,
-  userId: number,
+  account: { userId: number, publicId: string },
   provider: AuthProviderId,
   features?: Partial<ProSaasFeatures>,
 ): Promise<{ ok: boolean, reason?: 'last_identity' | 'not_found' }> {
+  const { userId, publicId } = account
+  const owner = and(eq(users.userId, userId), eq(users.publicId, publicId))
   const target = and(eq(userIdentities.userId, userId), eq(userIdentities.provider, provider))
+  const currentOwner = db.select({ id: users.userId }).from(users).where(owner)
   const other = provider === 'google' ? 'github' : 'google'
   const enabled = proSaasFeatureEnabled(features, other === 'github' ? 'githubSignIn' : 'googleSignIn')
   const another = db.select({ id: userIdentities.userId }).from(userIdentities).where(and(
@@ -256,13 +259,16 @@ export async function disconnectIdentity(
   // The legacy column is unique and required, even after disconnection.
   const [, removed] = await db.batch([
     db.update(users)
-      .set({ sub: `unlinked:${crypto.randomUUID()}` })
-      .where(and(eq(users.userId, userId), inArray(users.sub, subject), exists(another))),
-    db.delete(userIdentities).where(and(target, exists(another))).returning({ id: userIdentities.userId }),
+      .set({
+        sub: sql`CASE WHEN ${inArray(users.sub, subject)} THEN ${`unlinked:${crypto.randomUUID()}`} ELSE ${users.sub} END`,
+        signInRevision: sql`${users.signInRevision} + 1`,
+      })
+      .where(and(owner, exists(subject), exists(another))),
+    db.delete(userIdentities).where(and(target, exists(currentOwner), exists(another))).returning({ id: userIdentities.userId }),
   ])
   if (removed.length)
     return { ok: true }
-  const remaining = await db.select({ id: userIdentities.userId }).from(userIdentities).where(target).get()
+  const remaining = await db.select({ id: userIdentities.userId }).from(userIdentities).where(and(target, exists(currentOwner))).get()
   return { ok: false, reason: remaining ? 'last_identity' : 'not_found' }
 }
 

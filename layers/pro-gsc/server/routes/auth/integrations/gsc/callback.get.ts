@@ -46,7 +46,8 @@ export default defineEventHandler(async (event) => {
   const accountPublicId = session.secure?.accountPublicId
   if (!accountPublicId)
     return sendRedirect(event, gscCallbackErrorRedirect(null, GSC_CONNECT_FAILED_ERROR))
-  const pending = await takeGscAttempt(event, state, accountPublicId)
+  const signInRevision = session.secure?.signInRevision ?? 0
+  const pending = await takeGscAttempt(event, state, accountPublicId, signInRevision)
   // A legacy attempt must also belong to a bound sign-in.
   const legacy = !pending && typeof state === 'string' && !!state && state === session.secure?.googleOauthState
   const returnTo = safeAuthRedirect(pending ? pending.returnTo : session.secure?.googleOauthReturnTo)
@@ -153,7 +154,7 @@ export default defineEventHandler(async (event) => {
 
   // Registration rotates the partner key. Acquire the user's lease and
   // read the current key in one D1 statement, even across Workers.
-  const account = and(eq(schema.users.userId, userId), eq(schema.users.publicId, accountPublicId))
+  const account = and(eq(schema.users.userId, userId), eq(schema.users.publicId, accountPublicId), eq(schema.users.signInRevision, signInRevision))
   const now = Date.now()
   const leaseUntil = now + 120_000
   // A delayed tab must not downgrade a newer saved grant. A cancelled
