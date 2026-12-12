@@ -59,7 +59,16 @@ it('returns a new signup to its saved page and binds that task to the created id
   h.session = { secure: { pageTask: task(), googleOauthState: 'pending-grant' } }
   expect(await login()).toBe(PAGE_TASK_ROUTE)
   expect(h.session.secure.pageTask).toMatchObject({ ownerId: h.session.user.id, url: 'https://www.example.com/Article?q=One' })
-  expect(h.session.secure.googleOauthState).toBe('pending-grant')
+  expect(h.session.secure.googleOauthState).toBeUndefined()
+})
+
+it('keeps the same account identifier through signup and the next sign-in', async () => {
+  await login()
+  const account = await (h.db as ReturnType<typeof useDrizzle>).query.users.findFirst()
+  expect(h.session.secure?.accountPublicId).toBe(account!.publicId)
+  h.session = {}
+  await login()
+  expect(h.session.secure?.accountPublicId).toBe(account!.publicId)
 })
 
 it('opens Agent setup for a new signup with no saved page', async () => {

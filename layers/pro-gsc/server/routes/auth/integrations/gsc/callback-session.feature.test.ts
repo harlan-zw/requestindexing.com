@@ -42,7 +42,7 @@ beforeEach(() => {
 // The callback records a stop after the response, through `waitUntil`.
 const event = { waitUntil: (work: Promise<unknown>) => work } as never
 const WIZARD = '/pro/dashboard/onboarding?step=sites'
-const pending = { googleOauthState: 'expected', googleOauthReturnTo: WIZARD, googleOauthAttempt: 'attempt-1' }
+const pending = { accountPublicId: 'u_42', googleOauthState: 'expected', googleOauthReturnTo: WIZARD, googleOauthAttempt: 'attempt-1' }
 
 describe('search Console callback session boundary', () => {
   it('returns a browser-readable legacy state as failed, before token exchange, and records nothing', async () => {
@@ -79,7 +79,7 @@ describe('search Console callback session boundary', () => {
   it('keeps each tab’s return page and attempt through cancellation', async () => {
     vi.stubGlobal('getQuery', (event: H3Event) => getQuery(event))
     vi.stubGlobal('setUserSession', async (_event: unknown, patch: object) => Object.assign(state.session, patch))
-    state.session = { user: { id: 42 } }
+    state.session = { user: { id: 42 }, secure: { accountPublicId: 'u_42' } }
     const { default: start } = await import('./connect.get')
     const cookies = new Map<string, string>()
     const visit = async (path: string, handler: typeof start | typeof callback) => {

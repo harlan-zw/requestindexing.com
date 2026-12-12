@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { createError } from 'h3'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as schema from '~~/layers/core/server/db/schema'
+import { logger } from '~~/shared/server/logger'
 import { migratedSqlite, proDatabase, seedSite, seedUser } from '~~/tests/utils/pro-database'
 import callback from './callback.get'
 
@@ -42,7 +43,7 @@ beforeEach(() => {
   state.exchange.mockResolvedValue({ ok: true, value: { accessToken: 'access', refreshToken: 'refresh', expiresAt: 12345, scope: 'email https://www.googleapis.com/auth/webmasters.readonly' } })
   state.emitFirst.mockResolvedValue(true)
   vi.stubGlobal('getQuery', () => ({ code: 'code', state: 'expected' }))
-  vi.stubGlobal('getUserSession', async () => ({ user: { id: 42 }, secure: { googleOauthState: 'expected', googleOauthReturnTo: '/pro/dashboard/onboarding?step=sites', googleOauthAttempt: 'attempt-1' } }))
+  vi.stubGlobal('getUserSession', async () => ({ user: { id: 42 }, secure: { accountPublicId: 'u_42', googleOauthState: 'expected', googleOauthReturnTo: '/pro/dashboard/onboarding?step=sites', googleOauthAttempt: 'attempt-1' } }))
   vi.stubGlobal('setUserSession', state.session)
   vi.stubGlobal('replaceUserSession', async () => undefined)
   vi.stubGlobal('useRuntimeConfig', () => ({ oauth: { google: { clientId: 'client', clientSecret: 'secret' } } }))
@@ -66,6 +67,35 @@ async function connect() {
 const connectEvents = () => sqlite.prepare('SELECT type, payload FROM pro_events WHERE user_id = 42 ORDER BY pro_event_id').all().map(row => ({ type: row.type, ...JSON.parse(row.payload as string) }))
 
 describe('the first Google grant', () => {
+  it('keeps a replacement account untouched when the original account has gone', async () => {
+    sqlite.exec('UPDATE users SET public_id = \'replacement\' WHERE user_id = 42')
+    state.register.mockResolvedValue({ userId: 'u_new', apiKey: 'gsd_new' })
+    expect(await connect()).toContain('error=gsc_connect_failed')
+    expect(state.register).not.toHaveBeenCalled()
+    expect(connectEvents()).toEqual([])
+  })
+
+  it('does not save a connection if the account changes during handoff', async () => {
+    state.register.mockImplementationOnce(async () => {
+      sqlite.exec('UPDATE users SET public_id = \'replacement\' WHERE user_id = 42')
+      return { userId: 'u_new', apiKey: 'gsd_new' }
+    })
+    expect(await connect()).toContain('error=gsc_connect_failed')
+    expect(sqlite.prepare('SELECT gscdump_api_key FROM users WHERE user_id = 42').get()?.gscdump_api_key).toBeNull()
+    expect(state.emitFirst).not.toHaveBeenCalled()
+    expect(connectEvents()).toEqual([])
+  })
+
+  it('does not log database parameters on a failed credential write', async () => {
+    using errors = vi.spyOn(logger, 'error').mockImplementation(() => {})
+    sqlite.exec(`CREATE TRIGGER reject_credentials BEFORE UPDATE OF gscdump_api_key ON users
+      BEGIN SELECT RAISE(ABORT, 'unavailable'); END`)
+    state.register.mockResolvedValue({ userId: 'u_new', apiKey: 'fixture-private-value' })
+    expect(await connect()).toContain('error=gsc_connect_failed')
+    expect(errors).toHaveBeenCalled()
+    expect(JSON.stringify(errors.mock.calls)).not.toContain('fixture-private-value')
+  })
+
   it('returns to connect if Google cannot confirm any scope', async () => {
     state.exchange.mockResolvedValue({ ok: true, value: { accessToken: 'access', refreshToken: 'refresh', expiresAt: 12345 } })
     state.introspect.mockResolvedValue({ ok: false, error: 'unavailable' })

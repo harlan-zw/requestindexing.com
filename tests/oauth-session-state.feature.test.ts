@@ -161,8 +161,31 @@ beforeEach(() => {
 })
 
 describe('google Search Console OAuth state', () => {
-  it('forgets the return path of an earlier connect and keeps state out of the browser session', async () => {
+  it('requires sign-in again before an older session can start a grant', async () => {
     const tab = await signedIn({})
+    const response = await tab.visit(gscConnect as Handler, '/auth/integrations/gsc/connect?returnTo=%2Fpro%2Fdashboard%2Fonboarding%3Fstep%3Dsites')
+    const location = new URL(response.headers.get('location')!, 'https://requestindexing.test')
+    expect(location.pathname).toBe('/auth/google')
+    expect(location.searchParams.get('redirect')).toContain('step=connect')
+    expect(h.record).not.toHaveBeenCalled()
+  })
+
+  it('does not hand a partial verification grant to Search Console', async () => {
+    const tab = await signedIn({ accountPublicId: 'u_42' })
+    const start = await tab.visit(gscConnect as Handler, '/auth/integrations/gsc/connect?scope=verify&returnTo=%2Fpro%2Fdashboard%2Fsites%3Fgsc_scope_granted%3Dverify')
+    const state = new URL(start.headers.get('location')!).searchParams.get('state')
+    h.exchange.mockResolvedValue({
+      ok: true,
+      value: { accessToken: 'access', refreshToken: 'refresh', expiresAt: 12345, scope: 'email https://www.googleapis.com/auth/webmasters' },
+    })
+    const response = await tab.visit(gscCallback as Handler, `/auth/integrations/gsc/callback?code=good&state=${state}`)
+    expect(response.headers.get('location')).toContain('error=gsc_scope_missing')
+    expect(response.headers.get('location')).not.toContain('gsc_scope_granted')
+    expect(h.register).not.toHaveBeenCalled()
+  })
+
+  it('forgets the return path of an earlier connect and keeps state out of the browser session', async () => {
+    const tab = await signedIn({ accountPublicId: 'u_42' })
 
     const first = await tab.visit(gscConnect as Handler, '/auth/integrations/gsc/connect?returnTo=%2Fpro%2Fdashboard%2Faccount')
     const firstState = new URL(first.headers.get('location')!).searchParams.get('state')
@@ -173,7 +196,7 @@ describe('google Search Console OAuth state', () => {
     const second = await tab.visit(gscConnect as Handler, '/auth/integrations/gsc/connect')
     const secondState = new URL(second.headers.get('location')!).searchParams.get('state')
 
-    expect(await tab.secure()).toEqual({ keep: 'unrelated' })
+    expect(await tab.secure()).toEqual({ keep: 'unrelated', accountPublicId: 'u_42' })
     expect(firstState).not.toBe(secondState)
     const cancel = (state: string | null) => tab.visit(gscCallback as Handler, `/auth/integrations/gsc/callback?error=access_denied&state=${state}`)
     expect((await cancel(firstState)).headers.get('location')).toBe('/pro/dashboard/account?error=gsc_connect_cancelled')
@@ -183,6 +206,7 @@ describe('google Search Console OAuth state', () => {
 
   it('clears state, return path, and attempt when Google returns an error', async () => {
     const tab = await signedIn({
+      accountPublicId: 'u_42',
       googleOauthState: 'gsc-state',
       googleOauthReturnTo: '/pro/dashboard/account',
       googleOauthAttempt: 'attempt-1',
@@ -192,11 +216,12 @@ describe('google Search Console OAuth state', () => {
 
     expect(response.status).toBe(302)
     expect(response.headers.get('location')).toBe('/pro/dashboard/account?error=gsc_connect_cancelled')
-    expect(await tab.secure()).toEqual({ keep: 'unrelated' })
+    expect(await tab.secure()).toEqual({ keep: 'unrelated', accountPublicId: 'u_42' })
   })
 
   it('spends state once it matches, even when token exchange throws an error', async () => {
     const tab = await signedIn({
+      accountPublicId: 'u_42',
       googleOauthState: 'gsc-state',
       googleOauthReturnTo: '/pro/dashboard/account',
       googleOauthAttempt: 'attempt-1',
@@ -205,12 +230,13 @@ describe('google Search Console OAuth state', () => {
 
     const response = await tab.visit(gscCallback as Handler, '/auth/integrations/gsc/callback?code=one-time&state=gsc-state')
 
-    expect(response.status).toBe(502)
-    expect(await tab.secure()).toEqual({ keep: 'unrelated' })
+    expect(response.headers.get('location')).toContain('error=gsc_connect_failed')
+    expect(await tab.secure()).toEqual({ keep: 'unrelated', accountPublicId: 'u_42' })
   })
 
   it('clears state, return path, and attempt on a successful grant', async () => {
     const tab = await signedIn({
+      accountPublicId: 'u_42',
       googleOauthState: 'gsc-state',
       googleOauthReturnTo: '/pro/dashboard/account',
       googleOauthAttempt: 'attempt-1',
@@ -224,7 +250,7 @@ describe('google Search Console OAuth state', () => {
 
     expect(response.status).toBe(302)
     expect(response.headers.get('location')).toBe('/pro/dashboard/account')
-    expect(await tab.secure()).toEqual({ keep: 'unrelated' })
+    expect(await tab.secure()).toEqual({ keep: 'unrelated', accountPublicId: 'u_42' })
   })
 
   it('leaves the pending attempt intact when a callback arrives with another state', async () => {
@@ -233,12 +259,12 @@ describe('google Search Console OAuth state', () => {
       googleOauthReturnTo: '/pro/dashboard/account',
       googleOauthAttempt: 'attempt-1',
     }
-    const tab = await signedIn(pending)
+    const tab = await signedIn({ accountPublicId: 'u_42', ...pending })
 
     const response = await tab.visit(gscCallback as Handler, '/auth/integrations/gsc/callback?code=old&state=wrong-state')
 
     expect(response.status).toBe(302)
-    expect(await tab.secure()).toEqual({ keep: 'unrelated', ...pending })
+    expect(await tab.secure()).toEqual({ keep: 'unrelated', accountPublicId: 'u_42', ...pending })
   })
 })
 

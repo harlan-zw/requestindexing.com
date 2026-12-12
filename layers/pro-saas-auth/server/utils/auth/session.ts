@@ -17,10 +17,17 @@ export function buildSessionUser(
 
 export async function setAuthSession(
   event: H3Event,
-  user: { id: number, currentTeamId: number | null },
+  user: { id: number, publicId: string, currentTeamId: number | null },
   identity: AuthIdentityRow,
 ) {
-  await setUserSession(event, { user: buildSessionUser(user, identity) })
+  // Only the claimed page may cross an account change. Never transfer an
+  // earlier account's pending integrations to the new sign-in.
+  const { secure } = await getUserSession(event)
+  const pageTask = secure?.pageTask?.ownerId === user.id ? secure.pageTask : undefined
+  await replaceUserSession(event, {
+    user: buildSessionUser(user, identity),
+    secure: { accountPublicId: user.publicId, pageTask },
+  })
 }
 
 export function rememberLastProvider(_event: H3Event, _providerId: AuthProviderId) {

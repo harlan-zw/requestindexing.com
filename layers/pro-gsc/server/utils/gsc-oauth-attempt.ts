@@ -5,7 +5,8 @@ import { useSession } from 'nuxt/server'
 import { randomUUID } from 'uncrypto'
 
 interface Attempt extends Record<string, unknown> {
-  userId: number
+  accountPublicId: string
+  requiredScopes: string[]
   returnTo?: string
   attempt: string
 }
@@ -27,12 +28,12 @@ export async function startGscAttempt(event: H3Event, data: Attempt) {
   return state
 }
 
-export async function takeGscAttempt(event: H3Event, state: unknown, userId: Attempt['userId']) {
+export async function takeGscAttempt(event: H3Event, state: unknown, accountPublicId: string) {
   if (typeof state !== 'string' || !/^[a-f0-9-]{36}$/.test(state) || !getCookie(event, `gsc-attempt-${state}`))
     return null
   const session = await attemptSession(event, state)
   const data = session.data
-  if (data.userId !== userId)
+  if (data.accountPublicId !== accountPublicId)
     return null
   await session.clear()
   return data

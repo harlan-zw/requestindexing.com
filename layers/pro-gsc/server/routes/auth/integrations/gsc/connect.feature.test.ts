@@ -15,7 +15,7 @@ const WEBMASTERS_READ = 'https://www.googleapis.com/auth/webmasters.readonly'
 const SITE_VERIFICATION = 'https://www.googleapis.com/auth/siteverification'
 
 const h = vi.hoisted(() => ({
-  session: { user: { id: 1 } } as Record<string, unknown>,
+  session: { user: { id: 1 }, secure: { accountPublicId: 'u_1' } } as Record<string, unknown>,
   record: vi.fn(async () => undefined),
 }))
 

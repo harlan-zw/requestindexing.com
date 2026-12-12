@@ -23,7 +23,6 @@ function errorDetails(error: unknown) {
   const record = typeof error === 'object' && error !== null ? error as Record<string, unknown> : {}
   const data = typeof record.data === 'object' && record.data !== null ? record.data as Record<string, unknown> : {}
   return {
-    data,
     message: typeof data.message === 'string' ? data.message : error instanceof Error ? error.message : null,
     reason: typeof data.reason === 'string' ? data.reason : typeof data.error === 'string' ? data.error : null,
   }
@@ -44,8 +43,11 @@ export default defineEventHandler(async (event) => {
   // nothing read, or on a 422 page whose Try again repeated the failure.
   // The connect route already parsed `returnTo`; the session is still
   // untrusted storage.
-  const pending = await takeGscAttempt(event, state, userId)
-  // Accept in-flight grants started before the deployment.
+  const accountPublicId = session.secure?.accountPublicId
+  if (!accountPublicId)
+    return sendRedirect(event, gscCallbackErrorRedirect(null, GSC_CONNECT_FAILED_ERROR))
+  const pending = await takeGscAttempt(event, state, accountPublicId)
+  // A legacy attempt must also belong to a bound sign-in.
   const legacy = !pending && typeof state === 'string' && !!state && state === session.secure?.googleOauthState
   const returnTo = safeAuthRedirect(pending ? pending.returnTo : session.secure?.googleOauthReturnTo)
   const attempt = pending ? pending.attempt : session.secure?.googleOauthAttempt
@@ -101,9 +103,11 @@ export default defineEventHandler(async (event) => {
     clientId,
     clientSecret,
     redirectUri,
-  )
-  if (!tokenResult.ok) {
-    logger.error('[google auth] token exchange failed:', tokenResult.error)
+  ).catch(() => {
+    logger.error('[google auth] token exchange unavailable')
+    return null
+  })
+  if (!tokenResult?.ok) {
     return stop(GSC_CONNECT_FAILED_ERROR, 'gsc_connect_failed', { reason: 'token_exchange' })
   }
   const tokenRes = tokenResult.value
@@ -122,7 +126,8 @@ export default defineEventHandler(async (event) => {
   const grant = resolveGscGrant(grantedScope)
   if (grant._tag === 'Unknown')
     return stop(GSC_CONNECT_FAILED_ERROR, 'gsc_connect_failed', { reason: 'scope_unavailable' })
-  if (grant._tag === 'ScopeMissing') {
+  const scopes = new Set(grantedScope?.split(/\s+/))
+  if (grant._tag === 'ScopeMissing' || pending?.requiredScopes.some(scope => !scopes.has(scope))) {
     logger.warn('[google auth] Search Console scope not granted for user:', userId, 'granted:', grantedScope)
     return stop(GSC_SCOPE_MISSING_ERROR, 'gsc_scope_missing')
   }
@@ -148,27 +153,28 @@ export default defineEventHandler(async (event) => {
 
   // Registration rotates the partner key. Acquire the user's lease and
   // read the current key in one D1 statement, even across Workers.
+  const account = and(eq(schema.users.userId, userId), eq(schema.users.publicId, accountPublicId))
   const now = Date.now()
   const leaseUntil = now + 120_000
   const reserved = await db.update(schema.users)
     .set({ gscConnectLeaseUntil: leaseUntil })
     .where(and(
-      eq(schema.users.userId, userId),
+      account,
       or(isNull(schema.users.gscConnectLeaseUntil), lte(schema.users.gscConnectLeaseUntil, now)),
     ))
     .returning({
       gscdumpUserId: schema.users.gscdumpUserId,
       gscdumpApiKey: schema.users.gscdumpApiKey,
     })
-    .catch((error: unknown) => {
-      logger.error('[google auth] connection lease failed:', errorDetails(error).message)
+    .catch(() => {
+      logger.error('[google auth] connection lease failed', { attempt })
       return null
     })
   if (!reserved)
     return stop(GSC_CONNECT_FAILED_ERROR, 'gsc_connect_failed', { reason: 'credential_write' })
   const [existingUser] = reserved
   if (!existingUser)
-    return stop(GSC_CONNECT_FAILED_ERROR, 'gsc_connect_failed', { reason: 'connect_in_progress' })
+    return sendRedirect(event, gscCallbackErrorRedirect(returnTo, GSC_CONNECT_FAILED_ERROR))
 
   try {
     // Sync user with gscdump.com partner API
@@ -184,6 +190,7 @@ export default defineEventHandler(async (event) => {
     let keyRejected = false
     // The credential write to D1 did not land.
     let credentialWriteFailed = false
+    let reservationLost = false
     let gscdumpSyncReason: string | null = null
 
     let recoveredMissingGscdumpUser = false
@@ -246,7 +253,7 @@ export default defineEventHandler(async (event) => {
         }
         else {
           const details = errorDetails(recovery._tag === 'Failed' ? recovery.error : lastError)
-          logger.error('[google auth] gscdump token update failed for user:', gscdumpUserId, details.data)
+          logger.error('[google auth] gscdump token update failed for user:', gscdumpUserId, details.reason)
           gscdumpSyncFailed = true
           gscdumpSyncReason = details.reason || 'UNKNOWN'
         }
@@ -334,17 +341,20 @@ export default defineEventHandler(async (event) => {
           }),
           updatedAt: Date.now(),
         })
-        .where(and(eq(schema.users.userId, userId), eq(schema.users.gscConnectLeaseUntil, leaseUntil)))
+        .where(and(account, eq(schema.users.gscConnectLeaseUntil, leaseUntil)))
         .returning({ userId: schema.users.userId })
         .then((rows) => {
-          credentialWriteFailed = rows.length === 0
+          reservationLost = rows.length === 0
         })
-        .catch((error: unknown) => {
+        .catch(() => {
           credentialWriteFailed = true
-          logger.error('[google auth] db update failed:', errorDetails(error).message)
+          logger.error('[google auth] credential write failed', { attempt })
         }),
       readCurrentTeam(db, session.user.id),
     ])
+
+    if (reservationLost)
+      return sendRedirect(event, gscCallbackErrorRedirect(returnTo, GSC_CONNECT_FAILED_ERROR))
 
     // The funnel milestone gates nothing on the next page, so it runs after the
     // response. It needs an engine key the next read can use, from this round
@@ -418,10 +428,10 @@ export default defineEventHandler(async (event) => {
   finally {
     await db.update(schema.users)
       .set({ gscConnectLeaseUntil: null })
-      .where(and(eq(schema.users.userId, userId), eq(schema.users.gscConnectLeaseUntil, leaseUntil)))
-      .catch((error: unknown) => {
+      .where(and(account, eq(schema.users.gscConnectLeaseUntil, leaseUntil)))
+      .catch(() => {
         // The lease expires on its own. Preserve the callback's result.
-        logger.warn('[google auth] connection lease release failed:', errorDetails(error).message)
+        logger.warn('[google auth] connection lease release failed', { attempt })
       })
   }
 })

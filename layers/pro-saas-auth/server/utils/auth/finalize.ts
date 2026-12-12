@@ -40,10 +40,10 @@ export async function signInOrCreate({ event, provider, identity }: SignInOrCrea
     identity.providerUserId,
   )
 
-  let dbUserId: number | null = existing?.userId ?? null
+  let account = existing
   let isNewUser = false
 
-  if (!existing) {
+  if (!account) {
     // Sign-in is sign-up. This was previously gated on an `auth-source=pro-free`
     // cookie set only by a `?source=` link on the old paid funnel's onboarding
     // page. That page does not exist in this app, nothing links with that query
@@ -82,14 +82,15 @@ export async function signInOrCreate({ event, provider, identity }: SignInOrCrea
       // `/login` renders the error UI; `/pro` does not exist in this app and
       // returned 404, hiding the failure behind a missing page.
       return sendRedirect(event, `/login?error=${encodeURIComponent('Failed to create account')}`)
-    dbUserId = created.user.userId
+    account = created.user
     isNewUser = true
   }
+  const dbUserId = account.userId
   clearSignupAttribution(event)
 
   // Upsert identity row.
   const identityRow = await upsertIdentity(db, {
-    userId: dbUserId!,
+    userId: dbUserId,
     provider,
     identity,
   })
@@ -101,7 +102,7 @@ export async function signInOrCreate({ event, provider, identity }: SignInOrCrea
     if (isNewUser) {
       await useAuthHooks().callHook('user:created', {
         event,
-        user: { id: dbUserId!, source: source ?? null },
+        user: { id: dbUserId, source: source ?? null },
         identity: identityRow,
         isNewUser: true,
         sourceCookie: source ?? null,
@@ -110,7 +111,7 @@ export async function signInOrCreate({ event, provider, identity }: SignInOrCrea
     else {
       await useAuthHooks().callHook('user:signed-in', {
         event,
-        user: { id: dbUserId!, source: source ?? null },
+        user: { id: dbUserId, source: source ?? null },
         identity: identityRow,
         sourceCookie: source ?? null,
       })
@@ -121,19 +122,19 @@ export async function signInOrCreate({ event, provider, identity }: SignInOrCrea
   }
 
   const finalUser = await db.query.users.findFirst({
-    where: eq(users.userId, dbUserId!),
+    where: eq(users.userId, dbUserId),
     columns: { currentTeamId: true },
   }).catch(() => null)
 
-  const pageTask = await claimPageTask(event, dbUserId!)
+  const pageTask = await claimPageTask(event, dbUserId)
   await setAuthSession(
     event,
-    { id: dbUserId!, currentTeamId: finalUser?.currentTeamId ?? null },
+    { id: dbUserId, publicId: account.publicId, currentTeamId: finalUser?.currentTeamId ?? null },
     identityRow,
   )
 
   if (isNewUser) {
-    await enrolOnboardingDrip({ db, onboardingDripEnabled: useRuntimeConfig().onboardingDripEnabled, now: new Date() }, dbUserId!)
+    await enrolOnboardingDrip({ db, onboardingDripEnabled: useRuntimeConfig().onboardingDripEnabled, now: new Date() }, dbUserId)
       .catch(() => logger.warn('The existing onboarding sequence could not be enrolled.'))
   }
 

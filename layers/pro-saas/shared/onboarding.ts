@@ -297,6 +297,7 @@ export function gscCallbackErrorRedirect(returnTo: string | null | undefined, er
   const url = new URL(returnTo || DASHBOARD_ROUTE, 'https://callback.local')
   if (isUnder(url.pathname, ONBOARDING_ROUTE))
     url.searchParams.set('step', 'connect')
+  url.searchParams.delete('gsc_scope_granted')
   url.searchParams.set('error', error)
   return `${url.pathname}${url.search}${url.hash}`
 }
