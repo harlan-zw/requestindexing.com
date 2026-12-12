@@ -1,5 +1,5 @@
 import type { AuthIdentityRow, AuthProviderId, NormalizedIdentity } from '../../../shared/types/auth'
-import { and, eq, inArray, ne } from 'drizzle-orm'
+import { and, eq, exists, inArray, ne, notExists } from 'drizzle-orm'
 import * as schema from '#layers/pro-saas/server/database'
 
 const { users, userIdentities } = schema
@@ -37,30 +37,15 @@ export async function resolveExistingUser(
   provider: AuthProviderId,
   providerUserId: string,
 ) {
-  // By identity row (the canonical answer).
-  const identityRow = await db.query.userIdentities.findFirst({
-    where: and(eq(userIdentities.provider, provider), eq(userIdentities.providerUserId, providerUserId)),
-  }).catch(() => null)
-  if (identityRow) {
-    const user = await db.query.users.findFirst({ where: eq(users.userId, identityRow.userId) }).catch(() => null)
-    if (user)
-      return { user, matchedBy: 'identity' as const }
-  }
+  const match = await db.select({ user: users }).from(userIdentities).innerJoin(users, eq(users.userId, userIdentities.userId)).where(and(eq(userIdentities.provider, provider), eq(userIdentities.providerUserId, providerUserId))).get()
+  if (match)
+    return { user: match.user, matchedBy: 'identity' as const }
 
-  // Legacy fallback. Every account created before `user_identities` existed
-  // stored Google's `sub` directly on `users.sub`, and none of them has an
-  // identity row (the table is empty in production while `users` holds 2570
-  // rows). Without this, each of those users looks brand new on sign-in, and
-  // account creation then dies on the `users_email_unique` / `users_sub_unique`
-  // constraints, surfacing as "Failed to create account".
-  //
-  // Google only: `users.sub` predates multi-provider auth, so a GitHub id could
-  // never have been written there, and matching it cross-provider would let a
-  // GitHub account with a colliding id claim someone else's row. The caller
-  // upserts the identity row afterwards, so each legacy user takes this path
-  // once and is matched canonically from then on.
+  // Accounts from before multi-provider sign-in have only a Google subject.
+  // Once a provider is linked, the identity table owns sign-in decisions.
   if (provider === 'google') {
-    const legacyUser = await db.query.users.findFirst({ where: eq(users.sub, providerUserId) }).catch(() => null)
+    const linked = db.select({ id: userIdentities.userId }).from(userIdentities).where(eq(userIdentities.userId, users.userId))
+    const legacyUser = await db.select().from(users).where(and(eq(users.sub, providerUserId), notExists(linked))).get()
     if (legacyUser)
       return { user: legacyUser, matchedBy: 'legacy-sub' as const }
   }
@@ -242,17 +227,23 @@ export async function disconnectIdentity(
   userId: number,
   provider: AuthProviderId,
 ): Promise<{ ok: boolean, reason?: 'last_identity' | 'not_found' }> {
-  const all = await db.query.userIdentities.findMany({
-    where: eq(userIdentities.userId, userId),
-  }).catch(() => [])
-  const target = all.find(r => r.provider === provider)
-  if (!target)
-    return { ok: false, reason: 'not_found' }
-  if (all.length <= 1)
-    return { ok: false, reason: 'last_identity' }
-  await db.delete(userIdentities)
-    .where(and(eq(userIdentities.userId, userId), eq(userIdentities.provider, provider)))
-  return { ok: true }
+  const target = and(eq(userIdentities.userId, userId), eq(userIdentities.provider, provider))
+  const another = db.select({ id: userIdentities.userId }).from(userIdentities).where(and(eq(userIdentities.userId, userId), ne(userIdentities.provider, provider)))
+  const subject = db.select({ sub: userIdentities.providerUserId }).from(userIdentities).where(target)
+
+  // D1 commits both changes together. Check for another provider inside the
+  // delete so two concurrent requests cannot remove the last sign-in method.
+  // The legacy column is unique and required, even after disconnection.
+  const [, removed] = await db.batch([
+    db.update(users)
+      .set({ sub: `unlinked:${crypto.randomUUID()}` })
+      .where(and(eq(users.userId, userId), inArray(users.sub, subject), exists(another))),
+    db.delete(userIdentities).where(and(target, exists(another))).returning({ id: userIdentities.userId }),
+  ])
+  if (removed.length)
+    return { ok: true }
+  const remaining = await db.select({ id: userIdentities.userId }).from(userIdentities).where(target).get()
+  return { ok: false, reason: remaining ? 'last_identity' : 'not_found' }
 }
 
 export type AttachConflict
