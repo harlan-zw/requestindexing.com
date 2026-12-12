@@ -1,6 +1,6 @@
 import type { GscdumpKeyProbe } from '#layers/pro-gsc/server/utils/gscdump-key-repair'
 import type { GscCallbackError } from '#layers/pro-gsc/shared/gsc-grant'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull, lte, or } from 'drizzle-orm'
 import { exchangeAuthCodeResult, introspectAccessTokenResult } from 'gscdump'
 import { $fetch } from 'ofetch'
 import { withQuery } from 'ufo'
@@ -128,263 +128,280 @@ export default defineEventHandler(async (event) => {
 
   const db = useDrizzle(event)
 
-  // The Indexing API uses a different OAuth client. Only the new Search
-  // Console grant can supply the refresh token handed to gscdump.
-  const [existingUser] = await db
-    .select({
+  // Registration rotates the partner key. Acquire the user's lease and
+  // read the current key in one D1 statement, even across Workers.
+  const now = Date.now()
+  const leaseUntil = now + 120_000
+  const [existingUser] = await db.update(schema.users)
+    .set({ gscConnectLeaseUntil: leaseUntil })
+    .where(and(
+      eq(schema.users.userId, userId),
+      or(isNull(schema.users.gscConnectLeaseUntil), lte(schema.users.gscConnectLeaseUntil, now)),
+    ))
+    .returning({
       gscdumpUserId: schema.users.gscdumpUserId,
       gscdumpApiKey: schema.users.gscdumpApiKey,
     })
-    .from(schema.users)
-    .where(eq(schema.users.userId, session.user.id))
-  const refreshToken = tokenRes.refreshToken
+  if (!existingUser)
+    return stop(GSC_CONNECT_FAILED_ERROR, 'gsc_connect_failed', { reason: 'connect_in_progress' })
 
-  // Sync user with gscdump.com partner API
-  let gscdumpUserId = existingUser?.gscdumpUserId
-  let gscdumpApiKey = existingUser?.gscdumpApiKey
-  // A key minted moments ago needs no probe, and probing one while the user's
-  // database is still provisioning would read as a rejection.
-  let mintedThisRequest = false
-  // The stored key's probe, when it ran beside the token update.
-  let keyProbe: GscdumpKeyProbe | null = null
-  let gscdumpSyncFailed = false
-  // The stored key was rejected and no replacement was adopted.
-  let keyRejected = false
-  // The credential write to D1 did not land.
-  let credentialWriteFailed = false
-  let gscdumpSyncReason: string | null = null
+  try {
+    // Indexing API tokens belong to a separate OAuth client.
+    const refreshToken = tokenRes.refreshToken
 
-  let recoveredMissingGscdumpUser = false
-  if (googleUser?.id && refreshToken) {
-    const gscdump = useGscdumpClient()
-    const tokenParams = {
-      accessToken: tokenRes.accessToken,
-      refreshToken,
-      tokenExpiresAt: tokenRes.expiresAt,
-    }
+    // Sync user with gscdump.com partner API
+    let gscdumpUserId = existingUser?.gscdumpUserId
+    let gscdumpApiKey = existingUser?.gscdumpApiKey
+    // A key minted moments ago needs no probe, and probing one while the user's
+    // database is still provisioning would read as a rejection.
+    let mintedThisRequest = false
+    // The stored key's probe, when it ran beside the token update.
+    let keyProbe: GscdumpKeyProbe | null = null
+    let gscdumpSyncFailed = false
+    // The stored key was rejected and no replacement was adopted.
+    let keyRejected = false
+    // The credential write to D1 did not land.
+    let credentialWriteFailed = false
+    let gscdumpSyncReason: string | null = null
 
-    if (gscdumpUserId) {
-      const existingGscdumpUserId = gscdumpUserId
-      // Existing user — update tokens (also validates GSC scope and returns sites)
-      // Retry once on failure since gscdump may have transient issues
-      let lastError: unknown = null
-      const updateTokens = async () => {
-        for (const attempt of [1, 2]) {
-          const result = await gscdump.updateUserTokens(existingGscdumpUserId, tokenParams).catch((error: unknown) => {
-            lastError = error
-            const details = errorDetails(error)
-            logger.warn(`[google auth] gscdump token update failed (attempt ${attempt}):`, details.message, details.reason)
-            return null
-          })
-          if (result)
-            return result
+    let recoveredMissingGscdumpUser = false
+    if (googleUser?.id && googleUser.email && refreshToken) {
+      const gscdump = useGscdumpClient()
+      const tokenParams = {
+        accessToken: tokenRes.accessToken,
+        refreshToken,
+        tokenExpiresAt: tokenRes.expiresAt,
+      }
+
+      if (gscdumpUserId) {
+        const existingGscdumpUserId = gscdumpUserId
+        // Existing user — update tokens (also validates GSC scope and returns sites)
+        // Retry once on failure since gscdump may have transient issues
+        let lastError: unknown = null
+        const updateTokens = async () => {
+          for (const attempt of [1, 2]) {
+            const result = await gscdump.updateUserTokens(existingGscdumpUserId, tokenParams).catch((error: unknown) => {
+              lastError = error
+              const details = errorDetails(error)
+              logger.warn(`[google auth] gscdump token update failed (attempt ${attempt}):`, details.message, details.reason)
+              return null
+            })
+            if (result)
+              return result
+          }
+          return null
         }
-        return null
-      }
-      // The probe asks only whether the stored key still authenticates, so it
-      // does not wait on the token update. Sampled reconnects ran them one
-      // after the other: the update took 2.2 to 4.9 s, then the probe 0.5 to
-      // 1.2 s more.
-      const storedKey = gscdumpApiKey
-      const [updated, probe] = await Promise.all([
-        updateTokens(),
-        storedKey ? probeGscdumpUserKey(event, existingGscdumpUserId, storedKey) : Promise.resolve<GscdumpKeyProbe>('skipped'),
-      ])
-      keyProbe = probe
-      if (updated) {
-        logger.log('[google auth] gscdump tokens updated:', gscdumpUserId, `${updated.sites.length} GSC properties accessible`)
-        // This response carries no credential — `updateUserTokens` returns only
-        // `{ userId, updated, sites }`. Credentials come from registration,
-        // which the repair block below drives.
-      }
-      else {
-        const recovery = await recoverMissingGscdumpUser(lastError, () => gscdump.registerUser({
-          userGoogleId: googleUser.id,
-          userEmail: googleUser.email,
-          userName: googleUser.name,
-          ...tokenParams,
-        }))
-        if (recovery._tag === 'Recovered') {
-          // The engine confirmed the old user is absent. Adopt both fields
-          // together, then let reconciliation restore this Team's Site links.
-          gscdumpUserId = recovery.userId
-          gscdumpApiKey = recovery.apiKey
-          recoveredMissingGscdumpUser = true
-          mintedThisRequest = true
-          logger.log('[google auth] missing gscdump user recovered:', gscdumpUserId)
+        // The probe asks only whether the stored key still authenticates, so it
+        // does not wait on the token update. Sampled reconnects ran them one
+        // after the other: the update took 2.2 to 4.9 s, then the probe 0.5 to
+        // 1.2 s more.
+        const storedKey = gscdumpApiKey
+        const [updated, probe] = await Promise.all([
+          updateTokens(),
+          storedKey ? probeGscdumpUserKey(event, existingGscdumpUserId, storedKey) : Promise.resolve<GscdumpKeyProbe>('skipped'),
+        ])
+        keyProbe = probe
+        if (updated) {
+          logger.log('[google auth] gscdump tokens updated:', gscdumpUserId, `${updated.sites.length} GSC properties accessible`)
+          // This response carries no credential — `updateUserTokens` returns only
+          // `{ userId, updated, sites }`. Credentials come from registration,
+          // which the repair block below drives.
         }
         else {
-          const details = errorDetails(recovery._tag === 'Failed' ? recovery.error : lastError)
-          logger.error('[google auth] gscdump token update failed for user:', gscdumpUserId, details.data)
-          gscdumpSyncFailed = true
-          gscdumpSyncReason = details.reason || 'UNKNOWN'
+          const recovery = await recoverMissingGscdumpUser(lastError, () => gscdump.registerUser({
+            userGoogleId: googleUser.id,
+            userEmail: googleUser.email,
+            userName: googleUser.name,
+            ...tokenParams,
+          }))
+          if (recovery._tag === 'Recovered') {
+            // The engine confirmed the old user is absent. Adopt both fields
+            // together, then let reconciliation restore this Team's Site links.
+            gscdumpUserId = recovery.userId
+            gscdumpApiKey = recovery.apiKey
+            recoveredMissingGscdumpUser = true
+            mintedThisRequest = true
+            logger.log('[google auth] missing gscdump user recovered:', gscdumpUserId)
+          }
+          else {
+            const details = errorDetails(recovery._tag === 'Failed' ? recovery.error : lastError)
+            logger.error('[google auth] gscdump token update failed for user:', gscdumpUserId, details.data)
+            gscdumpSyncFailed = true
+            gscdumpSyncReason = details.reason || 'UNKNOWN'
+          }
         }
       }
-    }
-    else {
-      // New user — register
-      const registration = await gscdump.registerUser({
-        userGoogleId: googleUser.id,
-        userEmail: googleUser.email,
-        userName: googleUser.name,
-        ...tokenParams,
-      }).catch((error: unknown) => {
-        const details = errorDetails(error)
-        logger.warn('[google auth] gscdump registration failed:', details.message, details.reason)
-        gscdumpSyncFailed = true
-        gscdumpSyncReason = details.reason || 'REGISTER_FAILED'
-        return null
-      })
-      if (registration) {
-        gscdumpUserId = registration.userId
-        if (registration.apiKey) {
-          gscdumpApiKey = registration.apiKey
-          mintedThisRequest = true
-        }
-        logger.log('[google auth] gscdump user registered:', gscdumpUserId)
-      }
-    }
-
-    // Repair seam for a missing OR dead credential. Holding a key proves
-    // nothing: gscdump compares hashes, so a key we lost track of looks
-    // identical to a working one and fails only at read time, leaving every
-    // browser query on `gscdump_api_key_missing`/401 while the dashboard reads
-    // as connected. Probe first, then re-mint only on an explicit rejection —
-    // a transient gscdump failure must not rotate a working credential.
-    // Registration is gscdump's repair path: idempotent, and scoped to this
-    // partner, so re-minting here cannot disturb another partner's credential
-    // for the same person.
-    if (gscdumpUserId && !mintedThisRequest && !gscdumpSyncFailed) {
-      const probe = keyProbe ?? (gscdumpApiKey
-        ? await probeGscdumpUserKey(event, gscdumpUserId, gscdumpApiKey)
-        : 'skipped')
-
-      if (shouldRepairGscdumpKey({ storedKey: gscdumpApiKey ?? null, probe })) {
-        logger.warn('[google auth] gscdump credential needs repair:', gscdumpUserId, `probe=${probe}`)
-        const reminted = await gscdump.registerUser({
+      else {
+        // New user — register
+        const registration = await gscdump.registerUser({
           userGoogleId: googleUser.id,
           userEmail: googleUser.email,
           userName: googleUser.name,
           ...tokenParams,
         }).catch((error: unknown) => {
           const details = errorDetails(error)
-          logger.warn('[google auth] gscdump api key remint failed:', details.message, details.reason)
+          logger.warn('[google auth] gscdump registration failed:', details.message, details.reason)
+          gscdumpSyncFailed = true
+          gscdumpSyncReason = details.reason || 'REGISTER_FAILED'
           return null
         })
-        // Adopt the key only when the idempotent call returned the same user.
-        // A different id would mean a second gscdump user was created, which is
-        // worth an error rather than silently binding this account to it.
-        if (reminted?.userId === gscdumpUserId && reminted.apiKey) {
-          gscdumpApiKey = reminted.apiKey
-          logger.log('[google auth] gscdump api key reminted for:', gscdumpUserId)
+        if (registration) {
+          gscdumpUserId = registration.userId
+          if (registration.apiKey) {
+            gscdumpApiKey = registration.apiKey
+            mintedThisRequest = true
+          }
+          logger.log('[google auth] gscdump user registered:', gscdumpUserId)
         }
-        else {
-          keyRejected = true
-          if (reminted && reminted.userId !== gscdumpUserId)
-            logger.error('[google auth] gscdump remint returned a different user:', reminted.userId, 'expected', gscdumpUserId)
+      }
+
+      // Repair seam for a missing OR dead credential. Holding a key proves
+      // nothing: gscdump compares hashes, so a key we lost track of looks
+      // identical to a working one and fails only at read time, leaving every
+      // browser query on `gscdump_api_key_missing`/401 while the dashboard reads
+      // as connected. Probe first, then re-mint only on an explicit rejection —
+      // a transient gscdump failure must not rotate a working credential.
+      // Registration is gscdump's repair path: idempotent, and scoped to this
+      // partner, so re-minting here cannot disturb another partner's credential
+      // for the same person.
+      if (gscdumpUserId && !mintedThisRequest && !gscdumpSyncFailed) {
+        const probe = keyProbe ?? (gscdumpApiKey
+          ? await probeGscdumpUserKey(event, gscdumpUserId, gscdumpApiKey)
+          : 'skipped')
+
+        if (shouldRepairGscdumpKey({ storedKey: gscdumpApiKey ?? null, probe })) {
+          logger.warn('[google auth] gscdump credential needs repair:', gscdumpUserId, `probe=${probe}`)
+          const reminted = await gscdump.registerUser({
+            userGoogleId: googleUser.id,
+            userEmail: googleUser.email,
+            userName: googleUser.name,
+            ...tokenParams,
+          }).catch((error: unknown) => {
+            const details = errorDetails(error)
+            logger.warn('[google auth] gscdump api key remint failed:', details.message, details.reason)
+            return null
+          })
+          // Adopt the key only when the idempotent call returned the same user.
+          // A different id would mean a second gscdump user was created, which is
+          // worth an error rather than silently binding this account to it.
+          if (reminted?.userId === gscdumpUserId && reminted.apiKey) {
+            gscdumpApiKey = reminted.apiKey
+            logger.log('[google auth] gscdump api key reminted for:', gscdumpUserId)
+          }
+          else {
+            keyRejected = true
+            if (reminted && reminted.userId !== gscdumpUserId)
+              logger.error('[google auth] gscdump remint returned a different user:', reminted.userId, 'expected', gscdumpUserId)
+          }
         }
       }
     }
-  }
-  else if (googleUser?.id && !refreshToken) {
-    gscdumpSyncFailed = true
-    gscdumpSyncReason = 'MISSING_REFRESH_TOKEN'
-  }
+    else if (googleUser?.id && !refreshToken) {
+      gscdumpSyncFailed = true
+      gscdumpSyncReason = 'MISSING_REFRESH_TOKEN'
+    }
 
-  // Update user record. Identity columns (google_id / google_email / google_name)
-  // are no longer written — sign-in identity for Google sits in user_identities now,
-  // and the GSC integration uses gsc_user_id / gsc_email (Phase 4a rename).
-  // Persist gscdump identity columns on the users row; token material is
-  // stored on `google_accounts` via the upstream OAuth callback flow.
-  // The credential write must land before the redirect: the next page reads
-  // the connection from it. The team read does not depend on it, so the two
-  // share one wait on D1.
-  // The sealed cookie's `currentTeamId` outlives a removal from that team, so
-  // the team this callback acts on and reseals comes from the database.
-  const clearAuthFailure = !!googleUser && !!gscdumpUserId && !!gscdumpApiKey && !gscdumpSyncFailed && !keyRejected
-  const [, currentTeam] = await Promise.all([
-    db.update(schema.users)
-      .set({
-        ...(gscdumpUserId && { gscdumpUserId }),
-        ...(gscdumpApiKey && { gscdumpApiKey }),
-        ...(recoveredMissingGscdumpUser && { gscdumpRecoveryLinkReconcileUserId: gscdumpUserId }),
-        ...(clearAuthFailure && { gscAuthFailingSince: null }),
-        updatedAt: Date.now(),
-      })
-      .where(eq(schema.users.userId, session.user.id))
-      .catch((error: unknown) => {
-        credentialWriteFailed = true
-        logger.error('[google auth] db update failed:', errorDetails(error).message)
-      }),
-    readCurrentTeam(db, session.user.id),
-  ])
-
-  // The funnel milestone gates nothing on the next page, so it runs after the
-  // response. It needs an engine key the next read can use, from this round
-  // trip: Google named the account, gscdump took the tokens, the key was not
-  // rejected, and D1 stored it. Otherwise it records as a failed connect
-  // against this attempt, and the admin stop table counts it.
-  const engineReady = !!googleUser && !!gscdumpUserId && !!gscdumpApiKey && !gscdumpSyncFailed && !keyRejected && !credentialWriteFailed
-  // The first connect also enrols the connect-a-Site email, which sends only
-  // while the Team has no Site. A reconnect is not a first connect, so no one
-  // who connected Google before that email shipped is enrolled.
-  if (engineReady) {
-    const connectedUserId = session.user.id
-    event.waitUntil(emitFirstProEvent(db, connectedUserId, 'gsc_connected', {
-      email: googleUser?.email ?? null,
-    }).then(async (firstConnect) => {
-      if (firstConnect)
-        await enrolConnectSiteDrip({ db, onboardingDripEnabled: useRuntimeConfig().onboardingDripEnabled, now: new Date() }, connectedUserId)
-    }).catch((error: unknown) => logger.error('[google auth] gsc_connected follow-up failed:', errorDetails(error).message)))
-  }
-  else if (attempt) {
-    const reason = !googleUser ? 'userinfo' : !refreshToken ? 'refresh_token' : credentialWriteFailed ? 'credential_write' : 'engine'
-    event.waitUntil(recordGoogleConnectEvent(db, session.user.id, 'gsc_connect_failed', attempt, { reason }))
-  }
-
-  // Reconcile gscdump-dependent side effects asynchronously. User database
-  // provisioning can lag OAuth; this waits in the background and avoids turning
-  // a healthy provisioning state into a callback warning.
-  if (gscdumpUserId) {
-    const connectedGscdumpUserId = gscdumpUserId
-    await Promise.all([
-      // The grant just changed, so a cached `scope_missing` from the old one
-      // must not greet the user on the page they return to. Only a fresh
-      // lifecycle read may say what the new grant is.
-      forgetGscdumpAccountStatus(connectedGscdumpUserId)
-        .catch((error: unknown) => logger.error('[google auth] cached gscdump account status not cleared:', errorDetails(error).message)),
-      // A reconnect is the user acting on a refused Site, so the reconcile below
-      // may ask gscdump about it once more.
-      releaseRefusedSites(db, {
-        teamIds: currentTeam ? [currentTeam.teamId] : [],
-        ownerId: session.user.id,
-      }).catch((error: unknown) => logger.error('[google auth] refused Sites not released:', errorDetails(error).message)),
+    // The credential write must land before the redirect: the next page reads
+    // the connection from it. The team read does not depend on it, so the two
+    // share one wait on D1.
+    // The sealed cookie's `currentTeamId` outlives a removal from that team, so
+    // the team this callback acts on and reseals comes from the database.
+    const accepted = !!googleUser?.id && !!googleUser.email && !!gscdumpUserId && !!gscdumpApiKey && !gscdumpSyncFailed && !keyRejected
+    const [, currentTeam] = await Promise.all([
+      db.update(schema.users)
+        .set({
+          ...(accepted && {
+            gscdumpUserId,
+            gscdumpApiKey,
+            gscAuthFailingSince: null,
+            ...(recoveredMissingGscdumpUser && { gscdumpRecoveryLinkReconcileUserId: gscdumpUserId }),
+          }),
+          updatedAt: Date.now(),
+        })
+        .where(and(eq(schema.users.userId, userId), eq(schema.users.gscConnectLeaseUntil, leaseUntil)))
+        .returning({ userId: schema.users.userId })
+        .then((rows) => {
+          credentialWriteFailed = rows.length === 0
+        })
+        .catch((error: unknown) => {
+          credentialWriteFailed = true
+          logger.error('[google auth] db update failed:', errorDetails(error).message)
+        }),
+      readCurrentTeam(db, session.user.id),
     ])
-    scheduleGscdumpOnboardingReconcile(event, {
-      userId: session.user.id,
-      gscdumpUserId,
-      ...(recoveredMissingGscdumpUser && { linkScope: 'all' }),
-    })
-  }
 
-  // Identity hints only; teams/currentTeam come from /api/pro/caller on
-  // first paint after the redirect (ADR-0001/0002).
-  if (engineReady) {
-    await setUserSession(event, {
-      user: {
-        ...session.user,
-        currentTeamId: currentTeam?.teamId ?? null,
-      },
-      gscConnected: true,
-      gscEmail: googleUser.email,
-    })
-  }
+    // The funnel milestone gates nothing on the next page, so it runs after the
+    // response. It needs an engine key the next read can use, from this round
+    // trip: Google named the account, gscdump took the tokens, the key was not
+    // rejected, and D1 stored it. Otherwise it records as a failed connect
+    // against this attempt, and the admin stop table counts it.
+    const engineReady = accepted && !credentialWriteFailed
+    // The first connect also enrols the connect-a-Site email, which sends only
+    // while the Team has no Site. A reconnect is not a first connect, so no one
+    // who connected Google before that email shipped is enrolled.
+    if (engineReady) {
+      const connectedUserId = session.user.id
+      event.waitUntil(emitFirstProEvent(db, connectedUserId, 'gsc_connected', {
+        email: googleUser?.email ?? null,
+      }).then(async (firstConnect) => {
+        if (firstConnect)
+          await enrolConnectSiteDrip({ db, onboardingDripEnabled: useRuntimeConfig().onboardingDripEnabled, now: new Date() }, connectedUserId)
+      }).catch((error: unknown) => logger.error('[google auth] gsc_connected follow-up failed:', errorDetails(error).message)))
+    }
+    else if (attempt) {
+      const reason = !googleUser ? 'userinfo' : !refreshToken ? 'refresh_token' : credentialWriteFailed ? 'credential_write' : 'engine'
+      event.waitUntil(recordGoogleConnectEvent(db, session.user.id, 'gsc_connect_failed', attempt, { reason }))
+    }
 
-  // Redirect back to original page or dashboard. A round trip that left no
-  // usable key marks the return as failed, so the page that asked shows the
-  // failed alert; a connected account keeps its grant and sees none.
-  const redirectUrl = engineReady ? returnTo || '/pro/dashboard' : gscCallbackErrorRedirect(returnTo, GSC_CONNECT_FAILED_ERROR)
-  return sendRedirect(event, gscdumpSyncFailed
-    ? withQuery(redirectUrl, { gsc_sync_warning: '1', gsc_sync_reason: gscdumpSyncReason })
-    : redirectUrl)
+    // Reconcile gscdump-dependent side effects asynchronously. User database
+    // provisioning can lag OAuth; this waits in the background and avoids turning
+    // a healthy provisioning state into a callback warning.
+    if (gscdumpUserId) {
+      const connectedGscdumpUserId = gscdumpUserId
+      await Promise.all([
+        // The grant just changed, so a cached `scope_missing` from the old one
+        // must not greet the user on the page they return to. Only a fresh
+        // lifecycle read may say what the new grant is.
+        forgetGscdumpAccountStatus(connectedGscdumpUserId)
+          .catch((error: unknown) => logger.error('[google auth] cached gscdump account status not cleared:', errorDetails(error).message)),
+        // A reconnect is the user acting on a refused Site, so the reconcile below
+        // may ask gscdump about it once more.
+        releaseRefusedSites(db, {
+          teamIds: currentTeam ? [currentTeam.teamId] : [],
+          ownerId: session.user.id,
+        }).catch((error: unknown) => logger.error('[google auth] refused Sites not released:', errorDetails(error).message)),
+      ])
+      scheduleGscdumpOnboardingReconcile(event, {
+        userId: session.user.id,
+        gscdumpUserId,
+        ...(recoveredMissingGscdumpUser && { linkScope: 'all' }),
+      })
+    }
+
+    // Identity hints only; teams/currentTeam come from /api/pro/caller on
+    // first paint after the redirect (ADR-0001/0002).
+    if (engineReady) {
+      await setUserSession(event, {
+        user: {
+          ...session.user,
+          currentTeamId: currentTeam?.teamId ?? null,
+        },
+        gscConnected: true,
+        gscEmail: googleUser.email,
+      })
+    }
+
+    // Redirect back to original page or dashboard. A round trip that left no
+    // usable key marks the return as failed, so the page that asked shows the
+    // failed alert; a connected account keeps its grant and sees none.
+    const redirectUrl = engineReady ? returnTo || '/pro/dashboard' : gscCallbackErrorRedirect(returnTo, GSC_CONNECT_FAILED_ERROR)
+    return sendRedirect(event, gscdumpSyncFailed
+      ? withQuery(redirectUrl, { gsc_sync_warning: '1', gsc_sync_reason: gscdumpSyncReason })
+      : redirectUrl)
+  }
+  finally {
+    await db.update(schema.users)
+      .set({ gscConnectLeaseUntil: null })
+      .where(and(eq(schema.users.userId, userId), eq(schema.users.gscConnectLeaseUntil, leaseUntil)))
+  }
 })

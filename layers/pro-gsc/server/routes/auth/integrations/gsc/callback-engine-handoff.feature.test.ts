@@ -63,6 +63,24 @@ async function connect() {
 const connectEvents = () => sqlite.prepare('SELECT type, payload FROM pro_events WHERE user_id = 42 ORDER BY pro_event_id').all().map(row => ({ type: row.type, ...JSON.parse(row.payload as string) }))
 
 describe('the first Google grant', () => {
+  it('prevents overlapping callbacks from rotating the same partner key twice', async () => {
+    const started = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    state.register.mockResolvedValue({ userId: 'u_new', apiKey: 'second' })
+    state.register.mockImplementationOnce(async () => {
+      started.resolve()
+      await resume.promise
+      return { userId: 'u_new', apiKey: 'first' }
+    })
+    const first = connect()
+    await started.promise
+    const other = await connect()
+    resume.resolve()
+    expect(await first).toBe('/pro/dashboard/onboarding?step=sites')
+    expect(other).toContain('error=gsc_connect_failed')
+    expect(state.register).toHaveBeenCalledTimes(1)
+  })
+
   it('records Connected Google once gscdump holds a key for the account', async () => {
     state.register.mockResolvedValue({ userId: 'u_new', apiKey: 'gsd_new' })
     expect(await connect()).toBe('/pro/dashboard/onboarding?step=sites')
