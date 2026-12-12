@@ -22,7 +22,7 @@ jobs:
     with:
       routine: daily-checkin
       state-key: daily-checkin
-      verify: pnpm exec nuxt prepare && pnpm test
+      verify: pnpm test
       collect-command: |
         set -euo pipefail
         export SENTRY_ORG=harlan-zw
