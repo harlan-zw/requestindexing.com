@@ -134,6 +134,7 @@ const pagesHref = computed(() => `/pro/dashboard/sites/${siteId.value}/search-co
       :period="period"
       :stable-data="stableData"
       :search-type="searchType"
+      @zoom="onZoom"
     />
 
     <ProPageZone tier="secondary">

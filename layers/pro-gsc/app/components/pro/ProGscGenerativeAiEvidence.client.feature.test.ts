@@ -1,5 +1,5 @@
 import type { GenerativeAiReportDataV1 } from '@gscdump/contracts/v1'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createSSRApp, defineComponent, h, onServerPrefetch, shallowRef } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import ProGscGenerativeAiEvidence from './ProGscGenerativeAiEvidence.vue'
@@ -26,13 +26,18 @@ vi.mock('#layers/pro-gsc/app/composables/useProGscdump/_internal', () => ({
   },
 }))
 vi.mock('./ProGscReadError.vue', () => ({ default: defineComponent({ render: () => null }) }))
+vi.mock('./ProCardGsc.vue', () => ({ default: defineComponent({ render: () => h('div', { 'aria-label': 'Search Console trend' }) }) }))
 
 const report: GenerativeAiReportDataV1 = {
   source: 'google',
   searchType: 'webMultimodal',
   startDate: '2026-05-18',
   endDate: '2026-06-01',
-  rows: [{ keys: [], clicks: 0, impressions: 42, ctr: 0 }],
+  dimension: 'date',
+  rows: [
+    { keys: ['2026-05-18'], clicks: 1, impressions: 2, ctr: 0.5 },
+    { keys: ['2026-06-01'], clicks: 0, impressions: 40, ctr: 0 },
+  ],
 }
 const pageUrl = 'https://example.test/Guide%2FPart?source=example%3Ffoo'
 
@@ -49,24 +54,30 @@ function render(overrides: Partial<InstanceType<typeof ProGscGenerativeAiEvidenc
   app.component('UiCard', defineComponent({ setup: (_, { slots }) => () => h('section', [slots.actions?.(), slots.default?.()]) }))
   app.component('UiButton', defineComponent({ props: { to: String }, setup: (props, { slots }) => () => h('a', { href: props.to }, slots.default?.()) }))
   app.component('UiStat', defineComponent({ props: { title: String, value: [String, Number] }, setup: props => () => h('span', `${props.title}: ${props.value}`) }))
-  app.component('UiSkeleton', defineComponent({ render: () => null }))
+  app.component('UiChartSkeleton', defineComponent({ render: () => null }))
+  app.component('UiEmptyState', defineComponent({ props: { title: String }, setup: props => () => h('p', props.title) }))
   return renderToString(app)
 }
 
 beforeEach(() => {
+  vi.setSystemTime(new Date('2026-06-20T18:00:00Z'))
   mock.getSiteGenerativeAiReport.mockReset()
   mock.getSiteGenerativeAiReport.mockResolvedValue(report)
 })
 
-it('reads the exact URL and the selected search type, starting when Google has data', async () => {
+afterEach(() => vi.useRealTimers())
+
+it('plots the exact URL from the first supported date and weights CTR across the daily rows', async () => {
   const html = await render()
 
   expect(mock.getSiteGenerativeAiReport).toHaveBeenCalledExactlyOnceWith({
     params: { siteId: 's_engine' },
-    query: { page: pageUrl, searchType: 'webMultimodal', startDate: '2026-05-18', endDate: '2026-06-01' },
+    query: { page: pageUrl, searchType: 'webMultimodal', dimension: 'date', limit: 500, startDate: '2026-05-18', endDate: '2026-06-01' },
   }, { signal: expect.any(AbortSignal) })
   expect(html).toContain('Impressions: 42')
-  expect(html).toContain('Clicks: 0')
+  expect(html).toContain('Clicks: 1')
+  expect(html).toContain('CTR: 2.4%')
+  expect(html).toContain('aria-label="Search Console trend"')
   expect(html).toContain('/pro/dashboard/sites/s_local/indexing/urls?search=')
 })
 
@@ -75,8 +86,9 @@ it('explains an empty report without inventing counts', async () => {
 
   const html = await render()
 
-  expect(html).toContain('Google returned no generative AI data for this page')
+  expect(html).toContain('No generative AI data for this page')
   expect(html).not.toContain('Impressions: 0')
+  expect(html).not.toContain('aria-label="Search Console trend"')
 })
 
 it('skips the report when the date range predates the data', async () => {
@@ -84,6 +96,22 @@ it('skips the report when the date range predates the data', async () => {
 
   expect(mock.getSiteGenerativeAiReport).not.toHaveBeenCalled()
   expect(html).toContain('Google provides generative AI data from')
+})
+
+it('keeps provisional days out of the AI trend when the page shows estimates', async () => {
+  await render({ period: 'custom:2026-06-01:2026-06-20', stableData: false })
+
+  expect(mock.getSiteGenerativeAiReport).toHaveBeenCalledWith({
+    params: { siteId: 's_engine' },
+    query: expect.objectContaining({ startDate: '2026-06-01', endDate: '2026-06-17' }),
+  }, { signal: expect.any(AbortSignal) })
+})
+
+it('does not request an AI report for a range with only provisional days', async () => {
+  const html = await render({ period: 'custom:2026-06-18:2026-06-20', stableData: false })
+
+  expect(mock.getSiteGenerativeAiReport).not.toHaveBeenCalled()
+  expect(html).toContain('Choose an earlier date range to see finalized data.')
 })
 
 it.each(['custom:2026-05-01:2026-06-01', 'custom:2026-05-01:2026-05-10'] as const)('does not forward a page URL with credentials in %s', async (period) => {

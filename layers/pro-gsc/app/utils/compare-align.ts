@@ -55,7 +55,7 @@ interface CalendarChartRow {
   date: string
   clicks: number
   impressions: number
-  position: number
+  position: number | null
   ctr: number
 }
 
