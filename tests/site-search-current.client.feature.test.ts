@@ -37,6 +37,7 @@ vi.mock('#components', () => ({
   UiNavIcon: () => h('span'),
   UiSkeleton: (props: Record<string, unknown>) => h(UiSkeleton as Component, props),
   UiPopover: (_props: unknown, { slots }: { slots: Record<string, () => VNodeArrayChildren> }) => h('div', slots.default?.()),
+  UiPositionMetric: () => h('span'),
   UiTooltip: (_props: unknown, { slots }: { slots: Record<string, () => VNodeArrayChildren> }) => h('div', slots.default?.()),
   UiSparkline: () => h('span'),
 }))
