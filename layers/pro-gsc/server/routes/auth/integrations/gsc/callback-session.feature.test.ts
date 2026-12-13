@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import { createError, getQuery, mockEvent } from 'h3'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { addLogSink, removeLogSink } from '~~/shared/logging'
 import callback from './callback.get'
 
 vi.mock('nuxt/internal/server-runtime-config', () => ({ useRuntimeConfig: () => ({ appSecret: 'test-google-session-secret-32-characters-long' }) }))
@@ -45,9 +46,34 @@ const WIZARD = '/pro/dashboard/onboarding?step=sites'
 const pending = { accountPublicId: 'u_42', googleOauthState: 'expected', googleOauthReturnTo: WIZARD, googleOauthAttempt: 'attempt-1' }
 
 describe('search Console callback session boundary', () => {
+  const alert = vi.fn()
+  beforeEach(() => {
+    alert.mockClear()
+    addLogSink(alert)
+  })
+  afterEach(() => removeLogSink(alert))
+
+  it.each([
+    [{ state: 'old', code: 'private' }, 'state_expired'],
+    [{ state: 'expected', error: 'invalid_scope' }, 'provider'],
+  ])('reports failed connections without including Google data', async (query, reason) => {
+    state.session = { user: { id: 42 }, secure: pending }
+    state.query = query
+    await callback(event)
+    expect(alert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      name: 'google.gsc_connection_failed',
+      ctx: { reason },
+      error: null,
+    }))
+  })
+
   it('returns a browser-readable legacy state as failed, before token exchange, and records nothing', async () => {
     state.session = { user: { id: 42 }, googleOauthState: 'expected' }
     expect(await callback(event)).toBe('/pro/dashboard?error=gsc_connect_failed')
+    expect(alert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      name: 'google.gsc_connection_failed',
+      ctx: { reason: 'session_expired' },
+    }))
     expect(state.exchange).not.toHaveBeenCalled()
     expect(state.record).not.toHaveBeenCalled()
   })
@@ -73,6 +99,7 @@ describe('search Console callback session boundary', () => {
     state.session = { user: { id: 42 }, secure: pending }
     expect(await callback(event)).toBe('/pro/dashboard/onboarding?step=connect&error=gsc_connect_cancelled')
     expect(state.exchange).not.toHaveBeenCalled()
+    expect(alert).not.toHaveBeenCalled()
     expect(state.record).toHaveBeenCalledWith(expect.anything(), 42, 'gsc_connect_cancelled', 'attempt-1', undefined)
   })
 

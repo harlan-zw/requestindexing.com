@@ -4,6 +4,7 @@ import { and, eq, isNull, lt, lte, or } from 'drizzle-orm'
 import { exchangeAuthCodeResult, introspectAccessTokenResult } from 'gscdump'
 import { $fetch } from 'ofetch'
 import { withQuery } from 'ufo'
+import { logError } from '~~/shared/logging'
 import { logger } from '~~/shared/server/logger'
 import { takeGscAttempt } from '#layers/pro-gsc/server/utils/gsc-oauth-attempt'
 import { forgetGscdumpAccountStatus } from '#layers/pro-gsc/server/utils/gscdump-account-status'
@@ -44,8 +45,11 @@ export default defineEventHandler(async (event) => {
   // The connect route already parsed `returnTo`; the session is still
   // untrusted storage.
   const accountPublicId = session.secure?.accountPublicId
-  if (!accountPublicId)
+  if (!accountPublicId) {
+    if (error !== 'access_denied')
+      logError('google.gsc_connection_failed', null, { reason: 'session_expired' })
     return sendRedirect(event, gscCallbackErrorRedirect(null, GSC_CONNECT_FAILED_ERROR))
+  }
   const signInRevision = session.secure?.signInRevision ?? 0
   const pending = await takeGscAttempt(event, state, accountPublicId, signInRevision)
   // A legacy attempt must also belong to a bound sign-in.
@@ -57,6 +61,14 @@ export default defineEventHandler(async (event) => {
   // outcome and end the attempt. Each outcome names the attempt, so a retry
   // records again and the funnel reads the latest.
   async function stop(marker: GscCallbackError, type: 'gsc_connect_cancelled' | 'gsc_connect_failed' | 'gsc_scope_missing', payload?: Record<string, unknown>) {
+    if (type !== 'gsc_connect_cancelled' && payload?.reason !== 'connect_in_progress' && payload?.reason !== 'superseded') {
+      const reason = type === 'gsc_scope_missing' ? 'scope_missing' : payload?.reason
+      // Keep provider errors and callback parameters out of the alert.
+      const stage = typeof reason === 'string' && ['missing_code', 'missing_oauth_config', 'token_exchange', 'scope_unavailable', 'scope_missing', 'refresh_token', 'userinfo', 'credential_write'].includes(reason)
+        ? reason
+        : 'provider'
+      logError('google.gsc_connection_failed', null, { reason: stage })
+    }
     if (attempt)
       event.waitUntil(recordGoogleConnectEvent(useDrizzle(event), userId, type, attempt, payload))
     const target = gscCallbackErrorRedirect(returnTo, marker)
@@ -66,10 +78,11 @@ export default defineEventHandler(async (event) => {
   }
 
   // A state that does not match this session: a second Connect tab, the back
-  // button, or a forged request. No token is exchanged and nothing records.
+  // button, or a forged request. Do not exchange a token or record a funnel outcome.
   // The session keeps its pending attempt, so the newer tab can still finish.
   if (!pending && !legacy) {
-    logger.warn('[google auth] callback state did not match the session for user:', userId)
+    if (error !== 'access_denied')
+      logError('google.gsc_connection_failed', null, { reason: 'state_expired' })
     return sendRedirect(event, gscCallbackErrorRedirect(returnTo, GSC_CONNECT_FAILED_ERROR))
   }
 
@@ -392,9 +405,11 @@ export default defineEventHandler(async (event) => {
           await enrolConnectSiteDrip({ db, onboardingDripEnabled: useRuntimeConfig().onboardingDripEnabled, now: new Date() }, connectedUserId)
       }).catch((error: unknown) => logger.error('[google auth] gsc_connected follow-up failed:', errorDetails(error).message)))
     }
-    else if (attempt) {
+    else {
       const reason = credentialWriteFailed ? 'credential_write' : 'engine'
-      event.waitUntil(recordGoogleConnectEvent(db, session.user.id, 'gsc_connect_failed', attempt, { reason }))
+      logError('google.gsc_connection_failed', null, { reason })
+      if (attempt)
+        event.waitUntil(recordGoogleConnectEvent(db, session.user.id, 'gsc_connect_failed', attempt, { reason }))
     }
 
     // Reconcile gscdump-dependent side effects asynchronously. User database
