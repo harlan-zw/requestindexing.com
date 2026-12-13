@@ -1,16 +1,15 @@
 /**
- * Mark a failure the `logWarn`/`logError` Sentry sink already reported, before
- * it rides as the `cause` of a thrown 5xx.
+ * Mark a failure the `logWarn`/`logError` Sentry sink already reported.
  *
- * The `@sentry/nuxt` Nitro `error` hook skips an H3 error whose cause carries
- * the non-enumerable `__sentry_captured__` mark (read with `in` by
- * `captureErrorHook.js`), so one failure reports once. The hook only inspects an
- * object cause, so a primitive is wrapped in an `Error` before marking.
+ * `@harlan-zw/nuxt-sentry` on Cloudflare calls `@sentry/cloudflare`'s
+ * `captureException(error)` directly, which skips only when `error` itself
+ * carries `__sentry_captured__`. `@sentry/nuxt`'s Node Nitro hook inspects
+ * `error.cause` instead. Marking both guarantees one report on every runtime.
  */
 export function markCapturedBySentry(error: unknown): unknown {
-  const cause = typeof error === 'object' && error !== null ? error : new Error(String(error))
+  const target = typeof error === 'object' && error !== null ? error : new Error(String(error))
   try {
-    Object.defineProperty(cause, '__sentry_captured__', {
+    Object.defineProperty(target, '__sentry_captured__', {
       value: true,
       enumerable: false,
       configurable: true,
@@ -18,8 +17,18 @@ export function markCapturedBySentry(error: unknown): unknown {
     })
   }
   catch {
-    // Genuinely ignorable: a frozen/sealed cause cannot carry the mark, so
-    // the hook adds a second capture instead of losing the failure entirely.
+    // A frozen or sealed error cannot carry the mark; a second capture is safer than losing it.
   }
-  return cause
+  return target
+}
+
+/**
+ * Attach an already-reported failure to a rethrown 5xx response error and mark
+ * both objects so neither Cloudflare nor Node Nitro hooks capture it again.
+ */
+export function attachCapturedCause<E extends object>(responseError: E, cause: unknown): E {
+  const markedCause = markCapturedBySentry(cause)
+  Object.assign(responseError, { cause: markedCause })
+  markCapturedBySentry(responseError)
+  return responseError
 }
