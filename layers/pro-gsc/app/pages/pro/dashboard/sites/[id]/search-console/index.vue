@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import type { MetricDelta } from '@nuxtseo/design-system/app/utils/metric-delta'
 import type { GscdumpDataRow } from '#layers/pro-gsc/app/composables/useProGscdump'
 import { fmtGscMetric, formatNumber, getPath } from '@nuxtseo/design-system/app/composables/formatting'
 import { computed, ref, watch } from 'vue'
@@ -21,6 +22,7 @@ import {
 } from '#layers/pro-gsc/app/composables/useProGscdump'
 import { buildBrandFacet, buildQuestionFacet, useProGscFilters } from '#layers/pro-gsc/app/composables/useProGscFilters'
 import ProSparklineCell from '#layers/pro-gsc/app/internal/components/pro/ProSparklineCell.vue'
+import { gscRowDelta } from '#layers/pro-gsc/app/utils/gsc-delta'
 import { searchConsoleLink } from '#layers/pro-gsc/app/utils/search-console-link'
 import { resolveSiteSearchState, sampleOverlay } from '#layers/pro-gsc/app/utils/site-search-state'
 import { deriveUrlBrandKeywords } from '#layers/pro-gsc/shared/brand-queries'
@@ -420,8 +422,9 @@ const deviceStats = computed(() => {
   if (!deviceRows.value?.length)
     return []
   const metric = primaryMetric.value
-  const total = deviceRows.value.reduce((sum, d) => sum + getMetricValue(d, metric), 0)
-  const prevTotal = deviceRows.value.reduce((sum, d) => sum + (getPrevMetricValue(d, metric) ?? 0), 0)
+  const additive = metric === 'clicks' || metric === 'impressions'
+  const total = additive ? deviceRows.value.reduce((sum, d) => sum + getMetricValue(d, metric), 0) : 0
+  const prevTotal = additive ? deviceRows.value.reduce((sum, d) => sum + (getPrevMetricValue(d, metric) ?? 0), 0) : 0
   return deviceRows.value.map((d) => {
     const key = d.device?.toLowerCase() || ''
     const icon = key.includes('desktop')
@@ -429,11 +432,12 @@ const deviceStats = computed(() => {
       : key.includes('mobile')
         ? 'i-carbon-mobile'
         : 'i-carbon-tablet'
-    const share = total > 0 ? (getMetricValue(d, metric) / total) * 100 : 0
+    const share = additive && total > 0 ? (getMetricValue(d, metric) / total) * 100 : null
     const prev = getPrevMetricValue(d, metric)
-    const prevShare = prev != null && prevTotal > 0 ? (prev / prevTotal) * 100 : null
-    // Relative change in share (e.g. 90% -> 94% = +4.4%)
-    const shareRelative = prevShare != null && prevShare > 0
+    const prevShare = additive && prev != null && prevTotal > 0 ? (prev / prevTotal) * 100 : null
+    // Relative change in share only for additive count metrics (clicks / impressions);
+    // summing CTR or position across devices is meaningless.
+    const shareRelative = share != null && prevShare != null && prevShare > 0
       ? ((share - prevShare) / prevShare) * 100
       : null
     return {
@@ -464,16 +468,9 @@ function fmtMetric(row: GscdumpDataRow, metric = primaryMetric.value): string {
   return fmtGscMetric(getMetricValue(row, metric), metric)
 }
 
-// Trend for current metric
-function metricTrend(row: GscdumpDataRow, metric = primaryMetric.value): number {
-  const current = getMetricValue(row, metric)
-  const prev = getPrevMetricValue(row, metric)
-  if (!prev)
-    return 0
-  // Position: lower is better, so invert
-  if (metric === 'position')
-    return Math.round(((prev - current) / prev) * 100)
-  return Math.round(((current - prev) / prev) * 100)
+// Unit-honest trend for current metric (count %, CTR points, rank places)
+function rowMetricDelta(row: GscdumpDataRow, metric = primaryMetric.value): MetricDelta {
+  return gscRowDelta(metric, row)
 }
 
 // Normalize variants — handles both old string[] and new object[] format
@@ -496,13 +493,13 @@ function bestPosition(row: GscdumpDataRow): number {
   return row.position
 }
 
-// Row tooltip breakdown — shows all metrics so rows stay clean
-function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: string, trend?: number }> {
+// Row tooltip breakdown — shows all metrics with unit-honest deltas so rows stay clean
+function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: string, delta: MetricDelta }> {
   return [
-    { label: 'Clicks', value: formatNumber(row.clicks), trend: metricTrend(row, 'clicks') },
-    { label: 'Impressions', value: formatNumber(row.impressions), trend: metricTrend(row, 'impressions') },
-    { label: 'CTR', value: fmtGscMetric(row.ctr, 'ctr'), trend: metricTrend(row, 'ctr') },
-    { label: 'Position', value: fmtGscMetric(row.position, 'position'), trend: metricTrend(row, 'position') },
+    { label: 'Clicks', value: formatNumber(row.clicks), delta: gscRowDelta('clicks', row) },
+    { label: 'Impressions', value: formatNumber(row.impressions), delta: gscRowDelta('impressions', row) },
+    { label: 'CTR', value: fmtGscMetric(row.ctr, 'ctr'), delta: gscRowDelta('ctr', row) },
+    { label: 'Position', value: fmtGscMetric(row.position, 'position'), delta: gscRowDelta('position', row) },
   ]
 }
 </script>
@@ -760,7 +757,7 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
                   <div class="relative flex shrink-0 items-center gap-2 cursor-default">
                     <span class="w-12 text-right text-sm font-medium tabular-nums text-highlighted">{{ fmtMetric(row) }}</span>
                     <span class="flex w-12 justify-end">
-                      <UiTrend v-if="getPrevMetricValue(row)" :value="metricTrend(row)" format="percent" size="2xs" />
+                      <UiTrend v-if="rowMetricDelta(row)._tag !== 'none'" :delta="rowMetricDelta(row)" size="2xs" />
                     </span>
                   </div>
                   <template #text>
@@ -769,7 +766,7 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
                         <span class="text-muted">{{ line.label }}</span>
                         <div class="flex items-center gap-1.5">
                           <span>{{ line.value }}</span>
-                          <UiTrend v-if="line.trend" :value="line.trend" format="percent" size="2xs" :clamp="false" />
+                          <UiTrend v-if="line.delta._tag !== 'none'" :delta="line.delta" size="2xs" :clamp="false" />
                         </div>
                       </div>
                     </div>
@@ -828,7 +825,7 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
                   <div class="relative flex shrink-0 items-center gap-2 cursor-default">
                     <span class="w-12 text-right text-sm font-medium tabular-nums text-highlighted">{{ fmtMetric(row) }}</span>
                     <span class="flex w-12 justify-end">
-                      <UiTrend v-if="getPrevMetricValue(row)" :value="metricTrend(row)" format="percent" size="2xs" />
+                      <UiTrend v-if="rowMetricDelta(row)._tag !== 'none'" :delta="rowMetricDelta(row)" size="2xs" />
                     </span>
                   </div>
                   <template #text>
@@ -837,7 +834,7 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
                         <span class="text-muted">{{ line.label }}</span>
                         <div class="flex items-center gap-1.5">
                           <span>{{ line.value }}</span>
-                          <UiTrend v-if="line.trend" :value="line.trend" format="percent" size="2xs" :clamp="false" />
+                          <UiTrend v-if="line.delta._tag !== 'none'" :delta="line.delta" size="2xs" :clamp="false" />
                         </div>
                       </div>
                     </div>
@@ -905,7 +902,7 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
                   <div class="relative flex shrink-0 items-center gap-2 cursor-default">
                     <span class="w-12 text-right text-sm font-medium tabular-nums text-highlighted">{{ fmtMetric(row) }}</span>
                     <span class="flex w-12 justify-end">
-                      <UiTrend v-if="getPrevMetricValue(row)" :value="metricTrend(row)" format="percent" size="2xs" />
+                      <UiTrend v-if="rowMetricDelta(row)._tag !== 'none'" :delta="rowMetricDelta(row)" size="2xs" />
                     </span>
                   </div>
                   <template #text>
@@ -914,7 +911,7 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
                         <span class="text-muted">{{ line.label }}</span>
                         <div class="flex items-center gap-1.5">
                           <span>{{ line.value }}</span>
-                          <UiTrend v-if="line.trend" :value="line.trend" format="percent" size="2xs" :clamp="false" />
+                          <UiTrend v-if="line.delta._tag !== 'none'" :delta="line.delta" size="2xs" :clamp="false" />
                         </div>
                       </div>
                     </div>
@@ -946,7 +943,7 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
                 <UiTooltip side="left" size="lg">
                   <div class="flex items-center gap-2 cursor-default">
                     <span class="text-sm tabular-nums">{{ fmtMetric(row) }}</span>
-                    <UiTrend v-if="getPrevMetricValue(row)" :value="metricTrend(row)" format="percent" size="2xs" />
+                    <UiTrend v-if="rowMetricDelta(row)._tag !== 'none'" :delta="rowMetricDelta(row)" size="2xs" />
                   </div>
                   <template #text>
                     <div class="space-y-1.5 tabular-nums">
@@ -954,7 +951,7 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
                         <span class="text-muted">{{ line.label }}</span>
                         <div class="flex items-center gap-1.5">
                           <span>{{ line.value }}</span>
-                          <UiTrend v-if="line.trend" :value="line.trend" format="percent" size="2xs" :clamp="false" />
+                          <UiTrend v-if="line.delta._tag !== 'none'" :delta="line.delta" size="2xs" :clamp="false" />
                         </div>
                       </div>
                     </div>
@@ -997,6 +994,11 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
                       precision="auto"
                       size="2xs"
                     />
+                    <UiTrend
+                      v-else-if="rowMetricDelta(device.row)._tag !== 'none'"
+                      :delta="rowMetricDelta(device.row)"
+                      size="2xs"
+                    />
                   </div>
                   <template #text>
                     <div class="space-y-1.5 tabular-nums">
@@ -1004,7 +1006,7 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
                         <span class="text-muted">{{ line.label }}</span>
                         <div class="flex items-center gap-1.5">
                           <span>{{ line.value }}</span>
-                          <UiTrend v-if="line.trend" :value="line.trend" format="percent" size="2xs" :clamp="false" />
+                          <UiTrend v-if="line.delta._tag !== 'none'" :delta="line.delta" size="2xs" :clamp="false" />
                         </div>
                       </div>
                     </div>

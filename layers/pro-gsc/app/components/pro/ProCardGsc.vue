@@ -1,8 +1,10 @@
 <script lang="ts" setup>
+import type { MetricDelta } from '@nuxtseo/design-system/app/utils/metric-delta'
 import type { SearchConsoleTrendDay } from '@nuxtseo/pro-search/shared/search-console-trend'
 import type { Period } from '../../composables/useGscPeriod'
+import type { GscDeltaMetric } from '../../utils/gsc-delta'
 import { gscMetricColors } from '@nuxtseo/design-system/app/composables/dataVizColors'
-import { calcTrendPercent, formatNumber, parseReportingDay } from '@nuxtseo/design-system/app/composables/formatting'
+import { formatNumber, parseReportingDay } from '@nuxtseo/design-system/app/composables/formatting'
 import { useChartBrush } from '@nuxtseo/design-system/app/composables/useChartBrush'
 import { useChartHover } from '@nuxtseo/design-system/app/composables/useChartHover'
 import { usePortfolioChartRefreshing, usePortfolioChartSync } from '@nuxtseo/design-system/app/composables/usePortfolioChartSync'
@@ -11,6 +13,7 @@ import { resolveFleetTrendCompareAlignment } from '../../../shared/fleet-search-
 import { compareRange, getGscUnstableCutoffDate, parseCustomPeriod, periodToDateRange } from '../../composables/useGscPeriod'
 import { useProGscFilters } from '../../composables/useProGscFilters'
 import { anchorOffsetDays, calendarChartRows, resolveCompareAligner } from '../../utils/compare-align'
+import { gscMetricDelta } from '../../utils/gsc-delta'
 import ProGraphGsc from './ProGraphGsc.vue'
 
 interface DateAnalytics {
@@ -295,23 +298,10 @@ const hoverPrevDateFull = computed(() => {
   return parseReportingDay(tooltipPrev.value.date).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 })
 
-function tooltipDelta(col: string): number {
-  const cur = tooltipData.value
-  const prev = tooltipPrev.value
-  if (!cur || !prev)
-    return 0
-  if ((col === 'position' || col === 'ctr') && (!(cur.impressions > 0) || !(prev.impressions > 0)))
-    return 0
-  const c = cur[col as keyof SearchConsoleTrendDay]
-  const p = prev[col as keyof SearchConsoleTrendDay]
-  if (typeof c !== 'number' || typeof p !== 'number' || !Number.isFinite(c) || !Number.isFinite(p))
-    return 0
-  if (col === 'position') {
-    if (!c || !p)
-      return 0
-    return Math.round((p - c) / p * 100)
-  }
-  return calcTrendPercent(c, p)
+function tooltipDelta(col: string): MetricDelta {
+  if (col !== 'clicks' && col !== 'impressions' && col !== 'ctr' && col !== 'position')
+    return { _tag: 'none' }
+  return gscMetricDelta(col as GscDeltaMetric, tooltipData.value, tooltipPrev.value)
 }
 
 function formatMetricValue(col: string, data: PeriodTotals | SearchConsoleTrendDay): string {
@@ -391,21 +381,21 @@ function aggregate(rows: DateAnalytics[] | null | undefined): DateAnalytics | nu
     return null
   let clicks = 0
   let impressions = 0
-  let positionSum = 0
-  let positionCount = 0
+  let weightedPosition = 0
+  let positionWeight = 0
   for (const r of rows) {
     clicks += r.clicks || 0
     impressions += r.impressions || 0
-    if (r.position) {
-      positionSum += r.position
-      positionCount++
+    if (r.position >= 1 && r.impressions > 0) {
+      weightedPosition += r.position * r.impressions
+      positionWeight += r.impressions
     }
   }
   return {
     date: rows[0]!.date,
     clicks,
     impressions,
-    position: positionCount ? positionSum / positionCount : 0,
+    position: positionWeight > 0 ? weightedPosition / positionWeight : 0,
     ctr: impressions ? clicks / impressions : 0,
   }
 }
@@ -454,15 +444,10 @@ const loading = computed(() => {
   return (loadingProp && !props.period) || devSkeleton.value
 })
 
-function getTrend(col: string): number {
-  const cur = displayedPeriod.value
-  const prev = displayedPrevPeriod.value
-  if (!cur || !prev)
-    return 0
-  const current = col === 'ctr' ? cur.ctr * 100 : cur[col as keyof DateAnalytics] as number
-  const previous = col === 'ctr' ? prev.ctr * 100 : prev[col as keyof DateAnalytics] as number
-  const pct = calcTrendPercent(current, previous)
-  return col === 'position' ? -pct : pct
+function getTrend(col: string): MetricDelta {
+  if (col !== 'clicks' && col !== 'impressions' && col !== 'ctr' && col !== 'position')
+    return { _tag: 'none' }
+  return gscMetricDelta(col as GscDeltaMetric, displayedPeriod.value, displayedPrevPeriod.value)
 }
 
 function resetZoom() {
@@ -519,10 +504,7 @@ const zoomRangeLabel = computed(() => {
             </template>
             <template v-else>
               <span :class="heroNumberClass" class="tabular-nums">
-                <template v-if="col === 'clicks'">{{ useProHumanFriendlyNumber(displayedPeriod.clicks) }}</template>
-                <template v-else-if="col === 'impressions'">{{ useProHumanFriendlyNumber(displayedPeriod.impressions) }}</template>
-                <template v-else-if="col === 'position'">{{ Math.round(displayedPeriod.position) }}</template>
-                <template v-else-if="col === 'ctr'">{{ (displayedPeriod.ctr * 100).toFixed(1) }}%</template>
+                {{ formatMetricValue(col, displayedPeriod) }}
               </span>
             </template>
             <div class="flex flex-col">
@@ -530,9 +512,9 @@ const zoomRangeLabel = computed(() => {
                 {{ metricMeta[col]?.shortLabel }}
               </span>
               <UiTrend
-                v-if="!loading && prevPeriod && getTrend(col) !== 0"
-                :value="getTrend(col)"
-                format="percent"
+                v-if="!loading && displayedPrevPeriod && getTrend(col)._tag !== 'none'"
+                :delta="getTrend(col)"
+                colored
                 size="sm"
               />
             </div>
@@ -563,11 +545,11 @@ const zoomRangeLabel = computed(() => {
                   <span class="text-muted">Previous period</span>
                   <span class="tabular-nums text-muted">{{ formatMetricValue(col, displayedPrevPeriod) }}</span>
                 </div>
-                <div v-if="prevPeriod && getTrend(col) !== 0" class="flex justify-between items-center gap-4 pt-1 border-t border-default">
+                <div v-if="displayedPrevPeriod && getTrend(col)._tag !== 'none'" class="flex justify-between items-center gap-4 pt-1 border-t border-default">
                   <span class="text-muted">Change</span>
                   <UiTrend
-                    :value="getTrend(col)"
-                    format="percent"
+                    :delta="getTrend(col)"
+                    colored
                     size="xs"
                   />
                 </div>
@@ -672,9 +654,9 @@ const zoomRangeLabel = computed(() => {
             <div class="flex items-baseline gap-1.5 tabular-nums justify-self-end">
               <span class="text-xs font-semibold text-default">{{ tooltipData ? formatMetricValue(col, tooltipData) : '' }}</span>
               <UiTrend
-                v-if="tooltipPrev && tooltipDelta(col) !== 0"
-                :value="tooltipDelta(col)"
-                format="percent"
+                v-if="tooltipPrev && tooltipDelta(col)._tag !== 'none'"
+                :delta="tooltipDelta(col)"
+                colored
                 size="2xs"
               />
             </div>

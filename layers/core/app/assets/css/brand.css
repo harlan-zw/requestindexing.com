@@ -193,7 +193,8 @@ body,
 :root {
   --ui-viz-clicks: #10b981;
   --ui-viz-impressions: #3b82f6;
-  --ui-viz-ctr: #f59e0b;
+  --ui-viz-ctr: #0891b2;
+  --ui-viz-ctr-text: #0e7490;
   --ui-viz-pageviews: #f59e0b;
   --ui-viz-cls: #10b981;
   /* The comparison trail is context behind the current series, so it reads
@@ -213,6 +214,8 @@ body,
 /* Dark mode text takes the 400 step. The "vs prev" pill sets this colour as
    text on the mark's 15% tint, where the #898a54 mark itself measured 4.1:1. */
 .dark {
+  --ui-viz-ctr: #22d3ee;
+  --ui-viz-ctr-text: #22d3ee;
   --ui-viz-comparison-text: var(--color-olive-400);
 }
 

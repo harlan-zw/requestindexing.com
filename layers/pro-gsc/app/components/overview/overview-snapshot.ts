@@ -1,4 +1,6 @@
+import type { MetricDelta } from '@nuxtseo/design-system/app/utils/metric-delta'
 import { periodToDateRange } from '@gscdump/sdk/period'
+import { resolveMetricDelta } from '@nuxtseo/design-system/app/utils/metric-delta'
 
 // The dashboard home's Search Console band, as pure data.
 //
@@ -94,8 +96,8 @@ export interface OverviewSnapshotSite {
 
 export type OverviewSnapshotCard
   = | { key: 'clicks' | 'impressions', total: number, deltaPercent: number | null, spark: number[] }
-    | { key: 'ctr', percent: number, deltaPoints: number | null, spark: number[] }
-    | { key: 'position', value: number, delta: number | null, spark: number[] }
+    | { key: 'ctr', percent: number, deltaPoints: number | null, metricDelta: MetricDelta, spark: number[] }
+    | { key: 'position', value: number, delta: number | null, metricDelta: MetricDelta, spark: number[] }
     | { key: 'indexed', averagePercent: number, bars: Array<{ label: string, percent: number }> }
     | { key: 'not-indexed', total: number }
 
@@ -195,6 +197,13 @@ export function overviewSnapshotCards(sites: readonly OverviewSnapshotSite[], wi
         key: 'ctr',
         percent,
         deltaPoints: prevPercent == null ? null : visibleChange(percent - prevPercent),
+        metricDelta: resolveMetricDelta({
+          kind: 'rate',
+          current: percent / 100,
+          previous: prevPercent != null ? prevPercent / 100 : null,
+          volume: prev ? Math.min(cur.impressions, prev.impressions) : cur.impressions,
+          floor: 100,
+        }),
         spark: sparkOf(current.map(day => day.impressions > 0 ? (day.clicks / day.impressions) * 100 : 0)),
       })
     }
@@ -206,6 +215,13 @@ export function overviewSnapshotCards(sites: readonly OverviewSnapshotSite[], wi
         key: 'position',
         value,
         delta: prevValue == null ? null : visibleChange(value - prevValue),
+        metricDelta: resolveMetricDelta({
+          kind: 'rank',
+          current: value,
+          previous: prevValue,
+          volume: prev ? Math.min(cur.weight, prev.weight) : cur.weight,
+          floor: 100,
+        }),
         spark: positions.length >= 2 ? positions : [],
       })
     }

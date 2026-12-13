@@ -7,6 +7,7 @@ import UiPositionMetric from '@nuxtseo/design-system/app/components/data/UiPosit
 import { calcTrendPercent, formatNumber } from '@nuxtseo/design-system/app/composables/formatting'
 import { h } from 'vue'
 import { UiTableDash, UiTableMetricCell, UiTableTrendCell, UiTrend } from '#components'
+import { gscRowDelta } from '../../utils/gsc-delta'
 import ProSparklineCell from '../components/pro/ProSparklineCell.vue'
 
 type ProGscCell<T extends GscdumpDataRow> = CellContext<UiTableFeatures, T, unknown>
@@ -136,16 +137,13 @@ export function createProGscColumns<T extends GscdumpDataRow = GscdumpDataRow>(h
       enableSorting: true,
       cell: ({ row }: ProGscCell<T>) => {
         const r = row.original
-        if (!r.position)
+        if (!r.position || r.position < 1)
           return h(UiTableDash)
         const children = [h(UiPositionMetric, { value: r.position })]
         if (opts?.withTrend && r.prevPosition) {
-          children.push(h(UiTrend, {
-            value: calcTrendPercent(r.position, r.prevPosition, true),
-            format: 'percent',
-            inverted: true,
-            size: '2xs',
-          }))
+          const delta = gscRowDelta('position', r)
+          if (delta._tag !== 'none')
+            children.push(h(UiTrend, { delta, size: '2xs' }))
         }
         return opts?.withTrend
           ? h('div', { class: 'flex flex-col items-end gap-1' }, children)
