@@ -8,17 +8,18 @@ import { GENERATIVE_AI_FIRST_DATE, GENERATIVE_AI_SEARCH_TYPES } from '@gscdump/c
 import { generativeAiReportQueryV1Schema } from '@gscdump/contracts/v1'
 import { getGscUnstableCutoffDate, periodToDateRange } from '@gscdump/sdk/period'
 import { GSC_COLUMN_OPTIONS } from '@gscdump/sdk/period-presets'
+import { isGscdumpV1Error } from '@gscdump/sdk/v1'
 import { gscMetricColors } from '@nuxtseo/design-system/app/composables/dataVizColors'
 import { fmtGscMetric, formatGroupedNumber, formatReportingDay } from '@nuxtseo/design-system/app/composables/formatting'
 import { listViewState } from '@nuxtseo/design-system/app/shared/view-state'
-import { widgetFailureCopy } from '@nuxtseo/design-system/app/shared/widget-failure'
 import { countryData } from '@nuxtseo/design-system/app/utils/countries'
 import { useMounted } from '@vueuse/core'
 import { withQuery } from 'ufo'
 import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { GSC_COLUMN_TOOLTIPS } from '../../../shared/gsc-filter-model'
+import { parseGscdumpError } from '../../composables/_gscdump-error'
 import { useGscdumpQuery } from '../../composables/useProGscdump/_internal'
-import { queryStringValue } from '../../composables/useProUrlSyncedFilter'
+import { queryStringValue, writeProFilterQuery } from '../../composables/useProUrlSyncedFilter'
 import { selectedFilterValues } from '../../utils/google-search-slice'
 import ProDateRangePicker from './ProDateRangePicker.vue'
 import ProGraphGsc from './ProGraphGsc.vue'
@@ -80,6 +81,8 @@ const filters = computed(() => ({
     ? selectedFilterValues(device.value).filter(value => filterOptions.device.some(option => option.value === value))
     : [],
 }))
+const countryFilter = computed(() => filters.value.country.join(',') || undefined)
+const invalidCountryFilter = computed(() => !generativeAiReportQueryV1Schema.shape.country.safeParse(countryFilter.value).success)
 const filterLabels = computed(() => ({
   country: filters.value.country.map(value => groupLabel('country', value)).join(', '),
   device: filters.value.device.map(value => groupLabel('device', value)).join(', '),
@@ -127,16 +130,15 @@ function removeFilter({ key }: ActiveFilterItem) {
     setFilter(key, [])
 }
 
-function clearDimensions() {
+function clearFilters(includePage = false) {
   country.value = ''
   if (supportsDevice.value)
     device.value = ''
-}
-
-function clearFilters() {
-  clearDimensions()
-  if (page.value)
-    return navigateTo(pageRoute())
+  return writeProFilterQuery(route, {
+    country: undefined,
+    ...(supportsDevice.value && { device: undefined }),
+    ...(includePage && { aiPage: undefined }),
+  })
 }
 
 const selection = computed(() => ({ period: period.value, searchType: searchType.value, page: page.value }))
@@ -173,7 +175,7 @@ function readReport(dimension?: Dimension, enabled: () => boolean = () => true) 
       endDate: range.value.end,
       searchType: selection.value.searchType,
       page: selection.value.page,
-      ...(filters.value.country.length && { country: filters.value.country.join(',') }),
+      country: countryFilter.value,
       ...(filters.value.device.length && { device: filters.value.device.join(',') }),
       dimension,
       limit: dimension ? ROW_LIMIT : 1,
@@ -197,9 +199,22 @@ function readReport(dimension?: Dimension, enabled: () => boolean = () => true) 
 
 const totalsQuery = readReport()
 const dateQuery = readReport('date')
-const pageQuery = readReport('page', () => !page.value)
-const countryQuery = readReport('country')
-const deviceQuery = readReport('device', () => supportsDevice.value)
+function isReportRefusal(error: unknown) {
+  const cause = error instanceof Error && isGscdumpV1Error(error.cause) ? error.cause : error
+  return !parseGscdumpError(cause).retry
+}
+
+const refusedKey = ref<string>()
+watch([dateQuery.key, dateQuery.status, dateQuery.error], ([key, status, error]) => {
+  if (status === 'success' || refusedKey.value !== key)
+    refusedKey.value = undefined
+  if (status === 'error' && isReportRefusal(error))
+    refusedKey.value = key
+}, { immediate: true })
+const reportRefused = computed(() => refusedKey.value === dateQuery.key.value)
+const pageQuery = readReport('page', () => !reportRefused.value && !page.value)
+const countryQuery = readReport('country', () => !reportRefused.value)
+const deviceQuery = readReport('device', () => !reportRefused.value && supportsDevice.value)
 const totals = computed(() => totalsQuery.data.value?.rows[0])
 const metrics = computed(() => chartMetrics.value.map(option => ({
   key: option.key,
@@ -214,8 +229,8 @@ function reportRows(data?: GenerativeAiReportDataV1 | null): ReportRow[] {
     key ? [{ key, clicks, impressions, ctr }] : []) ?? []
 }
 
-const dailyRows = computed(() => reportRows(dateQuery.data.value))
-const chartRows = computed(() => dailyRows.value.map(row => ({ ...row, date: row.key, position: null })))
+const dailyRows = useReportRows(dateQuery)
+const chartRows = computed(() => dailyRows.value?.map(row => ({ ...row, date: row.key, position: null })) ?? [])
 const chartFailure = computed(() => dateQuery.error.value ? { _tag: 'read-failed' as const, error: dateQuery.error.value } : null)
 const breakdownMetric = computed(() => {
   const first = chartMetrics.value[0]
@@ -224,20 +239,20 @@ const breakdownMetric = computed(() => {
     : metricOptions.find(option => option.key === 'impressions')!
 })
 
-function useBreakdownRows(query: ReturnType<typeof readReport>) {
+function useReportRows(query: ReturnType<typeof readReport>) {
   const lastReport = shallowRef<{ key: string, rows: ReportRow[] }>()
   watch([query.key, query.data, query.status, query.error], ([key, data, status, error]) => {
     if (status === 'success' && data)
       lastReport.value = { key, rows: reportRows(data) }
-    else if (key !== lastReport.value?.key || (status === 'error' && !widgetFailureCopy(error).retryable))
+    else if (key !== lastReport.value?.key || (status === 'error' && isReportRefusal(error)))
       lastReport.value = undefined
   }, { immediate: true, flush: 'post' })
   return computed(() => lastReport.value?.key === query.key.value ? lastReport.value.rows : undefined)
 }
 const breakdownRows = {
-  page: useBreakdownRows(pageQuery),
-  country: useBreakdownRows(countryQuery),
-  device: useBreakdownRows(deviceQuery),
+  page: useReportRows(pageQuery),
+  country: useReportRows(countryQuery),
+  device: useReportRows(deviceQuery),
 }
 
 function breakdown(dimension: Exclude<Dimension, 'date'>, title: string, query: ReturnType<typeof readReport>) {
@@ -246,18 +261,20 @@ function breakdown(dimension: Exclude<Dimension, 'date'>, title: string, query: 
   const state = listViewState({
     data: rows?.toSorted((a, b) => b[metric] - a[metric]).slice(0, SUMMARY_ROWS),
     pending: query.status.value === 'idle' || query.status.value === 'pending',
-    error: query.error.value,
+    error: query.status.value === 'error' ? query.error.value : null,
   })
   return { dimension, title, query, rows, state }
 }
 
-const sections = computed(() => [
-  ...(!page.value ? [{ tier: 'secondary' as const, panels: [breakdown('page', 'Pages', pageQuery)] }] : []),
-  {
-    tier: 'tertiary' as const,
-    panels: [breakdown('country', 'Countries', countryQuery), ...(supportsDevice.value ? [breakdown('device', 'Devices', deviceQuery)] : [])],
-  },
-])
+const sections = computed(() => reportRefused.value
+  ? []
+  : [
+      ...(!page.value ? [{ tier: 'secondary' as const, panels: [breakdown('page', 'Pages', pageQuery)] }] : []),
+      {
+        tier: 'tertiary' as const,
+        panels: [breakdown('country', 'Countries', countryQuery), ...(supportsDevice.value ? [breakdown('device', 'Devices', deviceQuery)] : [])],
+      },
+    ])
 
 function groupLabel(dimension: Dimension, key: string) {
   if (dimension === 'date')
@@ -313,7 +330,7 @@ function tableColumns(dimension: Dimension): UiTableColumn<ReportRow>[] {
           :active-count="dimensionFilters.length"
           :hide-badge="dimensionFilters.length > 0"
           :show-saved="false"
-          @clear="clearDimensions"
+          @clear="clearFilters()"
         >
           <template #picker="{ dimension: key }">
             <UiFacetPicker
@@ -334,7 +351,7 @@ function tableColumns(dimension: Dimension): UiTableColumn<ReportRow>[] {
           :wrap="false"
           @edit="filterMenu?.openDimension($event.key)"
           @remove="removeFilter"
-          @clear="clearFilters"
+          @clear="clearFilters(true)"
         />
       </template>
       <template #metrics>
@@ -345,6 +362,11 @@ function tableColumns(dimension: Dimension): UiTableColumn<ReportRow>[] {
     <UiEmptyState v-if="invalidPage" compact icon="file" title="Choose a Page on this Site">
       <UiButton :to="pageRoute()" purpose="secondary">
         Clear Page filter
+      </UiButton>
+    </UiEmptyState>
+    <UiEmptyState v-else-if="invalidCountryFilter" compact icon="globe" title="Choose fewer countries">
+      <UiButton purpose="secondary" @click="setFilter('country', [])">
+        Clear country filter
       </UiButton>
     </UiEmptyState>
     <UiEmptyState
@@ -381,7 +403,7 @@ function tableColumns(dimension: Dimension): UiTableColumn<ReportRow>[] {
           reporting-days="gsc-finalized"
           @retry="dateQuery.refresh()"
         />
-        <UiDisclosure v-if="dailyRows.length" v-model:open="expanded.date" label="Daily data">
+        <UiDisclosure v-if="dailyRows?.length" v-model:open="expanded.date" label="Daily data">
           <UiTable
             v-if="expanded.date"
             :data="dailyRows"

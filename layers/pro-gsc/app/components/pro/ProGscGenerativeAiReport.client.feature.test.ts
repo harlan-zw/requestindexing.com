@@ -2,6 +2,7 @@ import type { GscSearchType } from '@gscdump/contracts'
 import type { GenerativeAiReportDataV1, GenerativeAiReportQueryV1 } from '@gscdump/contracts/v1'
 import type { ViewState } from '@nuxtseo/design-system/app/shared/view-state'
 import type { PropType } from 'vue'
+import { GscdumpV1Error } from '@gscdump/sdk/v1'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createApp, defineComponent, h, onMounted, shallowRef } from 'vue'
 import GenerativeAiPage from '../../pages/pro/dashboard/sites/[id]/search-console/generative-ai.vue'
@@ -223,6 +224,15 @@ it('sends Country and Device filters to every Web report read', async () => {
     expect(query).toMatchObject({ country: 'gbr,usa', device: 'MOBILE' })
 })
 
+it('lets a reader clear an oversized Country filter from a shared URL', () => {
+  const code = (index: number) => `a${String.fromCharCode(97 + Math.floor(index / 26), 97 + index % 26)}`
+  const country = Array.from({ length: 257 }, (_, index) => code(index)).join(',')
+  const host = mount('web', undefined, country)
+
+  expect(host.textContent).toContain('Choose fewer countries')
+  expect(mock.getSiteGenerativeAiReport).not.toHaveBeenCalled()
+})
+
 it('keeps the open Country table through a transient refresh failure and retry', async () => {
   const host = mount()
   const button = (label: string) => [...host.querySelectorAll('button')].find(item => item.textContent === label)!
@@ -251,4 +261,22 @@ it('keeps the open Country table through a transient refresh failure and retry',
   mock.getSiteGenerativeAiReport.mockRejectedValueOnce(Object.assign(new Error('Access denied'), { status: 403 }))
   await refreshers.get('country')!()
   await vi.waitFor(() => expect(table()).toBeNull())
+})
+
+it('drops the loaded breakdowns when the chart loses access to the Site', async () => {
+  const host = mount()
+  await vi.waitFor(() => expect(host.textContent).toContain('Australia'))
+
+  const cause = new GscdumpV1Error({
+    code: 'invalid_request',
+    message: 'Report scope refused',
+    status: 409,
+    retryable: false,
+    details: { reason: 'gsc_site_host_mismatch' },
+  })
+  mock.getSiteGenerativeAiReport.mockRejectedValueOnce(Object.assign(new Error('Report scope refused', { cause }), { statusCode: 409 }))
+  await refreshers.get('date')!()
+
+  expect(host.textContent).not.toContain('Australia')
+  expect(host.textContent).not.toContain('Mobile')
 })
