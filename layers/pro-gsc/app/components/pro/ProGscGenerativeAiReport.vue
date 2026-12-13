@@ -11,8 +11,10 @@ import { GSC_COLUMN_OPTIONS } from '@gscdump/sdk/period-presets'
 import { isGscdumpV1Error } from '@gscdump/sdk/v1'
 import { gscMetricColors } from '@nuxtseo/design-system/app/composables/dataVizColors'
 import { fmtGscMetric, formatGroupedNumber, formatReportingDay } from '@nuxtseo/design-system/app/composables/formatting'
+import { useChartBrush } from '@nuxtseo/design-system/app/composables/useChartBrush'
 import { listViewState } from '@nuxtseo/design-system/app/shared/view-state'
 import { countryData } from '@nuxtseo/design-system/app/utils/countries'
+import { calendarChartRows } from '@nuxtseo/pro-search/shared/compare-align'
 import { useMounted } from '@vueuse/core'
 import { withQuery } from 'ufo'
 import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
@@ -144,15 +146,16 @@ function clearFilters(includePage = false) {
 const selection = computed(() => ({ period: period.value, searchType: searchType.value, page: page.value }))
 const range = computed(() => {
   const requested = periodToDateRange(selection.value.period, true)
-  const stableEnd = getGscUnstableCutoffDate()
+  const latestDate = getGscUnstableCutoffDate()
   const start = requested.start < GENERATIVE_AI_FIRST_DATE ? GENERATIVE_AI_FIRST_DATE : requested.start
-  const end = requested.end > stableEnd ? stableEnd : requested.end
+  const end = requested.end > latestDate ? latestDate : requested.end
   if (start > end)
     return null
   return start === requested.start && end === requested.end
     ? requested
     : periodToDateRange(`custom:${start}:${end}`, true)
 })
+const zoom = shallowRef<{ from: Period, to: Period }>()
 const datePickerPeriod = computed<Period>({
   get: (): Period => {
     if (!range.value)
@@ -162,7 +165,10 @@ const datePickerPeriod = computed<Period>({
       ? period.value
       : `custom:${range.value.start}:${range.value.end}`
   },
-  set: (value) => { period.value = value },
+  set: (value) => {
+    zoom.value = undefined
+    period.value = value
+  },
 })
 const firstDate = formatReportingDay(GENERATIVE_AI_FIRST_DATE, { dateStyle: 'long' })
 
@@ -297,6 +303,31 @@ function tableColumns(dimension: Dimension): UiTableColumn<ReportRow>[] {
     { accessorKey: 'ctr', header: 'CTR', numeric: true, cell: ({ row }) => fmtGscMetric(row.original.ctr, 'ctr') },
   ]
 }
+const canResetZoom = computed(() => zoom.value?.to === period.value)
+const chartDates = computed(() => calendarChartRows(chartRows.value, range.value ?? undefined).map(row => row.date))
+const { wrapRef: chartWrap, onPointerDown, dragRange, selectionLeft, selectionWidth, cancel: cancelBrush } = useChartBrush({
+  dates: chartDates,
+  onCommit: ({ startDate, endDate }) => {
+    if (startDate === range.value?.start && endDate === range.value?.end)
+      return
+    const to = `custom:${startDate}:${endDate}` as const
+    zoom.value = { from: canResetZoom.value ? zoom.value!.from : period.value, to }
+    period.value = to
+  },
+})
+
+watch(chartDates, cancelBrush)
+
+function resetZoom() {
+  if (zoom.value)
+    period.value = zoom.value.from
+  zoom.value = undefined
+}
+
+function startBrush(event: PointerEvent) {
+  if (event.target instanceof Element && event.target.closest('svg'))
+    onPointerDown(event)
+}
 </script>
 
 <template>
@@ -314,6 +345,7 @@ function tableColumns(dimension: Dimension): UiTableColumn<ReportRow>[] {
           compare-mode="none"
           :stable-data="true"
           :date-range="range ?? undefined"
+          :date-bounds="{ start: GENERATIVE_AI_FIRST_DATE, end: getGscUnstableCutoffDate() }"
           :show-compare="false"
           :show-stable="false"
         />
@@ -393,22 +425,27 @@ function tableColumns(dimension: Dimension): UiTableColumn<ReportRow>[] {
           </template>
           <UiMetricsRow :items="metrics" />
         </UiWidgetState>
-        <ProGraphGsc
-          :value="chartRows"
-          :date-range="range"
-          :columns="columns"
-          :prev-value="null"
-          :loading="dateQuery.status.value === 'idle' || dateQuery.status.value === 'pending'"
-          :failure="chartFailure"
-          reporting-days="gsc-finalized"
-          @retry="dateQuery.refresh()"
-        />
+        <div ref="chartWrap" class="relative select-none touch-pan-y touch-pinch-zoom" @pointerdown="startBrush">
+          <ProGraphGsc
+            :value="chartRows"
+            :date-range="range"
+            :columns="columns"
+            :prev-value="null"
+            :loading="dateQuery.status.value === 'idle' || dateQuery.status.value === 'pending'"
+            :failure="chartFailure"
+            reporting-days="gsc-finalized"
+            @retry="dateQuery.refresh()"
+          />
+          <UiChartBrushOverlay :drag-range="dragRange" :selection-left="selectionLeft" :selection-width="selectionWidth" />
+        </div>
+        <UiButton v-if="canResetZoom" label="Reset zoom" icon="rotate-ccw" purpose="quiet" size="sm" @click="resetZoom" />
         <UiDisclosure v-if="dailyRows?.length" v-model:open="expanded.date" label="Daily data">
           <UiTable
             v-if="expanded.date"
             :data="dailyRows"
             :columns="tableColumns('date')"
             label="Generative AI performance by date"
+            :export-filename="`generative-ai-${searchType}-date`"
             row-id="key"
             enable-sorting
           />
@@ -441,6 +478,7 @@ function tableColumns(dimension: Dimension): UiTableColumn<ReportRow>[] {
                 :data="panel.rows"
                 :columns="tableColumns(panel.dimension)"
                 :label="`Generative AI performance by ${panel.dimension}`"
+                :export-filename="`generative-ai-${searchType}-${panel.dimension}`"
                 row-id="key"
                 enable-sorting
               >

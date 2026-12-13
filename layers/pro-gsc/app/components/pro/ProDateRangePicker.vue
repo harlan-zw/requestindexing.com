@@ -7,15 +7,16 @@ import { periodVizColors } from '@nuxtseo/design-system/app/composables/dataVizC
 import { parseReportingDay } from '@nuxtseo/design-system/app/composables/formatting'
 import { useIntervalFn } from '@vueuse/core'
 import { RadioGroupItem, RadioGroupRoot } from 'reka-ui'
-import { computed, onUnmounted, ref } from 'vue'
-import { ClientOnly, UiIcon, UiMetricLabel, UiPopover, UiTooltip, USwitch } from '#components'
+import { computed, onUnmounted, ref, watch } from 'vue'
+import { ClientOnly, UFormField, UiButton, UiIcon, UiInput, UiMetricLabel, UiPopover, UiTooltip, USwitch } from '#components'
 import { compareRange, parseCustomPeriod, periodToDateRange } from '../../composables/useGscPeriod'
 
-const { showCompare = true, showStable = true, dateRange: dateRangeOverride } = defineProps<{
+const { showCompare = true, showStable = true, dateRange: dateRangeOverride, dateBounds } = defineProps<{
   showCompare?: boolean
   showStable?: boolean
   /** Override the displayed range when a surface anchors dates to provider data (for example Bing). */
   dateRange?: DateRangeResult
+  dateBounds?: { start: string, end: string }
 }>()
 
 const period = defineModel<Period>('period', { required: true })
@@ -49,6 +50,21 @@ const calendarPresets = PERIOD_PRESETS.filter(p => p.group === 'calendar')
 
 const dateRange = computed(() => dateRangeOverride ?? periodToDateRange(period.value, stableData.value))
 const cmpRange = computed(() => compareRange(dateRange.value, compareMode.value))
+const draftStart = ref('')
+const draftEnd = ref('')
+watch(open, (show) => {
+  if (show && dateBounds) {
+    draftStart.value = dateRange.value.start
+    draftEnd.value = dateRange.value.end
+  }
+})
+
+function selectCustomPeriod() {
+  const start = draftStart.value
+  const end = draftEnd.value
+  if (dateBounds && start && end && dateBounds.start <= start && start <= end && end <= dateBounds.end)
+    selectPeriod(`custom:${start}:${end}`)
+}
 
 // Reporting-day labels — UTC frame so they don't drift per viewer (ADR-0082).
 const rangeFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })
@@ -233,6 +249,16 @@ function selectPeriod(p: Period) {
                 {{ formatRange(cmpRange.start, cmpRange.end) }}
               </p>
             </div>
+
+            <form v-if="dateBounds" class="flex flex-col gap-2 border-t border-default/50 px-3.5 py-2.5" @submit.prevent="selectCustomPeriod">
+              <UFormField label="Start date" name="startDate">
+                <UiInput v-model="draftStart" type="date" size="sm" class="min-h-11 w-full sm:min-h-0" :min="dateBounds.start" :max="dateBounds.end" required />
+              </UFormField>
+              <UFormField label="End date" name="endDate">
+                <UiInput v-model="draftEnd" type="date" size="sm" class="min-h-11 w-full sm:min-h-0" :min="draftStart || dateBounds.start" :max="dateBounds.end" required />
+              </UFormField>
+              <UiButton type="submit" label="Apply" purpose="cta" size="xs" class="min-h-11 self-start sm:min-h-0" />
+            </form>
 
             <div v-if="showCompare" class="border-t border-default/50" role="separator" />
 
