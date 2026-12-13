@@ -100,12 +100,6 @@ function showMore() {
   displayLimit.value += PAGE_STEP
 }
 
-function formatCtr(value: number | null): string {
-  if (value == null || !Number.isFinite(value))
-    return '-'
-  return `${(value * 100).toFixed(1)}%`
-}
-
 const failedSummary = computed(() => {
   const count = status.failedSites.length
   if (count === 0)
@@ -414,8 +408,17 @@ const resolvedEmptyDescription = computed(() => {
             {{ formatNumber(item.impressions) }}
           </UiTableTd>
 
-          <UiTableTd numeric visible-from="md" class="font-mono text-sm text-muted">
-            {{ formatCtr(item.ctr) }}
+          <UiTableTd numeric visible-from="md">
+            <div class="flex justify-end">
+              <UiCtrMetric
+                v-if="item.ctr != null && item.impressions > 0"
+                :value="item.ctr"
+                :position="item.position"
+                :impressions="item.impressions"
+                source="bing"
+              />
+              <span v-else class="font-mono text-sm text-dimmed">—</span>
+            </div>
           </UiTableTd>
 
           <UiTableTd numeric visible-from="sm">
@@ -424,8 +427,10 @@ const resolvedEmptyDescription = computed(() => {
                 v-if="item.position != null"
                 :key="`${item.id}:${item.position}`"
                 :value="item.position"
+                :impressions="item.impressions"
+                source="bing"
               />
-              <span v-else class="font-mono text-sm text-dimmed">-</span>
+              <span v-else class="font-mono text-sm text-dimmed">—</span>
             </div>
           </UiTableTd>
         </tr>

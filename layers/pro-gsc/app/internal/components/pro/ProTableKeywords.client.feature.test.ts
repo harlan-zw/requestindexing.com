@@ -65,7 +65,7 @@ vi.mock('../../../composables/useProGscdump', () => ({
 }))
 vi.mock('#components', () => {
   const slot = defineComponent({ setup: (_, { slots }) => () => h('span', slots.default?.()) })
-  return { UiProgressPercent: slot, UiTableDash: slot, UiTableMetricCell: slot, UiTableTrendCell: slot, UiTrend: slot }
+  return { UiIcon: slot, UiPopover: slot, UiPositionRing: slot, UiProgressPercent: slot, UiSkeleton: slot, UiTableDash: slot, UiTableMetricCell: slot, UiTableTrendCell: slot, UiTrend: slot }
 })
 vi.mock('../../../components/pro/ProQueryLabel.vue', () => ({ default: defineComponent({
   props: ['keyword', 'to'],

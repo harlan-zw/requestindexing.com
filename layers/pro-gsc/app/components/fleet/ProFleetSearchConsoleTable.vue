@@ -257,14 +257,34 @@ function siteSearchConsolePath(siteId: string): string {
           {{ formatCell('impressions', row.current?.impressions) }}
         </UiTableTd>
 
-        <UiTableTd numeric visible-from="md" class="font-mono text-sm text-muted">
-          {{ formatCell('ctr', row.current?.ctr) }}
+        <UiTableTd numeric visible-from="md">
+          <div class="flex justify-end">
+            <UiCtrMetric
+              v-if="row.current?.ctr != null && (row.current?.impressions ?? 0) > 0"
+              :value="row.current.ctr"
+              :previous="row.previous?.ctr"
+              :position="row.current.position"
+              :impressions="row.current.impressions"
+              :previous-impressions="row.previous?.impressions"
+              source="gsc"
+            />
+            <span v-else class="font-mono text-sm text-dimmed">—</span>
+          </div>
         </UiTableTd>
 
         <UiTableTd numeric visible-from="sm">
           <div class="flex justify-end">
-            <UiPositionMetric v-if="row.current?.position != null" :value="row.current.position" />
-            <span v-else class="font-mono text-sm text-dimmed">-</span>
+            <UiPositionMetric
+              v-if="row.current?.position != null"
+              :value="row.current.position"
+              :previous="row.previous?.position"
+              :impressions="row.current.impressions"
+              :previous-impressions="row.previous?.impressions"
+              :series="row.sparkline.position.length > 1 ? row.sparkline.position : undefined"
+              :previous-series="row.prevSparkline.position.length > 1 ? row.prevSparkline.position : undefined"
+              source="gsc"
+            />
+            <span v-else class="font-mono text-sm text-dimmed">—</span>
           </div>
         </UiTableTd>
 

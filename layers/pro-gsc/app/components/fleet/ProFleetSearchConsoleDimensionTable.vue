@@ -109,12 +109,6 @@ function showMore() {
   displayLimit.value += PAGE_STEP
 }
 
-function formatCtr(value: number | null): string {
-  if (value == null || !Number.isFinite(value))
-    return '-'
-  return `${(value * 100).toFixed(1)}%`
-}
-
 const failedSummary = computed(() => {
   const count = status.failedSites.length
   if (count === 0)
@@ -452,8 +446,19 @@ const countSummary = computed(() => {
             {{ formatNumber(item.current.impressions) }}
           </UiTableTd>
 
-          <UiTableTd numeric visible-from="md" class="font-mono text-sm text-muted">
-            {{ formatCtr(item.current.ctr) }}
+          <UiTableTd numeric visible-from="md">
+            <div class="flex justify-end">
+              <UiCtrMetric
+                v-if="item.current.ctr != null && item.current.impressions > 0"
+                :value="item.current.ctr"
+                :previous="item.previous?.ctr"
+                :position="item.current.position"
+                :impressions="item.current.impressions"
+                :previous-impressions="item.previous?.impressions"
+                source="gsc"
+              />
+              <span v-else class="font-mono text-sm text-dimmed">—</span>
+            </div>
           </UiTableTd>
 
           <UiTableTd numeric visible-from="sm">
@@ -462,8 +467,12 @@ const countSummary = computed(() => {
                 v-if="item.current.position != null"
                 :key="`${item.id}:${item.current.position}`"
                 :value="item.current.position"
+                :previous="item.previous?.position"
+                :impressions="item.current.impressions"
+                :previous-impressions="item.previous?.impressions"
+                source="gsc"
               />
-              <span v-else class="font-mono text-sm text-dimmed">-</span>
+              <span v-else class="font-mono text-sm text-dimmed">—</span>
             </div>
           </UiTableTd>
         </tr>
