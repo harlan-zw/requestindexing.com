@@ -29,9 +29,9 @@ interface ReportRow {
   ctr: number
 }
 
-const { siteId, siteUrl, gscdumpSiteId } = defineProps<{
+const { siteId, siteHost, gscdumpSiteId } = defineProps<{
   siteId: string
-  siteUrl?: string | null
+  siteHost?: string | null
   gscdumpSiteId?: string
 }>()
 const period = defineModel<Period>('period', { required: true })
@@ -54,22 +54,17 @@ const searchType = computed({
   set: (type: GscSearchType) => { selectedSearchType.value = type },
 })
 const supportsDevice = computed(() => searchType.value !== 'discover')
-const siteHost = computed(() => {
-  if (!siteUrl)
-    return undefined
-  return URL.parse(/^https?:\/\//i.test(siteUrl) ? siteUrl : `https://${siteUrl}`)?.hostname
-})
 
 function isSitePage(value: string) {
   const url = URL.parse(value)
   return !!url && (url.protocol === 'http:' || url.protocol === 'https:')
-    && !url.username && !url.password && !value.includes('#') && url.hostname === siteHost.value
+    && !url.username && !url.password && !value.includes('#') && url.hostname === siteHost
 }
 
 const requestedPage = computed(() => queryStringValue(route.query.aiPage))
 const page = computed(() => requestedPage.value && isSitePage(requestedPage.value) ? requestedPage.value : undefined)
 const hasPageSelection = computed(() => route.query.aiPage !== undefined)
-const invalidPage = computed(() => !!siteHost.value && hasPageSelection.value && !page.value)
+const invalidPage = computed(() => !!siteHost && hasPageSelection.value && !page.value)
 const pageRoute = (url?: string) => ({ query: { ...route.query, aiPage: url }, hash: route.hash })
 const pageDetail = computed(() => page.value
   ? withQuery(`/pro/dashboard/sites/${encodeURIComponent(siteId)}/search-console/pages/${encodeURIComponent(page.value)}`, {
