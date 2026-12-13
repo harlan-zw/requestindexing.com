@@ -4,7 +4,7 @@ import { vizTextColor } from '@nuxtseo/design-system/app/composables/dataVizColo
 import { formatNumber, formatReportingDay } from '@nuxtseo/design-system/app/composables/formatting'
 // Ported from nuxtseo.com `layers/pro/gsc/app/components/pro/ProQueryLabel.vue`.
 import { computed, ref, watch } from 'vue'
-import { NuxtLink, UiIcon, UiPopover, UiPositionMetric, UiSkeleton, UiSparkline, UiTooltip } from '#components'
+import { NuxtLink, UiIcon, UiPopover, UiPositionMetric, UiPositionRing, UiSkeleton, UiSparkline, UiTooltip } from '#components'
 import { POSITION_DISPLAY_THRESHOLD, POSITION_FALL_MIN_IMPRESSIONS, POSITION_FALL_PLACES, positionFall } from '../../../shared/query-display'
 
 interface QueryVariant {
@@ -91,15 +91,6 @@ watch(variantsOpen, (open) => {
     emit('variantOpen', queryCanonical || keyword)
 })
 
-type PositionBand = 'strong' | 'moderate' | 'weak'
-function positionBand(value: number): PositionBand {
-  if (value <= 10)
-    return 'strong'
-  if (value <= 20)
-    return 'moderate'
-  return 'weak'
-}
-
 const showPositionPill = computed(() =>
   position != null && position >= 1 && position <= POSITION_DISPLAY_THRESHOLD,
 )
@@ -147,17 +138,6 @@ const positionSeriesSummary = computed(() => {
       : '',
   }
 })
-
-// Only ranks that need action take a hue in the variants table. Literal class
-// strings, because Tailwind only emits what it can read in the source.
-const VARIANT_POSITION_CLASS: Record<PositionBand, string> = {
-  strong: 'text-default',
-  moderate: 'text-muted',
-  weak: 'text-error',
-}
-function variantPositionClass(value: number): string {
-  return VARIANT_POSITION_CLASS[positionBand(value)]
-}
 </script>
 
 <template>
@@ -196,18 +176,18 @@ function variantPositionClass(value: number): string {
             <div v-else-if="hasVariantData" class="w-full text-mini tabular-nums">
               <div class="flex text-xs font-medium text-muted sticky top-0 bg-elevated pb-1">
                 <span class="flex-1 font-medium pr-3">Query</span>
-                <span class="w-12 text-right font-medium px-2">Pos</span>
+                <span class="w-16 text-right font-medium px-2">Pos</span>
                 <span class="w-14 text-right font-medium px-2">Clicks</span>
                 <span class="w-14 text-right font-medium pl-2">Impr</span>
               </div>
               <div v-for="v in variants" :key="v.query" class="flex items-center border-t border-default/30 py-0.5">
                 <span class="flex-1 pr-3 max-w-[180px] truncate">{{ v.query }}</span>
-                <span class="w-12 px-2 text-right">
+                <span class="w-16 px-2 text-right">
                   <span
-                    v-if="v.position > 0"
-                    class="font-medium"
-                    :class="variantPositionClass(v.position)"
+                    v-if="v.position >= 1"
+                    class="inline-flex items-center justify-end gap-1 font-medium text-default"
                   >
+                    <UiPositionRing :position="v.position" :size="11" />
                     {{ v.position.toFixed(1) }}
                   </span>
                   <span v-else class="text-dimmed" aria-label="No position">—</span>
@@ -269,7 +249,7 @@ function variantPositionClass(value: number): string {
           Fell {{ fallLabel }} places
         </div>
         <div class="text-muted text-xs">
-          Average position went from #{{ fall.from.toFixed(1) }} to #{{ fall.to.toFixed(1) }} on
+          Average position went from {{ fall.from.toFixed(1) }} to {{ fall.to.toFixed(1) }} on
           {{ formatNumber(impressions ?? 0) }} impressions. Flagged at {{ POSITION_FALL_PLACES }}+ places over
           {{ POSITION_FALL_MIN_IMPRESSIONS }}+ impressions.
         </div>
@@ -285,7 +265,7 @@ function variantPositionClass(value: number): string {
           />
           <div class="flex items-baseline justify-between gap-3 text-mini text-dimmed tabular-nums">
             <span>Daily, {{ positionSeriesSummary.range }}</span>
-            <span>#{{ positionSeriesSummary.from }} → #{{ positionSeriesSummary.to }}</span>
+            <span>{{ positionSeriesSummary.from }} → {{ positionSeriesSummary.to }}</span>
           </div>
         </div>
       </template>

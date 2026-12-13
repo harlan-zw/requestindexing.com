@@ -9,6 +9,7 @@ import { generativeAiReportQueryV1Schema } from '@gscdump/contracts/v1'
 import { getGscUnstableCutoffDate, periodToDateRange } from '@gscdump/sdk/period'
 import { GSC_COLUMN_OPTIONS } from '@gscdump/sdk/period-presets'
 import { isGscdumpV1Error } from '@gscdump/sdk/v1'
+import UiCtrMetric from '@nuxtseo/design-system/app/components/data/UiCtrMetric.vue'
 import { gscMetricColors } from '@nuxtseo/design-system/app/composables/dataVizColors'
 import { fmtGscMetric, formatGroupedNumber, formatReportingDay } from '@nuxtseo/design-system/app/composables/formatting'
 import { useChartBrush } from '@nuxtseo/design-system/app/composables/useChartBrush'
@@ -17,7 +18,7 @@ import { countryData } from '@nuxtseo/design-system/app/utils/countries'
 import { calendarChartRows } from '@nuxtseo/pro-search/shared/compare-align'
 import { useMounted } from '@vueuse/core'
 import { withQuery } from 'ufo'
-import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, h, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { GSC_COLUMN_TOOLTIPS } from '../../../shared/gsc-filter-model'
 import { parseGscdumpError } from '../../composables/_gscdump-error'
 import { useGscdumpQuery } from '../../composables/useProGscdump/_internal'
@@ -300,7 +301,19 @@ function tableColumns(dimension: Dimension): UiTableColumn<ReportRow>[] {
     { accessorKey: 'key', header: labels[dimension], rowHeader: true, cell: ({ row }) => groupLabel(dimension, row.original.key) },
     { accessorKey: 'clicks', header: 'Clicks', numeric: true, cell: ({ row }) => formatGroupedNumber(row.original.clicks) },
     { accessorKey: 'impressions', header: 'Impressions', numeric: true, cell: ({ row }) => formatGroupedNumber(row.original.impressions) },
-    { accessorKey: 'ctr', header: 'CTR', numeric: true, cell: ({ row }) => fmtGscMetric(row.original.ctr, 'ctr') },
+    {
+      accessorKey: 'ctr',
+      header: 'CTR',
+      numeric: true,
+      cell: ({ row }) => row.original.impressions > 0
+        ? h(UiCtrMetric, {
+            value: row.original.ctr,
+            impressions: row.original.impressions,
+            source: 'gsc',
+            size: 'sm',
+          })
+        : h('span', { class: 'text-muted' }, '—'),
+    },
   ]
 }
 const canResetZoom = computed(() => zoom.value?.to === period.value)
