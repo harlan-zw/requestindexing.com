@@ -11,8 +11,10 @@ import { GSC_COLUMN_OPTIONS } from '@gscdump/sdk/period-presets'
 import { isGscdumpV1Error } from '@gscdump/sdk/v1'
 import { gscMetricColors } from '@nuxtseo/design-system/app/composables/dataVizColors'
 import { fmtGscMetric, formatGroupedNumber, formatReportingDay } from '@nuxtseo/design-system/app/composables/formatting'
+import { useChartBrush } from '@nuxtseo/design-system/app/composables/useChartBrush'
 import { listViewState } from '@nuxtseo/design-system/app/shared/view-state'
 import { countryData } from '@nuxtseo/design-system/app/utils/countries'
+import { calendarChartRows } from '@nuxtseo/pro-search/shared/compare-align'
 import { useMounted } from '@vueuse/core'
 import { withQuery } from 'ufo'
 import { computed, ref, shallowRef, useTemplateRef, watch } from 'vue'
@@ -297,6 +299,29 @@ function tableColumns(dimension: Dimension): UiTableColumn<ReportRow>[] {
     { accessorKey: 'ctr', header: 'CTR', numeric: true, cell: ({ row }) => fmtGscMetric(row.original.ctr, 'ctr') },
   ]
 }
+const zoom = shallowRef<{ from: Period, to: Period }>()
+const canResetZoom = computed(() => zoom.value?.to === period.value)
+const { wrapRef: chartWrap, onPointerDown, dragRange, selectionLeft, selectionWidth } = useChartBrush({
+  dates: () => calendarChartRows(chartRows.value, range.value ?? undefined).map(row => row.date),
+  onCommit: ({ startDate, endDate }) => {
+    if (startDate === range.value?.start && endDate === range.value?.end)
+      return
+    const to = `custom:${startDate}:${endDate}` as const
+    zoom.value = { from: canResetZoom.value ? zoom.value!.from : period.value, to }
+    period.value = to
+  },
+})
+
+function resetZoom() {
+  if (zoom.value)
+    period.value = zoom.value.from
+  zoom.value = undefined
+}
+
+function startBrush(event: PointerEvent) {
+  if (event.pointerType !== 'touch' && event.target instanceof Element && event.target.closest('svg'))
+    onPointerDown(event)
+}
 </script>
 
 <template>
@@ -393,22 +418,27 @@ function tableColumns(dimension: Dimension): UiTableColumn<ReportRow>[] {
           </template>
           <UiMetricsRow :items="metrics" />
         </UiWidgetState>
-        <ProGraphGsc
-          :value="chartRows"
-          :date-range="range"
-          :columns="columns"
-          :prev-value="null"
-          :loading="dateQuery.status.value === 'idle' || dateQuery.status.value === 'pending'"
-          :failure="chartFailure"
-          reporting-days="gsc-finalized"
-          @retry="dateQuery.refresh()"
-        />
+        <div ref="chartWrap" class="relative" @pointerdown="startBrush">
+          <ProGraphGsc
+            :value="chartRows"
+            :date-range="range"
+            :columns="columns"
+            :prev-value="null"
+            :loading="dateQuery.status.value === 'idle' || dateQuery.status.value === 'pending'"
+            :failure="chartFailure"
+            reporting-days="gsc-finalized"
+            @retry="dateQuery.refresh()"
+          />
+          <UiChartBrushOverlay :drag-range="dragRange" :selection-left="selectionLeft" :selection-width="selectionWidth" />
+        </div>
+        <UiButton v-if="canResetZoom" label="Reset zoom" icon="rotate-ccw" purpose="quiet" size="sm" @click="resetZoom" />
         <UiDisclosure v-if="dailyRows?.length" v-model:open="expanded.date" label="Daily data">
           <UiTable
             v-if="expanded.date"
             :data="dailyRows"
             :columns="tableColumns('date')"
             label="Generative AI performance by date"
+            :export-filename="`generative-ai-${searchType}-date`"
             row-id="key"
             enable-sorting
           />
@@ -441,6 +471,7 @@ function tableColumns(dimension: Dimension): UiTableColumn<ReportRow>[] {
                 :data="panel.rows"
                 :columns="tableColumns(panel.dimension)"
                 :label="`Generative AI performance by ${panel.dimension}`"
+                :export-filename="`generative-ai-${searchType}-${panel.dimension}`"
                 row-id="key"
                 enable-sorting
               >

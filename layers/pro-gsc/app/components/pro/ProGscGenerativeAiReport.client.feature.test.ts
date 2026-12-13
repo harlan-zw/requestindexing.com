@@ -103,7 +103,7 @@ function mount(searchType: GscSearchType = 'web', aiPage?: string, country = '',
 
 function render(componentApp: ReturnType<typeof createApp>) {
   app = componentApp
-  for (const component of ['ProPageZone', 'UiDataToolbar', 'UiWidgetState', 'UiMetricsRow', 'UiActiveFilters', 'UiButton', 'UiMetricToggle', 'UiChartSkeleton', 'UiTable', 'UiAlert', 'UiFilterMenu', 'NuxtLink'])
+  for (const component of ['ProPageZone', 'UiDataToolbar', 'UiWidgetState', 'UiMetricsRow', 'UiActiveFilters', 'UiButton', 'UiMetricToggle', 'UiChartSkeleton', 'UiChartBrushOverlay', 'UiTable', 'UiAlert', 'UiFilterMenu', 'NuxtLink'])
     app.component(component, pass)
   for (const component of ['UiSectionHeader', 'UiEmptyState'])
     app.component(component, defineComponent({ props: { title: String }, setup: props => () => h('h2', props.title) }))
