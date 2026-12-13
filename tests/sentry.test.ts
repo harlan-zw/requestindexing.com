@@ -1,8 +1,17 @@
 import type { MessagePattern, ReportPolicy, StatusRange } from '@harlan-zw/nuxt-sentry/server'
-import { createBeforeSend, decideReport } from '@harlan-zw/nuxt-sentry/server'
+import { createBeforeSend, createSentryDataCollection, decideReport } from '@harlan-zw/nuxt-sentry/server'
 import { describe, expect, it } from 'vitest'
 import { DATAFORSEO_UNAVAILABLE_MESSAGE } from '../shared/dataforseo'
-import { errorStatusCode, reportPolicy } from '../shared/sentry'
+import { errorStatusCode, reportPolicy, sentryDataCollection } from '../shared/sentry'
+
+it('keeps OAuth query values and redirect headers out of automatic Sentry collection', () => {
+  expect(createSentryDataCollection(sentryDataCollection)).toMatchObject({
+    urlQueryParams: false,
+    httpHeaders: { request: false, response: false },
+    cookies: false,
+    httpBodies: [],
+  })
+})
 
 describe('errorStatusCode', () => {
   it('reads an h3 error status', () => {
@@ -31,7 +40,7 @@ describe('errorStatusCode', () => {
 function policyFor(scope: 'client' | 'server', statuses: Array<number | [number, number]>, messages: string[] = []): ReportPolicy {
   return {
     scope,
-    dataCollection: 'scrubbed',
+    dataCollection: sentryDataCollection,
     dropStatus: statuses.map((entry): StatusRange =>
       typeof entry === 'number' ? { from: entry, to: entry } : { from: entry[0], to: entry[1] }),
     dropTransient: true,

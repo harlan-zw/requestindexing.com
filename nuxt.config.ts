@@ -7,7 +7,7 @@ import { externalCheckin } from './shared/checkin-external.ts'
 import { CLOUDFLARE_REQUIRED_SECRETS } from './shared/cloudflare.ts'
 import { disableDeferredPrefetch, disableEntryDynamicPrefetch } from './shared/deferred-prefetch.ts'
 import { markdownVaryRouteRules, redirectRouteRules, runtimeOnlyRouteRules, runtimeOnlySitemapExclude } from './shared/routes.ts'
-import { reportPolicy, SENTRY_DSN } from './shared/sentry.ts'
+import { reportPolicy, SENTRY_DSN, sentryDataCollection } from './shared/sentry.ts'
 
 // read all the folders at the server/app path
 const recursiveServerAppFolders = globbySync('**/*', {
@@ -69,6 +69,7 @@ export default defineNuxtConfig({
     enabled: Boolean(process.env.SENTRY_RELEASE || process.env.GITHUB_SHA),
     dsn: SENTRY_DSN,
     project: 'request-indexing',
+    dataCollection: sentryDataCollection,
     policy: reportPolicy,
   },
 

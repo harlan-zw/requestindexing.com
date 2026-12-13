@@ -1,5 +1,8 @@
 import { DATAFORSEO_UNAVAILABLE_MESSAGE } from './dataforseo.ts'
 
+// Error report redaction does not run on spans. Omit request data at collection.
+export const sentryDataCollection = 'none'
+
 export const SENTRY_DSN = 'https://285c1e24a3cb947359ebc30e95ad7746@o4510507748163584.ingest.us.sentry.io/4511887363080192'
 
 /**
