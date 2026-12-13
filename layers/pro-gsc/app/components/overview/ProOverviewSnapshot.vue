@@ -2,7 +2,7 @@
 import type { OverviewSnapshotCard, OverviewSnapshotKey } from './overview-snapshot'
 import { formatNumber } from '@nuxtseo/design-system/app/composables/formatting'
 import { computed } from 'vue'
-import { NuxtLink, UiButton, UiIcon, UiSkeleton, UiSparkline, UiTooltip } from '#components'
+import { NuxtLink, UiButton, UiIcon, UiSkeleton, UiSparkline, UiTooltip, UiTrend } from '#components'
 import { OVERVIEW_SNAPSHOT_META } from './overview-snapshot'
 
 // The Search Console band, ported from gscdump.com's `AppOverviewSnapshot.vue`,
@@ -67,7 +67,7 @@ function signed(value: number, digits = 0): string {
             v-for="card in slot.cards"
             :key="card.key"
             :to="OVERVIEW_SNAPSHOT_META[card.key].to ?? undefined"
-            class="group block rounded-xl border border-default bg-elevated/20 p-3 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary"
+            class="group block rounded-xl border border-default bg-elevated p-3 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-primary"
             :class="OVERVIEW_SNAPSHOT_META[card.key].to ? 'hover:border-accented' : ''"
           >
             <div class="flex items-center gap-1.5">
@@ -90,7 +90,7 @@ function signed(value: number, digits = 0): string {
             <template v-else-if="card.key === 'ctr'">
               <p class="mt-1 flex items-baseline gap-1.5 tabular-nums">
                 <span class="text-xl font-semibold text-highlighted">{{ card.percent.toFixed(1) }}%</span>
-                <span v-if="card.deltaPoints != null" class="text-xs" :class="card.deltaPoints > 0 ? 'text-success' : 'text-error'">{{ signed(card.deltaPoints, 1) }}pp</span>
+                <UiTrend v-if="card.metricDelta._tag !== 'none'" :delta="card.metricDelta" colored size="xs" />
               </p>
               <UiSparkline v-if="card.spark.length" :data="card.spark" size="sm" color="ctr" width="100%" :height="32" preserve-aspect-ratio="none" class="mt-3" />
             </template>
@@ -98,8 +98,7 @@ function signed(value: number, digits = 0): string {
             <template v-else-if="card.key === 'position'">
               <p class="mt-1 flex items-baseline gap-1.5 tabular-nums">
                 <span class="text-xl font-semibold text-highlighted">{{ card.value.toFixed(1) }}</span>
-                <!-- Position: down is good. A positive change is a drop. -->
-                <span v-if="card.delta != null" class="text-xs" :class="card.delta < 0 ? 'text-success' : 'text-error'">{{ signed(card.delta, 1) }}</span>
+                <UiTrend v-if="card.metricDelta._tag !== 'none'" :delta="card.metricDelta" colored size="xs" />
               </p>
               <UiSparkline v-if="card.spark.length" :data="card.spark" size="sm" color="position" inverted width="100%" :height="32" preserve-aspect-ratio="none" class="mt-3" />
             </template>

@@ -274,6 +274,7 @@ function siteSearchConsolePath(siteId: string): string {
               v-if="row.sparkline[primaryMetric].length > 1"
               :data="row.sparkline[primaryMetric]"
               :previous-data="row.prevSparkline[primaryMetric].length > 1 ? row.prevSparkline[primaryMetric] : undefined"
+              :inverted="primaryMetric === 'position'"
               :color="primaryMetric"
               :width="84"
               :height="24"

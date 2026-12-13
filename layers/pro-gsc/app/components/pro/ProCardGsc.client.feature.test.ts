@@ -95,3 +95,53 @@ it('keeps known totals during refresh and explains a failed comparison', async (
   await nextTick()
   expect(host.querySelectorAll('.ui-skeleton').length).toBeGreaterThan(0)
 })
+
+it('formats hero position to 1dp, guards zero-impression position/CTR with dashes, and emits unit-honest colored deltas', async () => {
+  vi.stubGlobal('onMounted', onMounted)
+  vi.stubGlobal('useId', useId)
+  vi.stubGlobal('useProDevSkeleton', () => ref(false))
+  vi.stubGlobal('useProHumanFriendlyNumber', (value: number) => String(value))
+  const trendProps: Array<Record<string, unknown>> = []
+  const period = { clicks: 42, impressions: 1000, ctr: 0.042, position: 3.4 }
+  const prevPeriod = { clicks: 38, impressions: 1000, ctr: 0.038, position: 5.7 }
+  const props = ref({
+    dates: [{ date: '2026-10-23', ...period }],
+    prevDates: [{ date: '2026-10-22', ...prevPeriod }],
+    period,
+    prevPeriod: prevPeriod as typeof prevPeriod | null,
+    loading: false,
+    columns: ['ctr', 'position'],
+    showButtons: true,
+  })
+  app = createApp({ setup: () => () => h(ProCardGsc, props.value) })
+  Object.assign(app.config.globalProperties, { gscMetricColors, useProHumanFriendlyNumber: (value: number) => String(value) })
+  const pass = defineComponent({ setup: (_, { slots }) => () => h('div', slots.default?.()) })
+  for (const name of ['UiPopover', 'ClientOnly', 'UiSparkline', 'UiSkeleton', 'UiChartFrame', 'UiChartSkeleton', 'UiEmptyState', 'UiSyncDot', 'UIcon', 'UiIcon', 'ProFavicon'])
+    app.component(name, pass)
+  app.component('UiTrend', defineComponent({
+    inheritAttrs: false,
+    setup(_, { attrs }) {
+      trendProps.push({ ...attrs })
+      return () => h('span', { class: 'mock-trend' })
+    },
+  }))
+  const host = document.createElement('div')
+  app.mount(host)
+  await nextTick()
+
+  expect(host.textContent).toContain('3.4')
+  expect(host.textContent).toContain('4.2%')
+  expect(trendProps.some(p => p.colored === '' || p.colored === true)).toBe(true)
+  expect(trendProps.some(p => (p.delta as { _tag?: string } | undefined)?._tag === 'positions')).toBe(true)
+  expect(trendProps.some(p => (p.delta as { _tag?: string } | undefined)?._tag === 'points')).toBe(true)
+
+  // Zero-impression period must render dashes instead of 0 / 0.0%
+  props.value = {
+    ...props.value,
+    period: { clicks: 0, impressions: 0, ctr: 0, position: 0 },
+    prevPeriod: null,
+  }
+  await nextTick()
+  expect(host.textContent).not.toContain('0.0%')
+  expect(host.textContent).toContain('—')
+})
