@@ -88,6 +88,14 @@ export const proSiteFeatureManifest = {
     route: `${SITE_ROOT}/search-console/countries`,
     integration: 'gsc-connected',
   },
+  'search-console.generative-ai': {
+    label: 'Generative AI',
+    icon: 'i-lucide-sparkles',
+    group: 'search',
+    order: 18,
+    route: `${SITE_ROOT}/search-console/generative-ai`,
+    integration: 'gsc-connected',
+  },
 
   // ── Indexing ──
   'indexing': {

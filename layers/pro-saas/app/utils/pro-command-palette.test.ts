@@ -36,6 +36,7 @@ describe('proSitePalettePages', () => {
       ['nuxt.com: Search Console: Queries', '/pro/dashboard/sites/s_abc/search-console/queries'],
       ['nuxt.com: Search Console: Pages', '/pro/dashboard/sites/s_abc/search-console/pages'],
       ['nuxt.com: Search Console: Countries', '/pro/dashboard/sites/s_abc/search-console/countries'],
+      ['nuxt.com: Search Console: Generative AI', '/pro/dashboard/sites/s_abc/search-console/generative-ai'],
       ['nuxt.com: Indexing', '/pro/dashboard/sites/s_abc/indexing'],
       ['nuxt.com: Indexing: Submissions', '/pro/dashboard/sites/s_abc/indexing/submissions'],
       ['nuxt.com: Indexing: Submit to Google', '/pro/dashboard/sites/s_abc/indexing/submit'],

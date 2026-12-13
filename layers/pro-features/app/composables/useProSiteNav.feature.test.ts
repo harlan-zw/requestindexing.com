@@ -27,7 +27,7 @@ describe('useProSiteNav', () => {
     const { sections, footerLinks } = nav()
 
     expect(sections.value.map(section => section.label)).toEqual(['Search Console', 'Indexing'])
-    expect(labelsOf(sections.value[0]!)).toEqual(['Overview', 'Queries', 'Pages', 'Countries'])
+    expect(labelsOf(sections.value[0]!)).toEqual(['Overview', 'Queries', 'Pages', 'Countries', 'Generative AI'])
     expect(labelsOf(sections.value[1]!)).toEqual(['Overview', 'Submissions', 'Recovery', 'Sitemaps', 'URLs', 'Watched URLs'])
     expect(footerLinks.value.map(link => link.label)).toEqual(['Site settings'])
   })
@@ -42,6 +42,7 @@ describe('useProSiteNav', () => {
       `/pro/dashboard/sites/${SITE}/search-console/queries`,
       `/pro/dashboard/sites/${SITE}/search-console/pages`,
       `/pro/dashboard/sites/${SITE}/search-console/countries`,
+      `/pro/dashboard/sites/${SITE}/search-console/generative-ai`,
     ])
   })
 
