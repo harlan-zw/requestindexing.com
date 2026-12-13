@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { useGscdumpClient } from '../layers/pro-gsc/server/utils/gscdump-client'
 import { assertRegisteredGscSiteScope } from '../layers/pro-gsc/server/utils/registered-site-scope'
 import { defineProApiHandler } from '../layers/pro-saas/server/utils/handler'
+import { logger } from '../shared/server/logger'
 
 vi.mock('../layers/pro-saas/server/utils/get-caller', () => ({
   getCaller: vi.fn(),
@@ -164,13 +165,126 @@ describe('registered host identity Sentry dedupe', () => {
     expect(captureMessage).not.toHaveBeenCalled()
   })
 
-  it('reports a refused identity read once, with the engine reason', async () => {
+  // Normal onboarding window (~31 s after a new Site connects): gscdump
+  // answers 503 `catalog-pending` while the Team catalog settles. Propagate the
+  // retryable 503 and warn locally without filing a Sentry issue from either
+  // the log sink or the Nitro/Cloudflare error hooks.
+  it('propagates 503 catalog-pending with a warning and zero Sentry captures', async () => {
+    captureException.mockClear()
+    captureMessage.mockClear()
+    nitroErrorHookCapture.mockClear()
+    cloudflareErrorHookCapture.mockClear()
+    vi.stubGlobal('useRuntimeConfig', () => ({ gscdump: { apiKey: 'gsd_test', apiUrl: 'https://gscdump.test/api' } }))
+    vi.stubGlobal('fetch', async () => catalogPending())
+    const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    const linkedSites = [{ localSiteId: 'local', domain: 'example.com', property: 'sc-domain:example.com', principalIds: ['u_owner'], upstreamTeamId: null }]
+    const gscdump = useGscdumpClient({ attempts: 1 })
+    const handler = defineProApiHandler(() => assertRegisteredGscSiteScope('s_engine', linkedSites, id => gscdump.getRegisteredHostIdentity(id)))
+
+    const thrown = await handler(makeEvent()).catch((e: unknown) => e)
+
+    expect(thrown).toMatchObject({
+      statusCode: 503,
+      statusMessage: 'gsc_site_scope_unavailable',
+      data: {
+        retryable: true,
+        retryAfterSeconds: 120,
+        details: { reason: 'catalog-pending', retryAfterSeconds: 120 },
+      },
+    })
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    await sentryCaptureErrorHook(thrown)
+    cloudflareNitroErrorHook(thrown)
+    expect(nitroErrorHookCapture).not.toHaveBeenCalled()
+    expect(cloudflareErrorHookCapture).not.toHaveBeenCalled()
+    expect(captureException).not.toHaveBeenCalled()
+    expect(captureMessage).not.toHaveBeenCalled()
+    warnSpy.mockRestore()
+  })
+
+  it('suppresses Sentry for 503 catalog-pending already wrapped as an H3 error', async () => {
+    captureException.mockClear()
+    captureMessage.mockClear()
+    nitroErrorHookCapture.mockClear()
+    cloudflareErrorHookCapture.mockClear()
+    const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+    const linkedSites = [{ localSiteId: 'local', domain: 'example.com', property: 'sc-domain:example.com', principalIds: ['u_owner'], upstreamTeamId: null }]
+    const wrapped = createError({
+      statusCode: 503,
+      data: { code: 'service_unavailable', details: { reason: 'catalog-pending', retryAfterSeconds: 120 } },
+    })
+
+    const thrown = await assertRegisteredGscSiteScope('s_engine', linkedSites, async () => {
+      throw wrapped
+    }).catch((e: unknown) => e)
+
+    expect(thrown).toMatchObject({
+      statusCode: 503,
+      statusMessage: 'gsc_site_scope_unavailable',
+      data: {
+        retryable: true,
+        retryAfterSeconds: 120,
+        details: { reason: 'catalog-pending', retryAfterSeconds: 120 },
+      },
+    })
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    await sentryCaptureErrorHook(thrown)
+    cloudflareNitroErrorHook(thrown)
+    expect(nitroErrorHookCapture).not.toHaveBeenCalled()
+    expect(cloudflareErrorHookCapture).not.toHaveBeenCalled()
+    expect(captureException).not.toHaveBeenCalled()
+    expect(captureMessage).not.toHaveBeenCalled()
+    warnSpy.mockRestore()
+  })
+
+  it.each([
+    {
+      label: '503 catalog-unavailable',
+      status: 503,
+      code: 'service_unavailable',
+      details: { reason: 'catalog-unavailable' },
+      retryable: true,
+      expectedReason: 'catalog-unavailable',
+    },
+    {
+      label: 'bare 503 outage without reason',
+      status: 503,
+      code: 'service_unavailable',
+      details: {},
+      retryable: true,
+      expectedReason: undefined,
+    },
+    {
+      label: '500 upstream error',
+      status: 500,
+      code: 'internal_error',
+      details: {},
+      retryable: false,
+      expectedReason: undefined,
+    },
+    {
+      label: '401 unauthorized error',
+      status: 401,
+      code: 'unauthorized',
+      details: {},
+      retryable: false,
+      expectedReason: undefined,
+    },
+  ])('reports an unexpected $label identity failure to Sentry once', async ({ status, code, details, retryable, expectedReason }) => {
     captureException.mockClear()
     scopeSpies.setContext.mockClear()
     nitroErrorHookCapture.mockClear()
     cloudflareErrorHookCapture.mockClear()
     vi.stubGlobal('useRuntimeConfig', () => ({ gscdump: { apiKey: 'gsd_test', apiUrl: 'https://gscdump.test/api' } }))
-    vi.stubGlobal('fetch', async () => catalogPending())
+    vi.stubGlobal('fetch', async () => Response.json({
+      error: {
+        code,
+        message: 'Registered host identity is unavailable.',
+        requestId: 'req_upstream_failure',
+        retryable,
+        details,
+      },
+    }, { status }))
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const linkedSites = [{ localSiteId: 'local', domain: 'example.com', property: 'sc-domain:example.com', principalIds: ['u_owner'], upstreamTeamId: null }]
     const gscdump = useGscdumpClient({ attempts: 1 })
@@ -185,11 +299,11 @@ describe('registered host identity Sentry dedupe', () => {
     expect(captureException).toHaveBeenCalledTimes(1)
     expect(scopeSpies.setContext).toHaveBeenCalledWith('ctx', {
       gscdumpSiteId: 's_engine',
-      status: 503,
-      code: 'service_unavailable',
-      reason: 'catalog-pending',
-      retryable: true,
-      requestId: 'req_catalog_pending',
+      status,
+      code,
+      reason: expectedReason,
+      retryable,
+      requestId: 'req_upstream_failure',
     })
   })
 

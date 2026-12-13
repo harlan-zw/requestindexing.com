@@ -3,8 +3,9 @@ import { eq, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { createError } from 'h3'
 import { logWarn } from '~~/shared/logging'
+import { logger } from '~~/shared/server/logger'
 import { sites, teamMemberships, teams, users } from '#layers/pro-saas/server/database'
-import { attachCapturedCause } from '#layers/pro-saas/server/utils/sentry-captured'
+import { attachCapturedCause, suppressSentryCapture } from '#layers/pro-saas/server/utils/sentry-captured'
 import { refusalFromError } from '../../shared/entitlement-refusal'
 import { registeredHost } from '../../shared/registered-site-host'
 
@@ -38,6 +39,37 @@ function heldSiteError(error: unknown) {
     statusMessage: 'gsc_site_held',
     data: { code: 'gsc_site_held', hold: refusal.hold, details: refusal },
   })
+}
+
+/**
+ * Expected onboarding window while a new Team catalog waits for its first read
+ * cutover (gscdump ADR-0051). `registered-host` answers 503 `catalog-pending`
+ * with a `retryAfterSeconds` hint; it is retryable, not an outage.
+ */
+function catalogPendingDetails(error: unknown): { retryAfterSeconds?: number } | null {
+  if (isGscdumpV1Error(error)) {
+    if (error.status !== 503 || error.details?.reason !== 'catalog-pending')
+      return null
+    const retryAfterSeconds = typeof error.details.retryAfterSeconds === 'number'
+      ? error.details.retryAfterSeconds
+      : undefined
+    return retryAfterSeconds === undefined ? {} : { retryAfterSeconds }
+  }
+  if (typeof error === 'object' && error !== null) {
+    const record = error as { status?: unknown, statusCode?: unknown, data?: unknown, cause?: unknown }
+    if (isGscdumpV1Error(record.cause))
+      return catalogPendingDetails(record.cause)
+    const status = record.statusCode ?? record.status
+    const data = typeof record.data === 'object' && record.data !== null ? record.data as { details?: unknown } : null
+    const details = typeof data?.details === 'object' && data.details !== null ? data.details as { reason?: unknown, retryAfterSeconds?: unknown } : null
+    if (status === 503 && details?.reason === 'catalog-pending') {
+      const retryAfterSeconds = typeof details.retryAfterSeconds === 'number'
+        ? details.retryAfterSeconds
+        : undefined
+      return retryAfterSeconds === undefined ? {} : { retryAfterSeconds }
+    }
+  }
+  return null
 }
 
 /** Current Team memberships establish account scope without remote lifecycle fanout. */
@@ -105,6 +137,27 @@ export async function assertRegisteredGscSiteScope(
     const held = heldSiteError(error)
     if (held)
       throw held
+    const pending = catalogPendingDetails(error)
+    if (pending) {
+      logger.warn('[gscdump site_access] catalog still pending; returning retryable 503', {
+        gscdumpSiteId: siteId,
+        ...engineRefusal(error),
+        ...(pending.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: pending.retryAfterSeconds }),
+      })
+      const responseError = createError({
+        statusCode: 503,
+        statusMessage: 'gsc_site_scope_unavailable',
+        data: {
+          retryable: true,
+          ...(pending.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: pending.retryAfterSeconds }),
+          details: {
+            reason: 'catalog-pending',
+            ...(pending.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: pending.retryAfterSeconds }),
+          },
+        },
+      })
+      throw suppressSentryCapture(responseError, error)
+    }
     logWarn('gscdump.site_access.read_failed', error, { gscdumpSiteId: siteId, ...engineRefusal(error) })
     const responseError = createError({ statusCode: 503, statusMessage: 'gsc_site_scope_unavailable' })
     throw attachCapturedCause(responseError, error)
