@@ -22,6 +22,27 @@ export function queryStringValue(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
+type QueryPatch = Record<string, string | undefined>
+const pendingQueries = new WeakMap<ReturnType<typeof useRoute>, { query: QueryPatch, done: Promise<void> }>()
+
+/** Merge filter changes from one action before replacing the URL. */
+export function writeProFilterQuery(route: ReturnType<typeof useRoute>, patch: QueryPatch): Promise<void> {
+  const pending = pendingQueries.get(route)
+  if (pending) {
+    Object.assign(pending.query, patch)
+    return pending.done
+  }
+  const query = { ...patch }
+  const path = route.fullPath
+  const done = nextTick().then(async () => {
+    pendingQueries.delete(route)
+    if (route.fullPath === path)
+      await navigateTo({ query: { ...route.query, ...query }, hash: route.hash }, { replace: true })
+  })
+  pendingQueries.set(route, { query, done })
+  return done
+}
+
 export function useProUrlSyncedFilter<T extends string | number>(
   queryKey: string,
   storageKey: string,
@@ -86,8 +107,7 @@ export function useProUrlSyncedFilter<T extends string | number>(
     if (skipUrlSync)
       return
     const isDefault = clean === defaultValue
-    const newQuery = { ...route.query, [queryKey]: isDefault ? undefined : toStr(clean) }
-    navigateTo({ query: newQuery }, { replace: true })
+    return writeProFilterQuery(route, { [queryKey]: isDefault ? undefined : toStr(clean) })
   })
 
   return value

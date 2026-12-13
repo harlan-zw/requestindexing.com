@@ -11,7 +11,7 @@ definePageMeta({
 })
 
 const { site, siteId, siteStatus, gscdumpSiteId, isNotConnected } = useSite('Generative AI')
-const { period, searchType } = useProGscFilters()
+const { period, searchType, country, device } = useProGscFilters()
 const siteHost = computed(() => {
   const current = site.value
   return current
@@ -41,6 +41,8 @@ const siteHost = computed(() => {
     v-else
     v-model:period="period"
     v-model:search-type="searchType"
+    v-model:country="country"
+    v-model:device="device"
     :site-id="siteId"
     :site-host="siteHost"
     :gscdump-site-id="gscdumpSiteId ?? undefined"
