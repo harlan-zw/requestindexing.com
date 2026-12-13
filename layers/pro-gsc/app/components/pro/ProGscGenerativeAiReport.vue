@@ -146,15 +146,16 @@ function clearFilters(includePage = false) {
 const selection = computed(() => ({ period: period.value, searchType: searchType.value, page: page.value }))
 const range = computed(() => {
   const requested = periodToDateRange(selection.value.period, true)
-  const stableEnd = getGscUnstableCutoffDate()
+  const latestDate = getGscUnstableCutoffDate()
   const start = requested.start < GENERATIVE_AI_FIRST_DATE ? GENERATIVE_AI_FIRST_DATE : requested.start
-  const end = requested.end > stableEnd ? stableEnd : requested.end
+  const end = requested.end > latestDate ? latestDate : requested.end
   if (start > end)
     return null
   return start === requested.start && end === requested.end
     ? requested
     : periodToDateRange(`custom:${start}:${end}`, true)
 })
+const zoom = shallowRef<{ from: Period, to: Period }>()
 const datePickerPeriod = computed<Period>({
   get: (): Period => {
     if (!range.value)
@@ -164,7 +165,10 @@ const datePickerPeriod = computed<Period>({
       ? period.value
       : `custom:${range.value.start}:${range.value.end}`
   },
-  set: (value) => { period.value = value },
+  set: (value) => {
+    zoom.value = undefined
+    period.value = value
+  },
 })
 const firstDate = formatReportingDay(GENERATIVE_AI_FIRST_DATE, { dateStyle: 'long' })
 
@@ -299,10 +303,10 @@ function tableColumns(dimension: Dimension): UiTableColumn<ReportRow>[] {
     { accessorKey: 'ctr', header: 'CTR', numeric: true, cell: ({ row }) => fmtGscMetric(row.original.ctr, 'ctr') },
   ]
 }
-const zoom = shallowRef<{ from: Period, to: Period }>()
 const canResetZoom = computed(() => zoom.value?.to === period.value)
-const { wrapRef: chartWrap, onPointerDown, dragRange, selectionLeft, selectionWidth } = useChartBrush({
-  dates: () => calendarChartRows(chartRows.value, range.value ?? undefined).map(row => row.date),
+const chartDates = computed(() => calendarChartRows(chartRows.value, range.value ?? undefined).map(row => row.date))
+const { wrapRef: chartWrap, onPointerDown, dragRange, selectionLeft, selectionWidth, cancel: cancelBrush } = useChartBrush({
+  dates: chartDates,
   onCommit: ({ startDate, endDate }) => {
     if (startDate === range.value?.start && endDate === range.value?.end)
       return
@@ -312,6 +316,8 @@ const { wrapRef: chartWrap, onPointerDown, dragRange, selectionLeft, selectionWi
   },
 })
 
+watch(chartDates, cancelBrush)
+
 function resetZoom() {
   if (zoom.value)
     period.value = zoom.value.from
@@ -319,7 +325,7 @@ function resetZoom() {
 }
 
 function startBrush(event: PointerEvent) {
-  if (event.pointerType !== 'touch' && event.target instanceof Element && event.target.closest('svg'))
+  if (event.target instanceof Element && event.target.closest('svg'))
     onPointerDown(event)
 }
 </script>
@@ -339,6 +345,7 @@ function startBrush(event: PointerEvent) {
           compare-mode="none"
           :stable-data="true"
           :date-range="range ?? undefined"
+          :date-bounds="{ start: GENERATIVE_AI_FIRST_DATE, end: getGscUnstableCutoffDate() }"
           :show-compare="false"
           :show-stable="false"
         />
@@ -418,7 +425,7 @@ function startBrush(event: PointerEvent) {
           </template>
           <UiMetricsRow :items="metrics" />
         </UiWidgetState>
-        <div ref="chartWrap" class="relative" @pointerdown="startBrush">
+        <div ref="chartWrap" class="relative select-none touch-pan-y touch-pinch-zoom" @pointerdown="startBrush">
           <ProGraphGsc
             :value="chartRows"
             :date-range="range"
