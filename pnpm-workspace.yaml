@@ -12,12 +12,12 @@ minimumReleaseAgeExclude:
   - nitropack@2.14.0
   - '@vercel/nft@1.11.12'
   - '@harlan-zw/comark-content@0.2.3'
-  - '@harlan-zw/nuxt-checkin@0.4.1'
+  - '@harlan-zw/nuxt-checkin@0.4.2'
   - '@harlan-zw/nuxt-domain-events@0.2.1'
   - '@harlan-zw/nuxt-use-query@0.3.4'
   - '@harlan-zw/nuxt-wide-events@0.2.1'
   - '@harlan-zw/nuxt-dx@0.3.0'
-  - '@harlan-zw/nuxt-sentry@0.3.2'
+  - '@harlan-zw/nuxt-sentry@0.3.3'
   - '@gscdump/sdk@8.7.1'
   - '@gscdump/contracts@8.7.1'
   - '@gscdump/engine@8.7.1'
@@ -148,11 +148,11 @@ catalog:
   '@gscdump/engine': 8.7.1
   '@gscdump/sdk': 8.7.1
   '@harlan-zw/comark-content': 0.2.3
-  '@harlan-zw/nuxt-checkin': 0.4.1
+  '@harlan-zw/nuxt-checkin': 0.4.2
   '@harlan-zw/nuxt-cloudflare': 0.6.1
   '@harlan-zw/nuxt-domain-events': 0.2.1
   '@harlan-zw/nuxt-dx': 0.3.0
-  '@harlan-zw/nuxt-sentry': 0.3.2
+  '@harlan-zw/nuxt-sentry': 0.3.3
   '@harlan-zw/nuxt-use-query': 0.3.4
   '@harlan-zw/nuxt-wide-events': 0.2.1
   '@iconify-json/carbon': ^1.2.28
