@@ -31,6 +31,22 @@ export default defineNitroPlugin(() => {
 
   addLogSink((entry) => {
     withScope((scope) => {
+      if (entry.name === 'google.gsc_connection_failed') {
+        const reason = String(entry.ctx?.reason ?? 'unknown')
+        // Sentry enriches messages with the request and breadcrumbs. Keep only
+        // the alert fields so the OAuth response never travels with the event.
+        scope.addEventProcessor(({ event_id, timestamp, platform, environment, release, level, message, fingerprint }) => ({
+          event_id,
+          timestamp,
+          platform,
+          environment,
+          release,
+          level,
+          message,
+          fingerprint,
+          tags: { 'log.name': entry.name, reason },
+        }))
+      }
       scope.setTag('log.name', entry.name)
       scope.setTag('log.level', entry.level)
       scope.setContext('catalog', { description: entry.description })

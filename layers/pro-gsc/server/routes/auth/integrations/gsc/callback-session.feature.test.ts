@@ -54,7 +54,7 @@ describe('search Console callback session boundary', () => {
   afterEach(() => removeLogSink(alert))
 
   it.each([
-    [{ state: 'old', code: 'private' }, 'state_expired'],
+    [{ state: 'expected', error: 'superseded' }, 'provider'],
     [{ state: 'expected', error: 'invalid_scope' }, 'provider'],
   ])('reports failed connections without including Google data', async (query, reason) => {
     state.session = { user: { id: 42 }, secure: pending }
@@ -70,10 +70,7 @@ describe('search Console callback session boundary', () => {
   it('returns a browser-readable legacy state as failed, before token exchange, and records nothing', async () => {
     state.session = { user: { id: 42 }, googleOauthState: 'expected' }
     expect(await callback(event)).toBe('/pro/dashboard?error=gsc_connect_failed')
-    expect(alert).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      name: 'google.gsc_connection_failed',
-      ctx: { reason: 'session_expired' },
-    }))
+    expect(alert).not.toHaveBeenCalled()
     expect(state.exchange).not.toHaveBeenCalled()
     expect(state.record).not.toHaveBeenCalled()
   })
@@ -82,6 +79,7 @@ describe('search Console callback session boundary', () => {
     state.query = { code: 'code', state: 'older-tab' }
     state.session = { user: { id: 42 }, secure: pending }
     expect(await callback(event)).toBe('/pro/dashboard/onboarding?step=connect&error=gsc_connect_failed')
+    expect(alert).not.toHaveBeenCalled()
     expect(state.setUserSession).not.toHaveBeenCalled()
     expect(state.replaceUserSession).not.toHaveBeenCalled()
     expect(state.record).not.toHaveBeenCalled()

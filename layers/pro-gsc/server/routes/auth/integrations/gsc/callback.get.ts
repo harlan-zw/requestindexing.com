@@ -45,11 +45,8 @@ export default defineEventHandler(async (event) => {
   // The connect route already parsed `returnTo`; the session is still
   // untrusted storage.
   const accountPublicId = session.secure?.accountPublicId
-  if (!accountPublicId) {
-    if (error !== 'access_denied')
-      logError('google.gsc_connection_failed', null, { reason: 'session_expired' })
+  if (!accountPublicId)
     return sendRedirect(event, gscCallbackErrorRedirect(null, GSC_CONNECT_FAILED_ERROR))
-  }
   const signInRevision = session.secure?.signInRevision ?? 0
   const pending = await takeGscAttempt(event, state, accountPublicId, signInRevision)
   // A legacy attempt must also belong to a bound sign-in.
@@ -61,14 +58,10 @@ export default defineEventHandler(async (event) => {
   // outcome and end the attempt. Each outcome names the attempt, so a retry
   // records again and the funnel reads the latest.
   async function stop(marker: GscCallbackError, type: 'gsc_connect_cancelled' | 'gsc_connect_failed' | 'gsc_scope_missing', payload?: Record<string, unknown>) {
-    if (type !== 'gsc_connect_cancelled' && payload?.reason !== 'connect_in_progress' && payload?.reason !== 'superseded') {
-      const reason = type === 'gsc_scope_missing' ? 'scope_missing' : payload?.reason
-      // Keep provider errors and callback parameters out of the alert.
-      const stage = typeof reason === 'string' && ['missing_code', 'missing_oauth_config', 'token_exchange', 'scope_unavailable', 'scope_missing', 'refresh_token', 'userinfo', 'credential_write'].includes(reason)
-        ? reason
-        : 'provider'
-      logError('google.gsc_connection_failed', null, { reason: stage })
-    }
+    // The funnel keeps its provider outcome. Only internal stages enter Sentry.
+    const reason = error ? 'provider' : type === 'gsc_scope_missing' ? 'scope_missing' : payload?.reason
+    if (type !== 'gsc_connect_cancelled' && reason !== 'connect_in_progress' && reason !== 'superseded')
+      logError('google.gsc_connection_failed', null, { reason })
     if (attempt)
       event.waitUntil(recordGoogleConnectEvent(useDrizzle(event), userId, type, attempt, payload))
     const target = gscCallbackErrorRedirect(returnTo, marker)
@@ -81,8 +74,8 @@ export default defineEventHandler(async (event) => {
   // button, or a forged request. Do not exchange a token or record a funnel outcome.
   // The session keeps its pending attempt, so the newer tab can still finish.
   if (!pending && !legacy) {
-    if (error !== 'access_denied')
-      logError('google.gsc_connection_failed', null, { reason: 'state_expired' })
+    if (error !== 'access_denied' && attempt)
+      logger.warn('[google auth] callback did not match the pending attempt')
     return sendRedirect(event, gscCallbackErrorRedirect(returnTo, GSC_CONNECT_FAILED_ERROR))
   }
 
