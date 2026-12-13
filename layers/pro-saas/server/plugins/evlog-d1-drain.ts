@@ -66,7 +66,7 @@ export default defineNitroPlugin(() => {
           ctx: toJsonString(entry.ctx),
           requestId: (event?.context as { requestId?: string } | undefined)?.requestId ?? null,
           userId: (entry.ctx?.userId as string | undefined) ?? null,
-          path: (entry.ctx?.path as string | undefined) ?? event?.path ?? null,
+          path: typeof entry.ctx?.path === 'string' ? entry.ctx.path.split('?')[0] : event?.url.pathname ?? null,
         })
       }
       catch (err) {

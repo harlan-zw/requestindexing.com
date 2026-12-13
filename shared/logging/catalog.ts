@@ -48,6 +48,7 @@ export const LOG_CATALOG = {
   'task.batch_item_failed': 'a single item in a cron-task batch raised',
 
   // Auth / probes
+  'google.gsc_connection_failed': 'Google connection failed for Search Console',
   'auth.optional_probe_failed': 'optional plugin/probe lookup failed (no provider, expired session)',
   'auth.email_lookup_failed': 'the provider email lookup failed, so sign-in could not confirm a verified email and refused',
   'auth.account_create_failed': 'account creation during sign-in threw; the user saw "Failed to create account"',
