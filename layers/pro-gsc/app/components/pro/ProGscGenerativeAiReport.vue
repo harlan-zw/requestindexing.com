@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import type { GscSearchType } from '@gscdump/contracts'
 import type { GenerativeAiReportDataV1, GenerativeAiReportQueryV1 } from '@gscdump/contracts/v1'
-import type { Period } from '@gscdump/sdk/period'
+import type { CompareMode, Period } from '@gscdump/sdk/period'
 import type { ActiveFilterItem } from '@nuxtseo/design-system/app/components/element/UiActiveFilters.vue'
 import type { UiTableColumn } from '@nuxtseo/design-system/app/shared/table'
 import { GENERATIVE_AI_FIRST_DATE, GENERATIVE_AI_SEARCH_TYPES } from '@gscdump/contracts/search-types'
 import { generativeAiReportQueryV1Schema } from '@gscdump/contracts/v1'
-import { getGscUnstableCutoffDate, periodToDateRange } from '@gscdump/sdk/period'
-import { GSC_COLUMN_OPTIONS } from '@gscdump/sdk/period-presets'
+import { compareRange, getGscUnstableCutoffDate, periodToDateRange } from '@gscdump/sdk/period'
+import { COMPARE_OPTIONS, GSC_COLUMN_OPTIONS } from '@gscdump/sdk/period-presets'
 import { isGscdumpV1Error } from '@gscdump/sdk/v1'
 import UiCtrMetric from '@nuxtseo/design-system/app/components/data/UiCtrMetric.vue'
 import { gscMetricColors } from '@nuxtseo/design-system/app/composables/dataVizColors'
@@ -15,15 +15,18 @@ import { fmtGscMetric, formatGroupedNumber, formatReportingDay } from '@nuxtseo/
 import { useChartBrush } from '@nuxtseo/design-system/app/composables/useChartBrush'
 import { listViewState } from '@nuxtseo/design-system/app/shared/view-state'
 import { countryData } from '@nuxtseo/design-system/app/utils/countries'
+import { deltaComparisonCaption } from '@nuxtseo/design-system/app/utils/metric-delta'
 import { calendarChartRows } from '@nuxtseo/pro-search/shared/compare-align'
 import { useMounted } from '@vueuse/core'
 import { withQuery } from 'ufo'
 import { computed, h, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { resolveFleetTrendCompareAlignment } from '../../../shared/fleet-search-console'
 import { GSC_COLUMN_TOOLTIPS } from '../../../shared/gsc-filter-model'
 import { parseGscdumpError } from '../../composables/_gscdump-error'
 import { useGscdumpQuery } from '../../composables/useProGscdump/_internal'
 import { queryStringValue, writeProFilterQuery } from '../../composables/useProUrlSyncedFilter'
 import { selectedFilterValues } from '../../utils/google-search-slice'
+import { gscMetricDelta } from '../../utils/gsc-delta'
 import ProDateRangePicker from './ProDateRangePicker.vue'
 import ProGraphGsc from './ProGraphGsc.vue'
 import SearchTypePicker from './SearchTypePicker.vue'
@@ -43,6 +46,7 @@ const { siteId, siteHost, gscdumpSiteId } = defineProps<{
   gscdumpSiteId?: string
 }>()
 const period = defineModel<Period>('period', { required: true })
+const compareMode = defineModel<CompareMode>('compareMode', { required: true })
 const selectedSearchType = defineModel<GscSearchType>('searchType', { required: true })
 const country = defineModel<string>('country', { required: true })
 const device = defineModel<string>('device', { required: true })
@@ -145,9 +149,9 @@ function clearFilters(includePage = false) {
 }
 
 const selection = computed(() => ({ period: period.value, searchType: searchType.value, page: page.value }))
+const latestDate = getGscUnstableCutoffDate()
 const range = computed(() => {
   const requested = periodToDateRange(selection.value.period, true)
-  const latestDate = getGscUnstableCutoffDate()
   const start = requested.start < GENERATIVE_AI_FIRST_DATE ? GENERATIVE_AI_FIRST_DATE : requested.start
   const end = requested.end > latestDate ? latestDate : requested.end
   if (start > end)
@@ -172,14 +176,21 @@ const datePickerPeriod = computed<Period>({
   },
 })
 const firstDate = formatReportingDay(GENERATIVE_AI_FIRST_DATE, { dateStyle: 'long' })
+const previousRange = computed(() => {
+  if (!range.value)
+    return null
+  const previous = compareRange(range.value, compareMode.value)
+  return previous && previous.start >= GENERATIVE_AI_FIRST_DATE && previous.end <= latestDate ? previous : null
+})
 
-function readReport(dimension?: Dimension, enabled: () => boolean = () => true) {
+function readReport(dimension?: Dimension, enabled: () => boolean = () => true, window: () => { start: string, end: string } | null = () => range.value) {
   const query = computed(() => {
-    if (!range.value || (hasPageSelection.value && !selection.value.page) || !enabled())
+    const dates = window()
+    if (!dates || (hasPageSelection.value && !selection.value.page) || !enabled())
       return null
     const request = generativeAiReportQueryV1Schema.safeParse({
-      startDate: range.value.start,
-      endDate: range.value.end,
+      startDate: dates.start,
+      endDate: dates.end,
       searchType: selection.value.searchType,
       page: selection.value.page,
       country: countryFilter.value,
@@ -206,6 +217,8 @@ function readReport(dimension?: Dimension, enabled: () => boolean = () => true) 
 
 const totalsQuery = readReport()
 const dateQuery = readReport('date')
+const previousDateQuery = readReport('date', undefined, () => previousRange.value)
+const previousTotalsQuery = readReport(undefined, undefined, () => previousRange.value)
 function isReportRefusal(error: unknown) {
   const cause = error instanceof Error && isGscdumpV1Error(error.cause) ? error.cause : error
   return !parseGscdumpError(cause).retry
@@ -223,12 +236,19 @@ const pageQuery = readReport('page', () => !reportRefused.value && !page.value)
 const countryQuery = readReport('country', () => !reportRefused.value)
 const deviceQuery = readReport('device', () => !reportRefused.value && supportsDevice.value)
 const totals = computed(() => totalsQuery.data.value?.rows[0])
+const previousTotals = computed(() => previousRange.value && totalsQuery.data.value?.responseAggregationType === previousTotalsQuery.data.value?.responseAggregationType
+  ? previousTotalsQuery.data.value?.rows[0]
+  : undefined,
+)
+const compareLabel = computed(() => COMPARE_OPTIONS.find(option => option.value === compareMode.value && option.value !== 'none')?.label)
+const comparison = computed(() => previousTotals.value && range.value ? deltaComparisonCaption(compareMode.value, range.value.days) : undefined)
 const metrics = computed(() => chartMetrics.value.map(option => ({
   key: option.key,
   label: option.label,
   keyColor: gscMetricColors[option.key].color,
   value: totals.value ? fmtGscMetric(totals.value[option.key], option.key) : null,
   loading: totalsQuery.status.value === 'idle' || totalsQuery.status.value === 'pending',
+  delta: gscMetricDelta(option.key, totals.value, previousTotals.value),
 })))
 
 function reportRows(data?: GenerativeAiReportDataV1 | null): ReportRow[] {
@@ -237,7 +257,28 @@ function reportRows(data?: GenerativeAiReportDataV1 | null): ReportRow[] {
 }
 
 const dailyRows = useReportRows(dateQuery)
-const chartRows = computed(() => dailyRows.value?.map(row => ({ ...row, date: row.key, position: null })) ?? [])
+const previousDailyRows = useReportRows(previousDateQuery)
+const chartRows = computed(() => trendRows(dailyRows.value))
+function trendRows(rows?: ReportRow[]) {
+  return rows?.map(row => ({ ...row, date: row.key, position: null })) ?? []
+}
+const previousChartRows = computed(() => previousRange.value && dateQuery.status.value === 'success'
+  && dateQuery.data.value?.responseAggregationType === previousDateQuery.data.value?.responseAggregationType
+  ? trendRows(previousDailyRows.value)
+  : [],
+)
+const plotComparison = computed(() => chartRows.value.length >= 2 && previousChartRows.value.length ? previousChartRows.value : null)
+const comparisonAlignment = computed(() => range.value
+  ? resolveFleetTrendCompareAlignment(compareMode.value, range.value, previousRange.value)
+  : undefined,
+)
+const comparisonError = computed(() => previousRange.value && (previousDateQuery.error.value ?? previousTotalsQuery.error.value))
+const comparisonUnavailable = computed(() => compareMode.value !== 'none' && (!previousRange.value
+  || (dateQuery.status.value === 'success' && previousDateQuery.status.value === 'success' && !previousChartRows.value.length)))
+
+function refreshComparison() {
+  return Promise.all([previousDateQuery.refresh(), previousTotalsQuery.refresh()])
+}
 const chartFailure = computed(() => dateQuery.error.value ? { _tag: 'read-failed' as const, error: dateQuery.error.value } : null)
 const breakdownMetric = computed(() => {
   const first = chartMetrics.value[0]
@@ -351,15 +392,14 @@ function startBrush(event: PointerEvent) {
     :aria-label="page ? `Generative AI report for ${groupLabel('page', page)}` : 'Generative AI report'"
     tabindex="-1"
   >
-    <UiDataToolbar label="Generative AI report filters">
+    <UiDataToolbar label="Generative AI report filters" :compare-label="plotComparison ? compareLabel : undefined" :overflow="!!plotComparison">
       <template #scope>
         <ProDateRangePicker
           v-model:period="datePickerPeriod"
-          compare-mode="none"
+          v-model:compare-mode="compareMode"
           :stable-data="true"
           :date-range="range ?? undefined"
-          :date-bounds="{ start: GENERATIVE_AI_FIRST_DATE, end: getGscUnstableCutoffDate() }"
-          :show-compare="false"
+          :date-bounds="{ start: GENERATIVE_AI_FIRST_DATE, end: latestDate }"
           :show-stable="false"
         />
         <SearchTypePicker
@@ -436,14 +476,16 @@ function startBrush(event: PointerEvent) {
           <template #loading>
             <UiMetricsRow :items="metrics" />
           </template>
-          <UiMetricsRow :items="metrics" />
+          <UiMetricsRow :items="metrics" :comparison="comparison ?? undefined" />
         </UiWidgetState>
         <div ref="chartWrap" class="relative select-none touch-pan-y touch-pinch-zoom" @pointerdown="startBrush">
           <ProGraphGsc
             :value="chartRows"
             :date-range="range"
             :columns="columns"
-            :prev-value="null"
+            :prev-value="plotComparison"
+            :compare-mode="comparisonAlignment?.compareMode"
+            :compare-offset-days="comparisonAlignment?.compareOffsetDays"
             :loading="dateQuery.status.value === 'idle' || dateQuery.status.value === 'pending'"
             :failure="chartFailure"
             reporting-days="gsc-finalized"
@@ -452,6 +494,18 @@ function startBrush(event: PointerEvent) {
           <UiChartBrushOverlay :drag-range="dragRange" :selection-left="selectionLeft" :selection-width="selectionWidth" />
         </div>
         <UiButton v-if="canResetZoom" label="Reset zoom" icon="rotate-ccw" purpose="quiet" size="sm" @click="resetZoom" />
+        <UiWidgetState
+          v-if="comparisonError"
+          status="error"
+          :error="comparisonError"
+          @retry="refreshComparison"
+        />
+        <UiAlert
+          v-else-if="comparisonUnavailable"
+          status="info"
+          title="Comparison unavailable"
+          :description="previousRange ? 'Google returned no comparable data for the comparison period.' : `Choose both periods from ${firstDate} onward.`"
+        />
         <UiDisclosure v-if="dailyRows?.length" v-model:open="expanded.date" label="Daily data">
           <UiTable
             v-if="expanded.date"
