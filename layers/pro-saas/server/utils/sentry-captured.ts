@@ -32,3 +32,15 @@ export function attachCapturedCause<E extends object>(responseError: E, cause: u
   markCapturedBySentry(responseError)
   return responseError
 }
+
+/**
+ * Suppress Sentry capture on a thrown 5xx response error and its cause across
+ * both Cloudflare (`__sentry_captured__` on the error) and Node Nitro
+ * (`__sentry_captured__` on `error.cause`).
+ *
+ * Use for expected retryable 5xx responses (such as gscdump `catalog-pending`
+ * during Site onboarding) that warn locally without filing a Sentry issue.
+ */
+export function suppressSentryCapture<E extends object>(responseError: E, cause: unknown): E {
+  return attachCapturedCause(responseError, cause)
+}
