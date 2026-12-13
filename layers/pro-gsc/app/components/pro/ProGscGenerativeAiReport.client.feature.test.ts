@@ -1,5 +1,6 @@
 import type { GscSearchType } from '@gscdump/contracts'
 import type { GenerativeAiReportDataV1, GenerativeAiReportQueryV1 } from '@gscdump/contracts/v1'
+import type { CompareMode } from '@gscdump/sdk/period'
 import type { ViewState } from '@nuxtseo/design-system/app/shared/view-state'
 import type { PropType } from 'vue'
 import { GscdumpV1Error } from '@gscdump/sdk/v1'
@@ -15,6 +16,7 @@ vi.mock('nuxt/app', () => ({}))
 vi.mock('#layers/pro-gsc/app/composables/useProGscFilters', () => ({
   useProGscFilters: () => ({
     period: shallowRef('custom:2026-11-17:2026-11-21'),
+    compareMode: shallowRef('none'),
     searchType: shallowRef('web'),
     country: shallowRef(''),
     device: shallowRef(''),
@@ -88,13 +90,14 @@ function report(query: GenerativeAiReportQueryV1): GenerativeAiReportDataV1 {
 let app: ReturnType<typeof createApp> | undefined
 const pass = defineComponent({ setup: (_, { slots }) => () => h('div', slots.default?.()) })
 
-function mount(searchType: GscSearchType = 'web', aiPage?: string, country = '', device = '') {
+function mount(searchType: GscSearchType = 'web', aiPage?: string, country = '', device = '', compareMode: CompareMode = 'none') {
   vi.stubGlobal('useRoute', () => ({ query: { aiPage }, hash: '' }))
   return render(createApp(ProGscGenerativeAiReport, {
     siteId: 's_local',
     siteHost: 'example.test',
     gscdumpSiteId: 's_engine',
     period: 'custom:2026-11-17:2026-11-21',
+    compareMode,
     searchType,
     country,
     device,
@@ -141,6 +144,19 @@ afterEach(() => {
   refreshers.clear()
   vi.unstubAllGlobals()
   vi.useRealTimers()
+})
+
+it('compares the preceding finalized days with the same Page, Country, and Device filters', async () => {
+  const page = 'https://example.test/guide'
+  mount('web', page, 'aus', 'MOBILE', 'previous')
+  await vi.waitFor(() => {
+    expect(mock.getSiteGenerativeAiReport).toHaveBeenCalledWith(expect.objectContaining({
+      query: expect.objectContaining({ startDate: '2026-11-12', endDate: '2026-11-16', dimension: 'date', page, country: 'aus', device: 'MOBILE' }),
+    }))
+    expect(mock.getSiteGenerativeAiReport).toHaveBeenCalledWith(expect.objectContaining({
+      query: expect.objectContaining({ startDate: '2026-11-12', endDate: '2026-11-16', limit: 1, page, country: 'aus', device: 'MOBILE' }),
+    }))
+  })
 })
 
 it('keeps each breakdown visible during a chart failure and retry', async () => {
