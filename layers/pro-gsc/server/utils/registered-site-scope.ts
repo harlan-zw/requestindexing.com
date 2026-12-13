@@ -4,7 +4,7 @@ import { alias } from 'drizzle-orm/sqlite-core'
 import { createError } from 'h3'
 import { logWarn } from '~~/shared/logging'
 import { sites, teamMemberships, teams, users } from '#layers/pro-saas/server/database'
-import { markCapturedBySentry } from '#layers/pro-saas/server/utils/sentry-captured'
+import { attachCapturedCause } from '#layers/pro-saas/server/utils/sentry-captured'
 import { refusalFromError } from '../../shared/entitlement-refusal'
 import { registeredHost } from '../../shared/registered-site-host'
 
@@ -107,7 +107,7 @@ export async function assertRegisteredGscSiteScope(
       throw held
     logWarn('gscdump.site_access.read_failed', error, { gscdumpSiteId: siteId, ...engineRefusal(error) })
     const responseError = createError({ statusCode: 503, statusMessage: 'gsc_site_scope_unavailable' })
-    throw Object.assign(responseError, { cause: markCapturedBySentry(error) })
+    throw attachCapturedCause(responseError, error)
   })
   if (!registration)
     return { _tag: 'Absent' }

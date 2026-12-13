@@ -95,6 +95,14 @@ it('does not report a settings read while gscdump provisions the account', async
   expect(reports).toEqual([])
 })
 
+// A stale stored user key fails settings reads on every dashboard focus and interval poll.
+it.each([401, 403])('does not report a settings read rejected with HTTP %i for a stale user credential', async (statusCode) => {
+  upstream.mockRejectedValue(Object.assign(new Error('Invalid API key'), { statusCode }))
+  expect(await loadGscdumpSettings(event, 7, 'stale-key')).toEqual({ browserAnalyzerEnabled: false })
+  expect(put).not.toHaveBeenCalled()
+  expect(reports).toEqual([])
+})
+
 it('reports a settings read that gscdump failed', async () => {
   upstream.mockRejectedValue(Object.assign(new Error('Internal server error'), { statusCode: 500 }))
   expect(await loadGscdumpSettings(event, 7, 'test-key')).toEqual({ browserAnalyzerEnabled: false })

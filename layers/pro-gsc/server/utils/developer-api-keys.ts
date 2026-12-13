@@ -30,9 +30,14 @@ function searchConsoleRequired(): ProError {
   return new ProError('search_console_required')
 }
 
-// Only the two key-specific gscdump errors get their own copy. Every other
-// failure propagates, and the handler reports it as before.
+function isMissingGscdumpUser(error: unknown): boolean {
+  return isGscdumpV1Error(error) && error.code === 'user_not_found'
+}
+
+// Map expected key and stale-user gscdump errors; other failures still propagate.
 function mapApiKeyError(error: unknown): never {
+  if (isMissingGscdumpUser(error))
+    throw searchConsoleRequired()
   if (isGscdumpV1Error(error) && error.code === 'api_key_limit_reached') {
     throw new ProError('conflict', {
       message: `You can have ${DEVELOPER_API_KEY_LIMIT} API keys. Revoke a key, then create a new one.`,
@@ -54,7 +59,13 @@ export async function listDeveloperApiKeys(
 ): Promise<DeveloperApiKeysState> {
   if (!gscdumpUserId)
     return { _tag: 'SearchConsoleRequired' }
-  const response = await client.listUserApiKeys({ params: { userId: gscdumpUserId } }).catch(mapApiKeyError)
+  const response = await client.listUserApiKeys({ params: { userId: gscdumpUserId } }).catch((error: unknown) => {
+    if (isMissingGscdumpUser(error))
+      return null
+    mapApiKeyError(error)
+  })
+  if (!response)
+    return { _tag: 'SearchConsoleRequired' }
   const keys: DeveloperApiKey[] = response.data.keys.map(key => ({
     keyId: key.keyId,
     preview: key.preview,

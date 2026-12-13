@@ -49,6 +49,11 @@ describe('listDeveloperApiKeys', () => {
       keys: [{ keyId: 'ak_01', preview: 'gsd_user_012...cdef', label: 'Laptop', createdAt: 1789516800000, lastUsedAt: null }],
     })
   })
+
+  it('asks for Search Console when gscdump no longer knows the stored user', async () => {
+    const { client } = gscdumpError(404, 'user_not_found')
+    await expect(listDeveloperApiKeys(client, 'u_deleted')).resolves.toEqual({ _tag: 'SearchConsoleRequired' })
+  })
 })
 
 describe('createDeveloperApiKeyBody', () => {
@@ -95,6 +100,13 @@ describe('createDeveloperApiKey', () => {
     })
   })
 
+  it('rejects with search_console_required when gscdump no longer knows the stored user', async () => {
+    const { client } = gscdumpError(404, 'user_not_found')
+    const error = await caught(createDeveloperApiKey(client, 'u_deleted', { label: 'Laptop' }))
+    expect(error).toBeInstanceOf(ProError)
+    expect(error).toMatchObject({ code: 'search_console_required', statusCode: 409 })
+  })
+
   it('lets other gscdump failures propagate unchanged', async () => {
     const { client } = gscdumpError(401, 'unauthorized')
     const error = await caught(createDeveloperApiKey(client, 'u_01', { label: 'Laptop' }))
@@ -121,5 +133,12 @@ describe('revokeDeveloperApiKey', () => {
     const { client } = gscdumpError(404, 'api_key_not_found')
     const error = await caught(revokeDeveloperApiKey(client, 'u_01', 'ak_01'))
     expect(error).toMatchObject({ code: 'not_found', statusCode: 404 })
+  })
+
+  it('rejects with search_console_required when gscdump no longer knows the stored user', async () => {
+    const { client } = gscdumpError(404, 'user_not_found')
+    const error = await caught(revokeDeveloperApiKey(client, 'u_deleted', 'ak_01'))
+    expect(error).toBeInstanceOf(ProError)
+    expect(error).toMatchObject({ code: 'search_console_required', statusCode: 409 })
   })
 })

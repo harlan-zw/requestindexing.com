@@ -42,11 +42,11 @@ vi.stubGlobal('createError', createError)
 
 vi.spyOn(console, 'error').mockImplementation(() => {})
 
-// Mirrors the nitro `error` hook @sentry/nuxt installs
-// (@sentry/nuxt build/module/runtime/hooks/captureErrorHook.js): an H3Error
-// with statusCode >= 500 is auto-captured unless its `cause` already carries
-// Sentry's `__sentry_captured__` marker.
+// Mirrors both Nitro `error` hooks: Cloudflare checks `__sentry_captured__` on
+// the thrown error itself (`@sentry/core` `isAlreadyCaptured`), while
+// `@sentry/nuxt` checks `error.cause`.
 const nitroErrorHookCapture = vi.fn()
+const cloudflareErrorHookCapture = vi.fn()
 async function sentryCaptureErrorHook(error: unknown): Promise<void> {
   if (error instanceof H3Error) {
     if (error.statusCode >= 300 && error.statusCode < 500)
@@ -55,6 +55,13 @@ async function sentryCaptureErrorHook(error: unknown): Promise<void> {
       return
   }
   nitroErrorHookCapture()
+}
+function cloudflareNitroErrorHook(error: unknown): void {
+  if (error instanceof H3Error && error.statusCode >= 300 && error.statusCode < 500)
+    return
+  if (typeof error === 'object' && error !== null && (error as { __sentry_captured__?: boolean }).__sentry_captured__)
+    return
+  cloudflareErrorHookCapture()
 }
 
 beforeAll(async () => {
@@ -72,6 +79,7 @@ describe('unhandled 500 Sentry dedupe', () => {
   it('reports an unhandled 500 to Sentry exactly once, through the log sink', async () => {
     captureException.mockClear()
     nitroErrorHookCapture.mockClear()
+    cloudflareErrorHookCapture.mockClear()
 
     const handler = defineProApiHandler(() => {
       throw new Error('db exploded')
@@ -82,8 +90,10 @@ describe('unhandled 500 Sentry dedupe', () => {
     expect(thrown).toBeInstanceOf(H3Error)
     expect((thrown as H3Error).statusCode).toBe(500)
     await sentryCaptureErrorHook(thrown)
+    cloudflareNitroErrorHook(thrown)
 
     expect(nitroErrorHookCapture).not.toHaveBeenCalled()
+    expect(cloudflareErrorHookCapture).not.toHaveBeenCalled()
     expect(captureException).toHaveBeenCalledTimes(1)
     const [captured] = captureException.mock.calls[0] ?? []
     expect(captured).toMatchObject({ message: 'db exploded' })
@@ -96,6 +106,7 @@ describe('unhandled 500 Sentry dedupe', () => {
     captureException.mockClear()
     captureMessage.mockClear()
     nitroErrorHookCapture.mockClear()
+    cloudflareErrorHookCapture.mockClear()
 
     const handler = defineProApiHandler(() => {
       throw thrownValue
@@ -106,8 +117,10 @@ describe('unhandled 500 Sentry dedupe', () => {
     expect(thrown).toBeInstanceOf(H3Error)
     expect((thrown as H3Error).statusCode).toBe(500)
     await sentryCaptureErrorHook(thrown)
+    cloudflareNitroErrorHook(thrown)
 
     expect(nitroErrorHookCapture).not.toHaveBeenCalled()
+    expect(cloudflareErrorHookCapture).not.toHaveBeenCalled()
     // The sink reports the failure exactly once, via the exception or the
     // message seam; the nitro hook adds no second capture.
     const sinkReports = captureException.mock.calls.length + captureMessage.mock.calls.length
@@ -155,6 +168,7 @@ describe('registered host identity Sentry dedupe', () => {
     captureException.mockClear()
     scopeSpies.setContext.mockClear()
     nitroErrorHookCapture.mockClear()
+    cloudflareErrorHookCapture.mockClear()
     vi.stubGlobal('useRuntimeConfig', () => ({ gscdump: { apiKey: 'gsd_test', apiUrl: 'https://gscdump.test/api' } }))
     vi.stubGlobal('fetch', async () => catalogPending())
     vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -165,7 +179,9 @@ describe('registered host identity Sentry dedupe', () => {
 
     expect(thrown).toMatchObject({ statusCode: 503, statusMessage: 'gsc_site_scope_unavailable' })
     await sentryCaptureErrorHook(thrown)
+    cloudflareNitroErrorHook(thrown)
     expect(nitroErrorHookCapture).not.toHaveBeenCalled()
+    expect(cloudflareErrorHookCapture).not.toHaveBeenCalled()
     expect(captureException).toHaveBeenCalledTimes(1)
     expect(scopeSpies.setContext).toHaveBeenCalledWith('ctx', {
       gscdumpSiteId: 's_engine',

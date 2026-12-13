@@ -14,7 +14,7 @@ import { ProError } from '../../shared/errors'
 import { getCaller, requireCaller } from './get-caller'
 import { requireCurrentTeam } from './require-current-team'
 import { requireSiteAccess } from './require-site-access'
-import { markCapturedBySentry } from './sentry-captured'
+import { attachCapturedCause } from './sentry-captured'
 
 declare module 'h3' {
   interface H3EventContext {
@@ -209,7 +209,6 @@ function createProHandler<O extends ProHandlerOptions, T>(mode: HandlerMode<O, T
         requestId,
         ...(caller ? { userId: caller.user.id, teamId: caller.currentTeamId } : {}),
       })
-      const cause = markCapturedBySentry(e)
       const responseError = createError({
         statusCode: 500,
         statusMessage: 'internal_error',
@@ -219,7 +218,7 @@ function createProHandler<O extends ProHandlerOptions, T>(mode: HandlerMode<O, T
           requestId,
         } satisfies ProErrorEnvelope,
       })
-      throw Object.assign(responseError, { cause })
+      throw attachCapturedCause(responseError, e)
     }
   })
 }
