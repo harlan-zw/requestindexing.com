@@ -3,6 +3,7 @@ import type { UiTableColumn, UiTableFeatures } from '@nuxtseo/design-system/app/
 import type { CellContext } from '@tanstack/vue-table'
 import type { VNodeChild } from 'vue'
 import type { Period } from '../../composables/useGscPeriod'
+import UiCtrMetric from '@nuxtseo/design-system/app/components/data/UiCtrMetric.vue'
 import UiPositionMetric from '@nuxtseo/design-system/app/components/data/UiPositionMetric.vue'
 import { calcTrendPercent, formatNumber } from '@nuxtseo/design-system/app/composables/formatting'
 import { h } from 'vue'
@@ -117,11 +118,15 @@ export function createProGscColumns<T extends GscdumpDataRow = GscdumpDataRow>(h
       enableSorting: true,
       cell: ({ row }: ProGscCell<T>) => {
         const r = row.original
-        return h(UiTableMetricCell, {
+        if (!(r.impressions > 0) || r.ctr == null)
+          return h(UiTableDash)
+        return h(UiCtrMetric, {
           value: r.ctr,
-          display: r.impressions > 0 && r.ctr != null ? `${(r.ctr * 100).toFixed(1)}%` : null,
-          muted: true,
-          align: 'right',
+          previous: (hasPrevData?.() ?? true) ? r.prevCtr : undefined,
+          position: r.position,
+          impressions: r.impressions,
+          previousImpressions: (hasPrevData?.() ?? true) ? r.prevImpressions : undefined,
+          source: 'gsc',
         })
       },
     }
@@ -139,7 +144,13 @@ export function createProGscColumns<T extends GscdumpDataRow = GscdumpDataRow>(h
         const r = row.original
         if (!r.position || r.position < 1)
           return h(UiTableDash)
-        const children = [h(UiPositionMetric, { value: r.position })]
+        const children = [h(UiPositionMetric, {
+          value: r.position,
+          previous: (hasPrevData?.() ?? true) ? r.prevPosition : undefined,
+          impressions: r.impressions,
+          previousImpressions: (hasPrevData?.() ?? true) ? r.prevImpressions : undefined,
+          source: 'gsc',
+        })]
         if (opts?.withTrend && r.prevPosition) {
           const delta = gscRowDelta('position', r)
           if (delta._tag !== 'none')
