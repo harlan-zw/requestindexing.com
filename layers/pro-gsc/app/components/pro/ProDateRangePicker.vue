@@ -89,6 +89,15 @@ function getPeriodShortLabel(period: Period): string {
   return SHORT_CALENDAR_LABELS[period] ?? period
 }
 
+const triggerLabel = computed(() => {
+  const full = getPeriodLabel(period.value)
+  const short = getPeriodShortLabel(period.value)
+  const comparison = showCompare && compareMode.value !== 'none'
+    ? ` vs ${compareMode.value === 'year' ? 'YoY' : 'prev'}`
+    : ''
+  return `Date range: ${full}${comparison}${short === full ? '' : `, ${short}`}`
+})
+
 function selectPeriod(p: Period) {
   period.value = p
   open.value = false
@@ -100,9 +109,7 @@ function selectPeriod(p: Period) {
     <!-- Trigger -->
     <button
       type="button"
-      :aria-label="showCompare && compareMode !== 'none'
-        ? `Date range: ${getPeriodLabel(period)} vs ${compareMode === 'year' ? 'YoY' : 'prev'}`
-        : `Date range: ${getPeriodLabel(period)}`"
+      :aria-label="triggerLabel"
       :aria-expanded="open"
       class="min-h-11 sm:min-h-0 sm:h-8 cursor-pointer inline-flex items-center gap-2 px-2.5 rounded-lg text-xs font-medium transition-colors duration-150 border outline-none focus-visible:ring-2 focus-visible:ring-primary"
       :class="[

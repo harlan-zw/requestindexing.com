@@ -10,7 +10,10 @@ import { getSearchTypeLabel, SEARCH_TYPE_OPTIONS } from '../../composables/usePr
 // here — a synchronous, honest "is a refetch actually happening" flag, not a
 // timer. Without this the trigger gives no feedback at all until the data
 // panels below finally flip their own loading state.
-const { switching = false } = defineProps<{ switching?: boolean }>()
+const { switching = false, allowedTypes } = defineProps<{
+  switching?: boolean
+  allowedTypes?: readonly GscSearchType[]
+}>()
 
 // Compact search-type slice selector for the GSC controls toolbar. Sits next
 // to the DateRangePicker and mirrors its trigger styling. Web is the default;
@@ -25,6 +28,7 @@ function select(value: GscSearchType) {
 }
 
 const activeOption = computed(() => SEARCH_TYPE_OPTIONS.find(o => o.value === searchType.value) ?? SEARCH_TYPE_OPTIONS[0]!)
+const options = computed(() => allowedTypes ? SEARCH_TYPE_OPTIONS.filter(option => allowedTypes.includes(option.value)) : SEARCH_TYPE_OPTIONS)
 </script>
 
 <template>
@@ -59,7 +63,7 @@ const activeOption = computed(() => SEARCH_TYPE_OPTIONS.find(o => o.value === se
           </UiMetricLabel>
         </div>
         <button
-          v-for="opt in SEARCH_TYPE_OPTIONS"
+          v-for="opt in options"
           :key="opt.value"
           type="button"
           :aria-pressed="searchType === opt.value"
