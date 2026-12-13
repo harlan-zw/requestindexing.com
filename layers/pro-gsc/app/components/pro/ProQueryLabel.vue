@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import type { PositionMetricSource } from '@nuxtseo/design-system/app/utils/position-ctr'
 import { vizTextColor } from '@nuxtseo/design-system/app/composables/dataVizColors'
 import { formatNumber, formatReportingDay } from '@nuxtseo/design-system/app/composables/formatting'
 // Ported from nuxtseo.com `layers/pro/gsc/app/components/pro/ProQueryLabel.vue`.
 import { computed, ref, watch } from 'vue'
-import { NuxtLink, UiIcon, UiPopover, UiSkeleton, UiSparkline, UiTooltip } from '#components'
+import { NuxtLink, UiIcon, UiPopover, UiPositionMetric, UiSkeleton, UiSparkline, UiTooltip } from '#components'
 import { POSITION_DISPLAY_THRESHOLD, POSITION_FALL_MIN_IMPRESSIONS, POSITION_FALL_PLACES, positionFall } from '../../../shared/query-display'
 
 interface QueryVariant {
@@ -22,6 +23,9 @@ const {
   position,
   previousPosition,
   impressions,
+  ctr,
+  previousCtr,
+  source = 'gsc',
   positionSeries,
   positionSeriesDates,
   positionSeriesLoading = false,
@@ -39,12 +43,18 @@ const {
   variants?: QueryVariant[] | null
   /** True while the consumer is fetching the breakdown for this row. */
   variantsLoading?: boolean
-  /** Average position, shown as a badge at or better than POSITION_DISPLAY_THRESHOLD. */
+  /** Average position, shown as a pill at or better than POSITION_DISPLAY_THRESHOLD. */
   position?: number | null
-  /** Average position in the comparison period. With `impressions`, drives the falling badge. */
+  /** Average position in the comparison period. With `impressions`, drives the falling signal. */
   previousPosition?: number | null
-  /** Impressions this period. The falling badge's noise floor reads this. */
+  /** Impressions this period. The falling signal's noise floor reads this. */
   impressions?: number | null
+  /** Optional CTR paired inside the position pill hover card. */
+  ctr?: number | null
+  /** Optional previous-period CTR paired inside the position pill hover card. */
+  previousCtr?: number | null
+  /** Data source for position/CTR provenance ('gsc' | 'bing' | 'dataforseo'). */
+  source?: PositionMetricSource
   /**
    * Daily position series for the badge tooltips, resolved lazily by the
    * consumer on `positionOpen`. Leaving it unset omits the chart.
@@ -81,22 +91,18 @@ watch(variantsOpen, (open) => {
     emit('variantOpen', queryCanonical || keyword)
 })
 
-// One rank-quality scale for the badge and the variants table, so the two can
-// never disagree: under 10 strong, under 30 moderate, else weak.
 type PositionBand = 'strong' | 'moderate' | 'weak'
 function positionBand(value: number): PositionBand {
-  if (value < 10)
+  if (value <= 10)
     return 'strong'
-  if (value < 30)
+  if (value <= 20)
     return 'moderate'
   return 'weak'
 }
 
-const positionStyle = computed(() => {
-  if (position == null || position > POSITION_DISPLAY_THRESHOLD)
-    return ''
-  return `position-badge position-badge--${positionBand(position)}`
-})
+const showPositionPill = computed(() =>
+  position != null && position >= 1 && position <= POSITION_DISPLAY_THRESHOLD,
+)
 
 // The rank badge is gated to the top positions, so a query sliding out of them
 // loses its badge at the moment it matters. The falling badge covers that gap:
@@ -226,52 +232,26 @@ function variantPositionClass(value: number): string {
         </div>
       </template>
     </UiPopover>
-    <!-- Position rank. The badge is a rounded average, so the tooltip carries
-         the exact figure and why most rows show no badge. Both badge tooltips
-         open below: the chart arrives after the tooltip opens, and a tooltip
-         above the badge grew down over the pointer and closed itself. -->
+    <!-- Unified position ring pill (shows Position + optional paired CTR on hover). -->
+    <UiPositionMetric
+      v-if="showPositionPill"
+      :value="position"
+      :previous="previousPosition"
+      :impressions="impressions ?? undefined"
+      :ctr="ctr"
+      :previous-ctr="previousCtr"
+      :source="source"
+      :series="positionSeries ?? undefined"
+      :dates="positionSeriesDates ?? undefined"
+      :loading-series="positionSeriesLoading"
+      variant="pill"
+      size="xs"
+      @hover="requestPositionSeries"
+    />
+    <!-- Falling rank. Shown when a query slides past the top-7 pill gate so the
+         drop stays visible after the rank pill hides. -->
     <UiTooltip
-      v-if="position != null && position <= POSITION_DISPLAY_THRESHOLD"
-      trigger-as="child"
-      side="bottom"
-    >
-      <span
-        :class="positionStyle"
-        class="cursor-help"
-        @pointerenter="requestPositionSeries"
-        @focusin="requestPositionSeries"
-      >
-        #{{ Math.round(position) }}
-      </span>
-      <template #text>
-        <div class="font-semibold">
-          Average position {{ position.toFixed(1) }}
-        </div>
-        <div class="text-muted text-xs">
-          Where this query ranked in Google across the selected period, averaged over every impression.
-          Only shown when the average is {{ POSITION_DISPLAY_THRESHOLD }} or better.
-        </div>
-        <UiSkeleton v-if="positionSeriesLoading && !hasPositionSeries" type="block" :style="{ width: `${SPARK_W}px`, height: `${SPARK_H}px` }" />
-        <div v-else-if="hasPositionSeries && positionSeriesSummary" class="space-y-1">
-          <UiSparkline
-            :data="positionSeries!"
-            :width="SPARK_W"
-            :height="SPARK_H"
-            :inverted="true"
-            :stroke-width="1.75"
-            preserve-aspect-ratio="none"
-          />
-          <div class="flex items-baseline justify-between gap-3 text-mini text-dimmed tabular-nums">
-            <span>Daily, {{ positionSeriesSummary.range }}</span>
-            <span>#{{ positionSeriesSummary.from }} → #{{ positionSeriesSummary.to }}</span>
-          </div>
-        </div>
-      </template>
-    </UiTooltip>
-    <!-- Falling rank. A different claim from the badge above, so it takes a
-         different glyph and hue. Not gated by rank on purpose. -->
-    <UiTooltip
-      v-if="fall"
+      v-if="fall && !showPositionPill"
       trigger-as="child"
       side="bottom"
     >
@@ -350,42 +330,22 @@ function variantPositionClass(value: number): string {
   color: var(--ui-text-muted);
 }
 
-/* Neutral for healthy top ranks; semantic colour only for weak or falling ranks. */
+/* Falling badge when a query slides past the top-7 pill gate. */
 .position-badge {
-  --badge-color: var(--ui-text-muted);
-  --badge-bg: var(--ui-bg-muted);
-  --badge-ring: var(--ui-border);
+  --badge-color: var(--ui-error);
   font-size: 10px;
   line-height: 1;
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   padding: 2px 5px;
   border-radius: 4px;
   flex-shrink: 0;
   color: var(--badge-color);
-  background: var(--badge-bg);
-  box-shadow: inset 0 0 0 1px var(--badge-ring);
+  background: color-mix(in srgb, var(--badge-color) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--badge-color) 25%, transparent);
 }
 
-/* Unreachable while the display gate is 7 or better, but the badge stays neutral
-   if that gate moves. */
-.position-badge--moderate {
-  --badge-color: var(--ui-text-muted);
-}
-
-.position-badge--weak {
-  --badge-color: var(--ui-error);
-  --badge-bg: color-mix(in srgb, var(--badge-color) 10%, transparent);
-  --badge-ring: color-mix(in srgb, var(--badge-color) 25%, transparent);
-}
-
-/* Falling: the same box as the rank badge, a different hue and glyph. Warning
-   rather than error, because a slide is something to look at, not something
-   already broken. */
 .position-badge--falling {
-  --badge-color: var(--ui-warning);
-  --badge-bg: color-mix(in srgb, var(--badge-color) 10%, transparent);
-  --badge-ring: color-mix(in srgb, var(--badge-color) 25%, transparent);
   display: inline-flex;
   align-items: center;
   gap: 1px;

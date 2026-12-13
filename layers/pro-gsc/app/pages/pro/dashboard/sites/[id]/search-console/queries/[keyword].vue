@@ -221,7 +221,12 @@ const queriesHref = computed(() => `/pro/dashboard/sites/${siteId.value}/search-
                 Avg position
               </dt>
               <dd class="mt-0.5 flex items-center text-sm">
-                <UiPositionMetric v-if="avgPosition" :value="avgPosition" />
+                <UiPositionMetric
+                  v-if="avgPosition"
+                  :value="avgPosition"
+                  :impressions="totals?.impressions"
+                  source="gsc"
+                />
                 <span v-else class="text-dimmed">—</span>
               </dd>
             </div>
@@ -229,8 +234,15 @@ const queriesHref = computed(() => `/pro/dashboard/sites/${siteId.value}/search-
               <dt class="text-xs text-muted">
                 CTR
               </dt>
-              <dd class="mt-0.5 text-sm tabular-nums">
-                {{ totals?.ctr != null ? `${(totals.ctr * 100).toFixed(1)}%` : '—' }}
+              <dd class="mt-0.5 flex items-center text-sm tabular-nums">
+                <UiCtrMetric
+                  v-if="totals?.ctr != null && (totals?.impressions ?? 0) > 0"
+                  :value="totals.ctr"
+                  :position="avgPosition"
+                  :impressions="totals.impressions"
+                  source="gsc"
+                />
+                <span v-else class="text-dimmed">—</span>
               </dd>
             </div>
             <div class="min-w-0">

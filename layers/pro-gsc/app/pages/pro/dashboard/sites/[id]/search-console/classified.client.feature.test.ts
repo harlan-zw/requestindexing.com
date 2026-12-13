@@ -48,6 +48,7 @@ vi.mock('#components', () => ({
   NuxtLink: defineComponent({ props: ['to'], setup: (p, { slots }) => () => h('a', { href: p.to }, slots.default?.()) }),
   UiTooltip: defineComponent({ setup: (_, { slots }) => () => h('div', slots.default?.()) }),
   UiPopover: defineComponent({ setup: (_, { slots }) => () => h('div', slots.default?.()) }),
+  UiPositionMetric: defineComponent({ emits: ['hover'], setup: (_, { emit }) => () => h('button', { class: 'cursor-help', onPointerenter: () => emit('hover') }) }),
   UiIcon: defineComponent({ render: () => h('span') }),
   UiSkeleton: defineComponent({ render: () => h('span') }),
   UiSparkline: defineComponent({ render: () => h('span') }),
