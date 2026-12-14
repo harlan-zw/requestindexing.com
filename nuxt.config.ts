@@ -383,8 +383,9 @@ export default defineNuxtConfig({
       // in gscdump, after the user last connected Google.
       '30 * * * *': ['reconcile-gscdump-onboarding'],
       // Every 10 minutes, as on nuxtseo.com. Sends the due onboarding drip
-      // steps and advances pending coordinated host switches.
-      '*/10 * * * *': ['email:process-drips', 'reconcile-site-host-switches'],
+      // steps, retries undelivered feedback alerts, and advances pending
+      // coordinated host switches.
+      '*/10 * * * *': ['email:process-drips', 'email:feedback-operator-alerts', 'reconcile-site-host-switches'],
     },
     imports: {
       // See the root `imports` block: the design-system layer turns auto-imports

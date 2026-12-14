@@ -42,6 +42,28 @@ describe('feedback received email', () => {
     expect(email.textBody).toContain('Reporter: User #99')
   })
 
+  it('renders anonymous site feedback without pro intent or reporter fields and strips control chars', () => {
+    const email = renderFeedbackReceivedEmail({
+      feedbackId: 88,
+      source: 'site',
+      path: '/tools/google-indexing-checker\r\nBcc: evil@example.com\u0007',
+      toolId: 'google-indexing-checker',
+      comment: '  Canonical URL was not detected  ',
+      userId: null,
+    })
+
+    expect(email.subject).toBe('Request Indexing site feedback: /tools/google-indexing-checker Bcc: evil@example.com')
+    // eslint-disable-next-line no-control-regex
+    expect(email.subject).not.toMatch(/[\u0000-\u001F\u007F]/)
+    expect(email.replyTo).toBeUndefined()
+    expect(email.textBody).toContain('New Request Indexing site feedback')
+    expect(email.textBody).toContain('Canonical URL was not detected')
+    expect(email.textBody).toContain('Tool: google-indexing-checker')
+    expect(email.textBody).toContain('Feedback ID: #88')
+    expect(email.textBody).not.toContain('Intent:')
+    expect(email.textBody).not.toContain('Reporter:')
+  })
+
   it('sends to the operator and returns tagged outcomes without throwing', async () => {
     const send = vi.fn().mockResolvedValue({ _tag: 'Sent' as const })
     const sent = await sendFeedbackReceivedEmail({ send }, {
