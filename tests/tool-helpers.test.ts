@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { classifyToolFailure } from '../apps/marketing/server/utils/define-tool-handler'
 import { escapeCsvCell } from '../layers/core/app/composables/tools'
-import { parseRateLimitError, toolErrorState } from '../layers/core/app/composables/useRateLimitError'
+import { parseRateLimitError, toolErrorCode, toolErrorState } from '../layers/core/app/composables/useRateLimitError'
 import { parseToolHistory } from '../layers/core/app/composables/useToolHistory'
 
 describe('parseRateLimitError & toolErrorState', () => {
@@ -50,6 +50,14 @@ describe('parseRateLimitError & toolErrorState', () => {
     })
     expect(parsed.rateLimitInfo?.isBudgetExhausted).toBe(true)
     expect(parsed.rateLimitInfo?.isRateLimited).toBe(true)
+    expect(toolErrorCode(parsed)).toBe('free_tool_budget_exhausted')
+  })
+
+  it('derives bounded non-PII error codes for tool feedback context', () => {
+    expect(toolErrorCode(null)).toBeUndefined()
+    expect(toolErrorCode(parseRateLimitError({ statusCode: 429 }))).toBe('rate_limited')
+    expect(toolErrorCode(parseRateLimitError({ statusCode: 503 }))).toBe('http_503')
+    expect(toolErrorCode(parseRateLimitError(new Error('network')))).toBe('request_failed')
   })
 })
 

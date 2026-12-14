@@ -48,6 +48,7 @@ describe('feedback received email', () => {
       source: 'site',
       path: '/tools/google-indexing-checker\r\nBcc: evil@example.com\u0007',
       toolId: 'google-indexing-checker',
+      reason: 'wrong-result\nignored',
       comment: '  Canonical URL was not detected  ',
       userId: null,
     })
@@ -59,6 +60,7 @@ describe('feedback received email', () => {
     expect(email.textBody).toContain('New Request Indexing site feedback')
     expect(email.textBody).toContain('Canonical URL was not detected')
     expect(email.textBody).toContain('Tool: google-indexing-checker')
+    expect(email.textBody).toContain('Reason: wrong-result ignored')
     expect(email.textBody).toContain('Feedback ID: #88')
     expect(email.textBody).not.toContain('Intent:')
     expect(email.textBody).not.toContain('Reporter:')

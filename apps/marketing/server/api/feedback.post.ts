@@ -1,4 +1,3 @@
-import { parseURL } from 'ufo'
 import { sendEmail } from '~~/layers/core/server/utils/email'
 import { logWarn } from '~~/shared/logging'
 import {
@@ -8,14 +7,13 @@ import {
   owedFeedbackOperatorAlert,
 } from '#layers/pro-saas/server/utils/feedback-operator-alert'
 import { checkAnonymousFeedbackRateLimit } from '#layers/pro-saas/server/utils/rate-limit'
-import { PublicCommentFeedbackSchema } from '../utils/public-feedback'
+import { PublicCommentFeedbackSchema, resolveFeedbackPath } from '../utils/public-feedback'
 
 export default defineEventHandler(async (event) => {
   await checkAnonymousFeedbackRateLimit(event, 'comment')
   const body = await readValidatedBody(event, PublicCommentFeedbackSchema.parse)
-  const { comment, context, toolId } = body
-  const referrerPath = parseURL(getHeader(event, 'referer') || '/').pathname || '/'
-  const path = toolId ? `/tools/${toolId}` : referrerPath
+  const { comment, context, toolId, reason } = body
+  const path = resolveFeedbackPath({ toolId, referer: getHeader(event, 'referer') })
 
   const db = useDrizzle(event)
   const now = new Date()
@@ -30,6 +28,7 @@ export default defineEventHandler(async (event) => {
       ...(owesAlert ? { operatorAlert: owedFeedbackOperatorAlert('site', now) } : {}),
       source: toolId ? 'tool-feedback' : 'site-feedback',
       ...(toolId ? { toolId } : {}),
+      ...(reason ? { reason } : {}),
       ...(context ? { context: boundFeedbackContext(context) } : {}),
     },
   }).returning({ id: tables.feedback.feedbackId })

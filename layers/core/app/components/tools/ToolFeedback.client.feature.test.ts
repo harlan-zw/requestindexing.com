@@ -1,4 +1,4 @@
-import type { ThumbsFeedbackResponse } from '@nuxtseo/design-system/shared/contracts/feedback'
+import type { PublicThumbsFeedbackResponse } from '#shared/public-feedback'
 import type { FreeToolId } from '#shared/tool-registry'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, createApp, defineComponent, h, nextTick, reactive, ref, useTemplateRef } from 'vue'
@@ -9,22 +9,37 @@ vi.mock('~~/layers/core/app/utils/app-fetch', () => ({ getAppFetch: () => fetchM
 
 const apps: ReturnType<typeof createApp>[] = []
 
-function mountToolFeedback(initialToolId: FreeToolId) {
+function mountToolFeedback(initialToolId: FreeToolId, context?: Record<string, unknown>) {
   const toolId = ref<FreeToolId>(initialToolId)
   const host = document.createElement('div')
   document.body.appendChild(host)
   const app = createApp(defineComponent({
-    setup: () => () => h(ToolFeedback, { toolId: toolId.value }),
+    setup: () => () => h(ToolFeedback, { toolId: toolId.value, context }),
   }))
   app.component('UiCard', defineComponent({ setup: (_, { slots }) => () => h('section', slots.default?.()) }))
   app.component('UiIcon', defineComponent({ render: () => null }))
   const button = defineComponent({
-    props: ['ariaLabel'],
-    setup: (props, { attrs, slots }) => () => h('button', { ...attrs, 'aria-label': props.ariaLabel ?? attrs['aria-label'] }, slots.default?.()),
+    props: ['ariaLabel', 'ariaPressed', 'disabled', 'type'],
+    setup: (props, { attrs, slots }) => () => h('button', {
+      ...attrs,
+      'type': props.type ?? attrs.type ?? 'button',
+      'disabled': props.disabled ?? attrs.disabled,
+      'aria-label': props.ariaLabel ?? attrs['aria-label'],
+      'aria-pressed': props.ariaPressed !== undefined ? String(props.ariaPressed) : attrs['aria-pressed'],
+    }, slots.default?.()),
   })
   app.component('UButton', button)
   app.component('UiButton', button)
-  app.component('UForm', defineComponent({ setup: (_, { slots }) => () => h('form', slots.default?.()) }))
+  app.component('UForm', defineComponent({
+    props: ['state'],
+    emits: ['submit'],
+    setup: (props, { slots, emit }) => () => h('form', {
+      onSubmit: (e: Event) => {
+        e.preventDefault()
+        emit('submit', { data: { ...(props.state as Record<string, unknown>) } })
+      },
+    }, slots.default?.()),
+  }))
   app.component('UFormField', defineComponent({ setup: (_, { slots }) => () => h('div', slots.default?.()) }))
   app.component('UTextarea', defineComponent({
     props: ['modelValue'],
@@ -91,7 +106,7 @@ describe('tool feedback', () => {
     [2, 'Thanks! 1 other agrees'],
     [5, 'Thanks! 4 others agree'],
   ])('shows the right thumbs-up confirmation when stats.up is %i', async (up, expectedText) => {
-    const response: ThumbsFeedbackResponse = { thumbs: 'up', stats: { up, down: 0 } }
+    const response: PublicThumbsFeedbackResponse = { feedbackId: 10, thumbs: 'up', stats: { up, down: 0 } }
     fetchMock.mockResolvedValueOnce(response)
 
     const { host } = mountToolFeedback('google-indexing-checker')
@@ -105,11 +120,16 @@ describe('tool feedback', () => {
     })
   })
 
-  it('reveals and auto-focuses the comment textarea after clicking Needs work', async () => {
-    const response: ThumbsFeedbackResponse = { thumbs: 'down', stats: { up: 0, down: 1 } }
-    fetchMock.mockResolvedValueOnce(response)
+  it('reveals 1-click reason chips and auto-focuses the comment textarea after clicking Needs work', async () => {
+    const downResponse: PublicThumbsFeedbackResponse = { feedbackId: 42, thumbs: 'down', stats: { up: 0, down: 1 } }
+    const reasonResponse: PublicThumbsFeedbackResponse = { feedbackId: 42, thumbs: 'down', stats: { up: 0, down: 1 } }
+    fetchMock
+      .mockResolvedValueOnce(downResponse)
+      .mockResolvedValueOnce(reasonResponse)
+      .mockResolvedValueOnce({ ok: true })
 
-    const { host } = mountToolFeedback('google-indexing-checker')
+    const context = { hasError: false, durationMs: 320, urlCount: 1 }
+    const { host } = mountToolFeedback('google-indexing-checker', context)
     await nextTick()
 
     findButtonByText(host, 'Needs work').click()
@@ -117,6 +137,46 @@ describe('tool feedback', () => {
       const textarea = host.querySelector<HTMLTextAreaElement>('textarea')
       expect(textarea).not.toBeNull()
       expect(document.activeElement).toBe(textarea)
+    })
+
+    for (const label of ['Wrong result', 'Too slow', 'Failed to load', 'Missing feature']) {
+      const chip = findButtonByText(host, label)
+      expect(chip.getAttribute('aria-pressed')).toBe('false')
+    }
+
+    // Clicking a reason chip immediately persists it on the thumbs-down row.
+    findButtonByText(host, 'Wrong result').click()
+    await vi.waitFor(() => {
+      expect(findButtonByText(host, 'Wrong result').getAttribute('aria-pressed')).toBe('true')
+    })
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/feedback-thumbs', {
+      method: 'POST',
+      body: {
+        thumbs: 'down',
+        toolId: 'google-indexing-checker',
+        feedbackId: 42,
+        reason: 'wrong-result',
+        context,
+      },
+    })
+
+    // Submitting a comment forwards the selected reason alongside the comment.
+    const textarea = host.querySelector<HTMLTextAreaElement>('textarea')!
+    textarea.value = 'This page is indexed in Search Console.'
+    textarea.dispatchEvent(new Event('input'))
+    await nextTick()
+    host.querySelector('form')!.dispatchEvent(new Event('submit'))
+
+    await vi.waitFor(() => {
+      expect(fetchMock).toHaveBeenNthCalledWith(3, '/api/feedback', {
+        method: 'POST',
+        body: {
+          comment: 'This page is indexed in Search Console.',
+          toolId: 'google-indexing-checker',
+          reason: 'wrong-result',
+          context,
+        },
+      })
     })
   })
 })

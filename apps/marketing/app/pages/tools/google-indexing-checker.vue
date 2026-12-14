@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ToolError } from '~~/layers/core/app/composables/useRateLimitError'
 import { extractDomain, trackToolFathomEvent, useLoadingMessages, useToolSeo } from '~~/layers/core/app/composables/tools'
-import { parseRateLimitError } from '~~/layers/core/app/composables/useRateLimitError'
+import { parseRateLimitError, toolErrorCode } from '~~/layers/core/app/composables/useRateLimitError'
 import { useToolHistory } from '~~/layers/core/app/composables/useToolHistory'
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
 
@@ -46,6 +46,7 @@ const route = useRoute()
 const urlInput = ref('')
 const loading = ref(false)
 const error = ref<ToolError | null>(null)
+const durationMs = ref<number | null>(null)
 const result = ref<{
   url: string
   indexed: boolean
@@ -63,15 +64,30 @@ const loadingMessages = useLoadingMessages([
 ])
 
 const checkedDomain = computed(() => result.value ? extractDomain(result.value.url) : undefined)
+const feedbackContext = computed(() => ({
+  hasError: Boolean(error.value),
+  ...(error.value ? { errorCode: toolErrorCode(error.value) } : {}),
+  ...(result.value
+    ? {
+        indexed: result.value.indexed,
+        cached: Boolean(result.value.cached),
+        resultCount: result.value.totalSiteResults ?? (result.value.indexed ? 1 : 0),
+      }
+    : {}),
+  urlCount: 1,
+  ...(durationMs.value !== null ? { durationMs: durationMs.value } : {}),
+}))
 
 function checkIndex() {
   const trimmed = urlInput.value.trim()
   if (!trimmed)
     return
 
+  const startedAt = Date.now()
   loading.value = true
   error.value = null
   result.value = null
+  durationMs.value = null
   loadingMessages.start()
   trackToolFathomEvent('tool:check-index:run')
 
@@ -91,6 +107,7 @@ function checkIndex() {
       error.value = parseRateLimitError(err)
     })
     .finally(() => {
+      durationMs.value = Date.now() - startedAt
       loadingMessages.stop()
       loading.value = false
     })
@@ -211,12 +228,13 @@ onMounted(() => {
           </UiButton>
         </UiCard>
       </div>
-
-      <ToolsToolFeedback
-        tool-id="google-indexing-checker"
-        :context="{ indexed: result.indexed, cached: Boolean(result.cached) }"
-      />
     </div>
+
+    <ToolsToolFeedback
+      v-if="result || error"
+      tool-id="google-indexing-checker"
+      :context="feedbackContext"
+    />
 
     <ToolsToolFaq :faqs="faqs" />
 

@@ -164,6 +164,7 @@ async function deliverAlert(
       comment: row.comment,
       userId: row.userId,
       toolId: readString(metadata, 'toolId'),
+      reason: readString(metadata, 'reason'),
       adminUrl,
     })
     const result = await send({
