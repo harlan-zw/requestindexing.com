@@ -261,17 +261,17 @@ catalogs:
       specifier: 6.1.0
       version: 6.1.0
     '@nuxtseo/design-system':
-      specifier: ^0.1.44
-      version: 0.1.44
+      specifier: ^0.1.45
+      version: 0.1.45
     '@nuxtseo/pro-indexing':
-      specifier: ^0.1.44
-      version: 0.1.44
+      specifier: ^0.1.45
+      version: 0.1.45
     '@nuxtseo/pro-search':
-      specifier: ^0.1.44
-      version: 0.1.44
+      specifier: ^0.1.45
+      version: 0.1.45
     '@nuxtseo/pro-shell':
-      specifier: ^0.1.44
-      version: 0.1.44
+      specifier: ^0.1.45
+      version: 0.1.45
     '@sentry/cloudflare':
       specifier: ^11.20.0
       version: 11.20.0
@@ -541,16 +541,16 @@ importers:
         version: 6.1.0(50a1f0e42b177a0612560cd29009fa33)
       '@nuxtseo/design-system':
         specifier: 'catalog:'
-        version: 0.1.44(f61dc3d7a01bde8dcf358ba53c43a98f)
+        version: 0.1.45(f61dc3d7a01bde8dcf358ba53c43a98f)
       '@nuxtseo/pro-indexing':
         specifier: 'catalog:'
-        version: 0.1.44(4f1b188fceb33ad597321843c438db07)
+        version: 0.1.45(6873b5da9b7bed5ad36efcc3b58a68ce)
       '@nuxtseo/pro-search':
         specifier: 'catalog:'
-        version: 0.1.44(@gscdump/contracts@8.7.1)(@gscdump/sdk@8.7.1(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3)))(@nuxtseo/design-system@0.1.44(f61dc3d7a01bde8dcf358ba53c43a98f))(@vueuse/core@15.0.0(vue@3.5.46(typescript@6.0.3)))(nuxt@4.7.0(ee84ddc6ee4dcbfc393f7fb349071237))(supports-color@10.2.2)(vue@3.5.46(typescript@6.0.3))
+        version: 0.1.45(@gscdump/contracts@8.7.1)(@gscdump/sdk@8.7.1(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3)))(@nuxtseo/design-system@0.1.45(f61dc3d7a01bde8dcf358ba53c43a98f))(@vueuse/core@15.0.0(vue@3.5.46(typescript@6.0.3)))(nuxt@4.7.0(ee84ddc6ee4dcbfc393f7fb349071237))(supports-color@10.2.2)(vue@3.5.46(typescript@6.0.3))
       '@nuxtseo/pro-shell':
         specifier: 'catalog:'
-        version: 0.1.44(5818987525bd622b75d700060b70082f)
+        version: 0.1.45(ca64d677c6c3d416c7b0f79a5df63964)
       '@takumi-rs/core':
         specifier: 'catalog:'
         version: 2.19.0(csstype@3.2.3)
@@ -2999,8 +2999,8 @@ packages:
       zod:
         optional: true
 
-  '@nuxtseo/design-system@0.1.44':
-    resolution: {integrity: sha512-rrUc4QXXDIUoRObmOCxqRfm7tkF3jmdl91cWPvydGD8RayPpPec/nutkJLZ3PxdacK/jGfzaNE3wGsjxPgaS9Q==}
+  '@nuxtseo/design-system@0.1.45':
+    resolution: {integrity: sha512-Wb+ub+JQ+cL+O4K6wXUi7I4yTYVHOnfGI7MUF8mQCIV8VMY5PBtJNxb2shqn6btFFbvqkJcmnp55VjZVa5Ijdw==}
     peerDependencies:
       '@nuxt/scripts': ^1.3.10 || ^2.0.0-beta.14
       '@nuxt/ui': ^4.11.1
@@ -3012,35 +3012,35 @@ packages:
       vue: 3.5.46
       zod: ^4.0.0
 
-  '@nuxtseo/pro-indexing@0.1.44':
-    resolution: {integrity: sha512-znaueD+h0IDB1aOu1JBCz6w/9Jti6fRAK5n6+IYwv1B01tJx7JdlelSZlrftgH1GRChwZbAEXR6cTL65jgbJIg==}
+  '@nuxtseo/pro-indexing@0.1.45':
+    resolution: {integrity: sha512-AW7p6tGUS84C1xpnkX2iiT12CWWtPMJrlP5JsOBDsz9xaKML/SvUL4pEfVhCuVz60405ZzcJapXYz90YQZFuNg==}
     peerDependencies:
       '@gscdump/contracts': ^7.13.0
       '@gscdump/sdk': ^7.28.0
       '@nuxt/ui': ^4.11.1
-      '@nuxtseo/design-system': ^0.1.44
-      '@nuxtseo/pro-shell': ^0.1.44
+      '@nuxtseo/design-system': ^0.1.45
+      '@nuxtseo/pro-shell': ^0.1.45
       '@vueuse/core': ^14.0.0 || ^15.0.0
       gscdump: ^7.27.0
       nuxt: ^4.6.0
       typescript: '>=5.8.0 <7'
       vue: 3.5.46
 
-  '@nuxtseo/pro-search@0.1.44':
-    resolution: {integrity: sha512-q15j6z9kR7QhWQzFtliZ6xctA3GVbWCP00nhQrlACrUQuwIcc3WT+LhTV6jwrU2iy5Rv6zGz3xpj0pQwLrGOzw==}
+  '@nuxtseo/pro-search@0.1.45':
+    resolution: {integrity: sha512-YMXKxtHPDHGtYIiiox1e3w+zbMWhIa2ZUw4UqjmB70ewx1oplsnSzSwx+QT1zSOLjAW1iMKMJ5VZjTqMQ+Ld1g==}
     peerDependencies:
       '@gscdump/contracts': ^7.16.0
       '@gscdump/sdk': ^7.16.0
-      '@nuxtseo/design-system': ^0.1.44
+      '@nuxtseo/design-system': ^0.1.45
       '@vueuse/core': ^14.0.0 || ^15.0.0
       nuxt: ^4.6.0
       vue: 3.5.46
 
-  '@nuxtseo/pro-shell@0.1.44':
-    resolution: {integrity: sha512-Lrt3KtP2KgTtcdkKeAtsv1sbQP0+KPNKpxDI96eHNQTtWt5tTpppjASWFolIbK1iNUK7nQIFXUn6LzJJBit26g==}
+  '@nuxtseo/pro-shell@0.1.45':
+    resolution: {integrity: sha512-3pdEYN3UutLvbUX0Cyd0tehtD1F2eovRPyLbuWZS/MSJKjgmB0tNIgNc7tObHPVa/cr/LXcglhSYLlerBmHiQQ==}
     peerDependencies:
       '@nuxt/ui': ^4.11.1
-      '@nuxtseo/design-system': ^0.1.44
+      '@nuxtseo/design-system': ^0.1.45
       '@vueuse/core': ^14.0.0 || ^15.0.0
       nuxt: ^4.6.0
       typescript: '>=5.8.0 <7'
@@ -13410,7 +13410,7 @@ snapshots:
       - unplugin
       - vue
 
-  '@nuxtseo/design-system@0.1.44(f61dc3d7a01bde8dcf358ba53c43a98f)':
+  '@nuxtseo/design-system@0.1.45(f61dc3d7a01bde8dcf358ba53c43a98f)':
     dependencies:
       '@comark/nuxt': 0.7.0(@nuxt/schema@4.7.0)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nuxt@4.7.0(ee84ddc6ee4dcbfc393f7fb349071237))(oxc-parser@0.151.0)(rangi@2.2.0)(rolldown@1.2.19)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.2.19)(rollup@4.70.2)(vite@8.3.8(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(vue@3.5.46(typescript@6.0.3))
       '@iconify-json/hugeicons': 1.2.35
@@ -13494,13 +13494,13 @@ snapshots:
       - vite
       - webpack
 
-  '@nuxtseo/pro-indexing@0.1.44(4f1b188fceb33ad597321843c438db07)':
+  '@nuxtseo/pro-indexing@0.1.45(6873b5da9b7bed5ad36efcc3b58a68ce)':
     dependencies:
       '@gscdump/contracts': 8.7.1
       '@gscdump/sdk': 8.7.1(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))
       '@nuxt/ui': 4.11.2(patch_hash=5a11ca11a1099df7ea632a9cc9a9b98403b32a0480cdc429df8796f2d6cf6d0b)(@internationalized/date@3.12.4)(@oxc-project/types@0.151.0)(@tiptap/extensions@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))(change-case@5.4.4)(confbox@0.3.1)(db0@0.3.4(drizzle-orm@0.45.3(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)))(dotenv@17.4.2)(embla-carousel@8.6.0)(esbuild@0.28.1)(giget@3.3.1)(ioredis@5.11.1(supports-color@10.2.2))(jiti@2.7.0)(lightningcss@1.33.0)(oxc-parser@0.151.0)(rolldown@1.2.19)(rollup@4.70.2)(tailwindcss@4.3.3)(typescript@6.0.3)(valibot@1.5.0(typescript@6.0.3))(vite@8.3.8(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1))(vue-router@5.5.1(@vue/compiler-sfc@3.5.46)(esbuild@0.28.1)(rolldown@1.2.19)(rollup@4.70.2)(vite@8.3.8(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1))(vue@3.5.46(typescript@6.0.3)))(vue@3.5.46(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
-      '@nuxtseo/design-system': 0.1.44(f61dc3d7a01bde8dcf358ba53c43a98f)
-      '@nuxtseo/pro-shell': 0.1.44(5818987525bd622b75d700060b70082f)
+      '@nuxtseo/design-system': 0.1.45(f61dc3d7a01bde8dcf358ba53c43a98f)
+      '@nuxtseo/pro-shell': 0.1.45(ca64d677c6c3d416c7b0f79a5df63964)
       '@unovis/ts': 1.7.0(supports-color@10.2.2)
       '@unovis/vue': 1.7.0(@unovis/ts@1.7.0(supports-color@10.2.2))(vue@3.5.46(typescript@6.0.3))
       '@vueuse/core': 15.0.0(vue@3.5.46(typescript@6.0.3))
@@ -13511,11 +13511,11 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@nuxtseo/pro-search@0.1.44(@gscdump/contracts@8.7.1)(@gscdump/sdk@8.7.1(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3)))(@nuxtseo/design-system@0.1.44(f61dc3d7a01bde8dcf358ba53c43a98f))(@vueuse/core@15.0.0(vue@3.5.46(typescript@6.0.3)))(nuxt@4.7.0(ee84ddc6ee4dcbfc393f7fb349071237))(supports-color@10.2.2)(vue@3.5.46(typescript@6.0.3))':
+  '@nuxtseo/pro-search@0.1.45(@gscdump/contracts@8.7.1)(@gscdump/sdk@8.7.1(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3)))(@nuxtseo/design-system@0.1.45(f61dc3d7a01bde8dcf358ba53c43a98f))(@vueuse/core@15.0.0(vue@3.5.46(typescript@6.0.3)))(nuxt@4.7.0(ee84ddc6ee4dcbfc393f7fb349071237))(supports-color@10.2.2)(vue@3.5.46(typescript@6.0.3))':
     dependencies:
       '@gscdump/contracts': 8.7.1
       '@gscdump/sdk': 8.7.1(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))
-      '@nuxtseo/design-system': 0.1.44(f61dc3d7a01bde8dcf358ba53c43a98f)
+      '@nuxtseo/design-system': 0.1.45(f61dc3d7a01bde8dcf358ba53c43a98f)
       '@unovis/ts': 1.7.0(supports-color@10.2.2)
       '@unovis/vue': 1.7.0(@unovis/ts@1.7.0(supports-color@10.2.2))(vue@3.5.46(typescript@6.0.3))
       '@vueuse/core': 15.0.0(vue@3.5.46(typescript@6.0.3))
@@ -13524,10 +13524,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@nuxtseo/pro-shell@0.1.44(5818987525bd622b75d700060b70082f)':
+  '@nuxtseo/pro-shell@0.1.45(ca64d677c6c3d416c7b0f79a5df63964)':
     dependencies:
       '@nuxt/ui': 4.11.2(patch_hash=5a11ca11a1099df7ea632a9cc9a9b98403b32a0480cdc429df8796f2d6cf6d0b)(@internationalized/date@3.12.4)(@oxc-project/types@0.151.0)(@tiptap/extensions@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))(change-case@5.4.4)(confbox@0.3.1)(db0@0.3.4(drizzle-orm@0.45.3(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)))(dotenv@17.4.2)(embla-carousel@8.6.0)(esbuild@0.28.1)(giget@3.3.1)(ioredis@5.11.1(supports-color@10.2.2))(jiti@2.7.0)(lightningcss@1.33.0)(oxc-parser@0.151.0)(rolldown@1.2.19)(rollup@4.70.2)(tailwindcss@4.3.3)(typescript@6.0.3)(valibot@1.5.0(typescript@6.0.3))(vite@8.3.8(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1))(vue-router@5.5.1(@vue/compiler-sfc@3.5.46)(esbuild@0.28.1)(rolldown@1.2.19)(rollup@4.70.2)(vite@8.3.8(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1))(vue@3.5.46(typescript@6.0.3)))(vue@3.5.46(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
-      '@nuxtseo/design-system': 0.1.44(f61dc3d7a01bde8dcf358ba53c43a98f)
+      '@nuxtseo/design-system': 0.1.45(f61dc3d7a01bde8dcf358ba53c43a98f)
       '@vueuse/core': 15.0.0(vue@3.5.46(typescript@6.0.3))
       nuxt: 4.7.0(ee84ddc6ee4dcbfc393f7fb349071237)
       typescript: 6.0.3
