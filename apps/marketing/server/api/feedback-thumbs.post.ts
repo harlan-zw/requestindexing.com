@@ -1,6 +1,7 @@
 import type { ThumbsFeedbackResponse } from '@nuxtseo/design-system/shared/contracts/feedback'
 import { sql } from 'drizzle-orm'
 import { parseURL } from 'ufo'
+import { boundFeedbackContext } from '#layers/pro-saas/server/utils/feedback-operator-alert'
 import { checkAnonymousFeedbackRateLimit } from '#layers/pro-saas/server/utils/rate-limit'
 import { PublicThumbsFeedbackSchema } from '../utils/public-feedback'
 
@@ -18,7 +19,7 @@ export default defineEventHandler(async (event): Promise<ThumbsFeedbackResponse>
     metadata: {
       source: toolId ? 'tool-feedback' : 'site-feedback',
       ...(toolId ? { toolId } : {}),
-      ...(context ? { context } : {}),
+      ...(context ? { context: boundFeedbackContext(context) } : {}),
     },
   })
 

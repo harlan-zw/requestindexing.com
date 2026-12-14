@@ -17,11 +17,23 @@ const hidden = useSessionStorage(() => `ri-tool-feedback-hidden:${props.toolId}`
 const thumbStatus = ref<false | 'loading' | 'submitted'>(false)
 const commentStatus = ref<false | 'loading' | 'submitted'>(false)
 const thumbsResponse = ref<ThumbsFeedbackResponse>()
+const otherUpCount = computed(() => Math.max(0, (thumbsResponse.value?.stats.up ?? 0) - 1))
+const commentTextarea = useTemplateRef<{ textareaRef?: HTMLTextAreaElement | null, $el?: Element }>('commentTextarea')
 const toast = useToast()
 
 const state = reactive<Partial<CommentFeedbackSchemaOutput>>({
   comment: undefined,
 })
+
+function focusCommentTextarea() {
+  nextTick(() => {
+    const target = commentTextarea.value?.textareaRef
+      ?? (commentTextarea.value?.$el instanceof HTMLTextAreaElement
+        ? commentTextarea.value.$el
+        : commentTextarea.value?.$el?.querySelector('textarea'))
+    target?.focus()
+  })
+}
 
 function sendThumb(thumbs: 'up' | 'down') {
   thumbStatus.value = 'loading'
@@ -33,6 +45,8 @@ function sendThumb(thumbs: 'up' | 'down') {
       thumbStatus.value = 'submitted'
       thumbsResponse.value = val
       trackToolFathomEvent(`tool:feedback:${thumbs}`)
+      if (val.thumbs === 'down')
+        focusCommentTextarea()
     })
     .catch(() => {
       thumbStatus.value = false
@@ -59,18 +73,28 @@ async function onSubmit(event: FormSubmitEvent<CommentFeedbackSchemaOutput>) {
 
 <template>
   <UiCard v-if="!hidden" class="mt-6">
-    <div class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
+    <div class="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
       <div class="min-w-0">
         <div class="text-sm font-medium text-highlighted">
           Was this result helpful?
         </div>
+        <p class="text-xs text-muted mt-0.5">
+          Your feedback helps us improve
+        </p>
       </div>
 
-      <div class="col-span-2 row-start-2 flex flex-wrap items-center gap-2 sm:col-span-1 sm:col-start-2 sm:row-start-1">
+      <div class="col-span-2 row-start-2 flex flex-wrap items-center gap-3 sm:col-span-1 sm:col-start-2 sm:row-start-1">
         <template v-if="thumbStatus === 'submitted'">
-          <div v-if="thumbsResponse?.thumbs === 'up'" class="flex items-center gap-2 text-primary" role="status" aria-live="polite">
+          <div v-if="thumbsResponse?.thumbs === 'up'" class="flex items-center gap-2 text-success" role="status" aria-live="polite">
             <UiIcon name="thumbs-up" class="size-4" />
-            <span class="text-sm">Thanks for the feedback</span>
+            <span class="text-sm">
+              <template v-if="otherUpCount > 0">
+                Thanks! {{ otherUpCount }} {{ otherUpCount > 1 ? 'others agree' : 'other agrees' }}
+              </template>
+              <template v-else>
+                Thanks for the feedback
+              </template>
+            </span>
           </div>
           <div v-else class="flex items-center gap-2 text-muted" role="status" aria-live="polite">
             <UiIcon name="thumbs-down" class="size-4" />
@@ -119,7 +143,14 @@ async function onSubmit(event: FormSubmitEvent<CommentFeedbackSchemaOutput>) {
     <div v-if="thumbStatus === 'submitted' && thumbsResponse?.thumbs === 'down' && commentStatus !== 'submitted'" class="mt-4 pt-4 border-t border-default">
       <UForm :schema="CommentFeedbackSchema" :state="state" class="space-y-3" :validate-on="['change']" @submit="onSubmit">
         <UFormField label="What could be better?" name="comment">
-          <UTextarea v-model="state.comment" placeholder="Tell us what was missing or confusing…" class="w-full" :rows="2" :maxlength="2000" />
+          <UTextarea
+            ref="commentTextarea"
+            v-model="state.comment"
+            placeholder="Tell us what was missing or confusing…"
+            class="w-full"
+            :rows="2"
+            :maxlength="2000"
+          />
         </UFormField>
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div class="w-full sm:w-fit">

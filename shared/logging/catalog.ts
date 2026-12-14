@@ -16,6 +16,9 @@ export const LOG_CATALOG = {
   'pro_event.record_failed': 'proEvent insert failed during a "first X" milestone',
   'telemetry.insert_failed': 'pro telemetry event insert failed',
   'feedback.record_failed': 'a dashboard feedback report could not be stored; the drawer showed its retry message',
+  'feedback.operator_alert_failed': 'an operator email alert for a feedback report failed to deliver; it stays owed and retries on backoff',
+  'feedback.operator_alert_overdue': 'an operator email alert for a feedback report stayed undelivered past the retry threshold',
+  'feedback.operator_alert_unreadable_rows': 'one or more feedback rows have metadata SQLite cannot parse as JSON and were skipped by the alert sweep',
 
   // gscdump bridge
   'gscdump.unlink.remote_failed': 'gscdump.com API call failed during local unlink/reconcile',

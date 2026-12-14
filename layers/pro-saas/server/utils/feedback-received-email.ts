@@ -7,12 +7,14 @@ export const FEEDBACK_OPERATOR_EMAIL = 'harlan@harlanzw.com'
 
 export interface FeedbackReceivedEmailInput {
   readonly feedbackId: number
+  readonly source?: 'pro' | 'site'
   readonly path: string
+  readonly toolId?: string | null
   readonly intent?: FeedbackIntent | null
   readonly sentiment?: FeedbackSentiment | null
   readonly comment?: string | null
   readonly reporterEmail?: string | null
-  readonly userId: number
+  readonly userId?: number | null
   readonly siteId?: string | null
   readonly viewport?: string | null
   readonly clientErrors?: readonly string[] | null
@@ -24,30 +26,44 @@ export type FeedbackReceivedEmailOutcome
     | { readonly _tag: 'Skipped', readonly reason: 'dev' | 'not_configured', readonly email: string }
     | { readonly _tag: 'Failed', readonly message: string }
 
+function sanitizeHeaderLine(value: string, maxLength = 160): string {
+  // eslint-disable-next-line no-control-regex
+  return value.replace(/[\u0000-\u001F\u007F]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, maxLength)
+}
+
 export function renderFeedbackReceivedEmail(input: FeedbackReceivedEmailInput): { subject: string, textBody: string, replyTo?: string } {
-  const cleanPath = input.path.replace(/[\r\n]/g, ' ').slice(0, 160)
-  const subject = `Request Indexing feedback: ${cleanPath}`
+  const isSite = input.source === 'site'
+  const cleanPath = sanitizeHeaderLine(input.path, 160)
+  const subject = sanitizeHeaderLine(
+    isSite ? `Request Indexing site feedback: ${cleanPath}` : `Request Indexing feedback: ${cleanPath}`,
+    200,
+  )
   const comment = input.comment?.trim() || null
   const parsedReporter = z.email().safeParse(input.reporterEmail?.trim())
-  const reporter = parsedReporter.success ? parsedReporter.data : `User #${input.userId}`
+  const reporter = parsedReporter.success
+    ? parsedReporter.data
+    : (input.userId != null ? `User #${input.userId}` : null)
   const adminUrl = input.adminUrl ?? 'https://requestindexing.com/admin/feedback'
 
   const lines: string[] = [
-    'New Request Indexing feedback',
+    isSite ? 'New Request Indexing site feedback' : 'New Request Indexing feedback',
     '',
-    comment ?? 'Sentiment rating only.',
+    comment ?? (isSite ? 'No comment provided.' : 'Sentiment rating only.'),
     '',
-    `Intent: ${input.intent ?? 'other'}`,
   ]
 
-  if (input.sentiment)
-    lines.push(`Sentiment: ${input.sentiment}`)
+  if (!isSite) {
+    lines.push(`Intent: ${input.intent ?? 'other'}`)
+    if (input.sentiment)
+      lines.push(`Sentiment: ${input.sentiment}`)
+  }
 
-  lines.push(
-    `Page: ${cleanPath}`,
-    `Reporter: ${reporter}`,
-    `Feedback ID: #${input.feedbackId}`,
-  )
+  lines.push(`Page: ${cleanPath}`)
+  if (input.toolId)
+    lines.push(`Tool: ${sanitizeHeaderLine(input.toolId, 100)}`)
+  if (reporter)
+    lines.push(`Reporter: ${reporter}`)
+  lines.push(`Feedback ID: #${input.feedbackId}`)
 
   if (input.siteId)
     lines.push(`Site: ${input.siteId}`)
