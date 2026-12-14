@@ -10,6 +10,7 @@ export interface FeedbackReceivedEmailInput {
   readonly source?: 'pro' | 'site'
   readonly path: string
   readonly toolId?: string | null
+  readonly reason?: string | null
   readonly intent?: FeedbackIntent | null
   readonly sentiment?: FeedbackSentiment | null
   readonly comment?: string | null
@@ -61,6 +62,8 @@ export function renderFeedbackReceivedEmail(input: FeedbackReceivedEmailInput): 
   lines.push(`Page: ${cleanPath}`)
   if (input.toolId)
     lines.push(`Tool: ${sanitizeHeaderLine(input.toolId, 100)}`)
+  if (input.reason)
+    lines.push(`Reason: ${sanitizeHeaderLine(input.reason, 100)}`)
   if (reporter)
     lines.push(`Reporter: ${reporter}`)
   lines.push(`Feedback ID: #${input.feedbackId}`)

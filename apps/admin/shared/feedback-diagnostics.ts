@@ -38,6 +38,7 @@ export function extractFeedbackDiagnostics(metadata: Record<string, unknown> | n
 
   const fields: ReadonlyArray<readonly [key: string, label: string]> = [
     ['intent', 'Intent'],
+    ['reason', 'Reason'],
     ['sentiment', 'Sentiment'],
     ['siteId', 'Site ID'],
     ['toolId', 'Tool ID'],

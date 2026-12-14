@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ToolError } from '~~/layers/core/app/composables/useRateLimitError'
 import { trackToolFathomEvent, useLoadingMessages, useToolSeo } from '~~/layers/core/app/composables/tools'
-import { parseRateLimitError } from '~~/layers/core/app/composables/useRateLimitError'
+import { parseRateLimitError, toolErrorCode } from '~~/layers/core/app/composables/useRateLimitError'
 import { useToolHistory } from '~~/layers/core/app/composables/useToolHistory'
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
 
@@ -56,6 +56,7 @@ const route = useRoute()
 const domainInput = ref('')
 const loading = ref(false)
 const error = ref<ToolError | null>(null)
+const durationMs = ref<number | null>(null)
 const result = ref<{
   domain: string
   overview: {
@@ -78,14 +79,31 @@ const loadingMessages = useLoadingMessages([
   'Building your indexing report…',
 ])
 
+const feedbackContext = computed(() => ({
+  hasError: Boolean(error.value),
+  ...(error.value ? { errorCode: toolErrorCode(error.value) } : {}),
+  ...(result.value
+    ? {
+        healthScore: result.value.healthScore,
+        estimatedIndexedPages: result.value.overview.estimatedIndexedPages,
+        resultCount: result.value.overview.topPages.length,
+        recommendationCount: result.value.recommendations.length,
+        cached: Boolean(result.value.cached),
+      }
+    : {}),
+  ...(durationMs.value !== null ? { durationMs: durationMs.value } : {}),
+}))
+
 function runReport() {
   const trimmed = domainInput.value.trim()
   if (!trimmed)
     return
 
+  const startedAt = Date.now()
   loading.value = true
   error.value = null
   result.value = null
+  durationMs.value = null
   loadingMessages.start()
   trackToolFathomEvent('tool:site-report:run')
 
@@ -105,6 +123,7 @@ function runReport() {
       error.value = parseRateLimitError(err)
     })
     .finally(() => {
+      durationMs.value = Date.now() - startedAt
       loadingMessages.stop()
       loading.value = false
     })
@@ -289,12 +308,13 @@ const recommendationColor = {
           </div>
         </div>
       </div>
-
-      <ToolsToolFeedback
-        tool-id="site-indexing-report"
-        :context="{ healthScore: result.healthScore, estimatedIndexedPages: result.overview.estimatedIndexedPages, cached: Boolean(result.cached) }"
-      />
     </div>
+
+    <ToolsToolFeedback
+      v-if="result || error"
+      tool-id="site-indexing-report"
+      :context="feedbackContext"
+    />
 
     <ToolsToolFaq :faqs="faqs" />
 

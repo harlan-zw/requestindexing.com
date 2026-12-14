@@ -2,7 +2,7 @@
 import type { ToolError } from '~~/layers/core/app/composables/useRateLimitError'
 import { useId } from 'vue'
 import { escapeCsvCell, trackToolFathomEvent, useLoadingMessages, useToolSeo } from '~~/layers/core/app/composables/tools'
-import { parseRateLimitError } from '~~/layers/core/app/composables/useRateLimitError'
+import { parseRateLimitError, toolErrorCode } from '~~/layers/core/app/composables/useRateLimitError'
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
 import { BULK_CHECK_URL_LIMIT } from '#shared/bulk-check'
 
@@ -67,6 +67,7 @@ const urlsInput = ref('')
 const sitemapInput = ref('')
 const loading = ref(false)
 const error = ref<ToolError | null>(null)
+const durationMs = ref<number | null>(null)
 const result = ref<{
   summary: { total: number, indexed: number, notIndexed: number, notChecked: number, indexRate: number }
   results: BulkCheckRow[]
@@ -123,6 +124,24 @@ const notIndexedHeading = computed(() => {
 })
 
 const enteredUrlCount = computed(() => urlsInput.value.split('\n').filter(u => u.trim()).length)
+const feedbackContext = computed(() => ({
+  mode: inputMode.value,
+  hasError: Boolean(error.value),
+  ...(error.value ? { errorCode: toolErrorCode(error.value) } : {}),
+  ...(result.value
+    ? {
+        urlCount: result.value.summary.total,
+        resultCount: result.value.results.length,
+        indexed: result.value.summary.indexed,
+        notIndexed: result.value.summary.notIndexed,
+        notChecked: result.value.summary.notChecked,
+        cachedCount: result.value.cachedCount ?? 0,
+      }
+    : inputMode.value === 'urls'
+      ? { urlCount: enteredUrlCount.value }
+      : {}),
+  ...(durationMs.value !== null ? { durationMs: durationMs.value } : {}),
+}))
 
 const loadingMessages = useLoadingMessages([
   'Fetching your URLs and starting Google site: searches…',
@@ -149,9 +168,11 @@ function runCheck() {
     body.urls = urls
   }
 
+  const startedAt = Date.now()
   loading.value = true
   error.value = null
   result.value = null
+  durationMs.value = null
   loadingMessages.start()
   trackToolFathomEvent('tool:bulk-check:run')
 
@@ -170,6 +191,7 @@ function runCheck() {
       error.value = parseRateLimitError(err)
     })
     .finally(() => {
+      durationMs.value = Date.now() - startedAt
       loadingMessages.stop()
       loading.value = false
     })
@@ -401,12 +423,13 @@ onMounted(() => {
           Bulk Indexing API guide
         </NuxtLink>
       </div>
-
-      <ToolsToolFeedback
-        tool-id="bulk-indexing-checker"
-        :context="{ total: result.summary.total, notIndexed: result.summary.notIndexed, notChecked: result.summary.notChecked }"
-      />
     </div>
+
+    <ToolsToolFeedback
+      v-if="result || error"
+      tool-id="bulk-indexing-checker"
+      :context="feedbackContext"
+    />
 
     <ToolsToolFaq :faqs="faqs" />
 

@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import type { CommentFeedbackSchemaOutput, ThumbsFeedbackResponse } from '@nuxtseo/design-system/shared/contracts/feedback'
+import type { CommentFeedbackSchemaOutput } from '@nuxtseo/design-system/shared/contracts/feedback'
+import type { FeedbackReason, PublicThumbsFeedbackResponse } from '#shared/public-feedback'
 import type { FreeToolId } from '#shared/tool-registry'
 import type { FormSubmitEvent } from '#ui/types'
 import { CommentFeedbackSchema, FEEDBACK_COMMENT_PATH, FEEDBACK_THUMBS_PATH } from '@nuxtseo/design-system/shared/contracts/feedback'
 import { useSessionStorage } from '@vueuse/core'
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
+import { TOOL_FEEDBACK_REASONS } from '#shared/public-feedback'
 
 const props = defineProps<{
   toolId: FreeToolId
@@ -15,8 +17,10 @@ const props = defineProps<{
 const hidden = useSessionStorage(() => `ri-tool-feedback-hidden:${props.toolId}`, false, { initOnMounted: true })
 
 const thumbStatus = ref<false | 'loading' | 'submitted'>(false)
+const reasonStatus = ref<false | 'loading' | 'submitted'>(false)
 const commentStatus = ref<false | 'loading' | 'submitted'>(false)
-const thumbsResponse = ref<ThumbsFeedbackResponse>()
+const thumbsResponse = ref<PublicThumbsFeedbackResponse>()
+const selectedReason = ref<FeedbackReason | null>(null)
 const otherUpCount = computed(() => Math.max(0, (thumbsResponse.value?.stats.up ?? 0) - 1))
 const commentTextarea = useTemplateRef<{ textareaRef?: HTMLTextAreaElement | null, $el?: Element }>('commentTextarea')
 const toast = useToast()
@@ -37,13 +41,15 @@ function focusCommentTextarea() {
 
 function sendThumb(thumbs: 'up' | 'down') {
   thumbStatus.value = 'loading'
-  getAppFetch()<ThumbsFeedbackResponse>(FEEDBACK_THUMBS_PATH, {
+  getAppFetch()<PublicThumbsFeedbackResponse>(FEEDBACK_THUMBS_PATH, {
     method: 'POST',
     body: { thumbs, toolId: props.toolId, context: props.context },
   })
     .then((val) => {
       thumbStatus.value = 'submitted'
       thumbsResponse.value = val
+      selectedReason.value = null
+      reasonStatus.value = false
       trackToolFathomEvent(`tool:feedback:${thumbs}`)
       if (val.thumbs === 'down')
         focusCommentTextarea()
@@ -54,11 +60,48 @@ function sendThumb(thumbs: 'up' | 'down') {
     })
 }
 
+function selectReason(reason: FeedbackReason) {
+  if (reasonStatus.value === 'loading' || selectedReason.value === reason)
+    return
+  const previous = selectedReason.value
+  selectedReason.value = reason
+
+  const feedbackId = thumbsResponse.value?.feedbackId
+  if (feedbackId === undefined)
+    return
+
+  reasonStatus.value = 'loading'
+  getAppFetch()<PublicThumbsFeedbackResponse>(FEEDBACK_THUMBS_PATH, {
+    method: 'POST',
+    body: {
+      thumbs: 'down',
+      toolId: props.toolId,
+      feedbackId,
+      reason,
+      context: props.context,
+    },
+  })
+    .then((val) => {
+      reasonStatus.value = 'submitted'
+      thumbsResponse.value = { ...val, feedbackId: val.feedbackId ?? feedbackId }
+    })
+    .catch(() => {
+      selectedReason.value = previous
+      reasonStatus.value = false
+      toast.add({ title: 'Feedback not sent', description: 'Try again in a moment.', color: 'error' })
+    })
+}
+
 async function onSubmit(event: FormSubmitEvent<CommentFeedbackSchemaOutput>) {
   commentStatus.value = 'loading'
   await getAppFetch()(FEEDBACK_COMMENT_PATH, {
     method: 'POST',
-    body: { ...event.data, toolId: props.toolId, context: props.context },
+    body: {
+      ...event.data,
+      toolId: props.toolId,
+      context: props.context,
+      ...(selectedReason.value ? { reason: selectedReason.value } : {}),
+    },
   })
     .then(() => {
       commentStatus.value = 'submitted'
@@ -140,7 +183,24 @@ async function onSubmit(event: FormSubmitEvent<CommentFeedbackSchemaOutput>) {
       />
     </div>
 
-    <div v-if="thumbStatus === 'submitted' && thumbsResponse?.thumbs === 'down' && commentStatus !== 'submitted'" class="mt-4 pt-4 border-t border-default">
+    <div v-if="thumbStatus === 'submitted' && thumbsResponse?.thumbs === 'down' && commentStatus !== 'submitted'" class="mt-4 pt-4 border-t border-default space-y-3">
+      <div role="group" aria-label="What went wrong?" class="flex flex-wrap gap-2">
+        <UButton
+          v-for="item in TOOL_FEEDBACK_REASONS"
+          :key="item.value"
+          type="button"
+          size="xs"
+          :color="selectedReason === item.value ? 'primary' : 'neutral'"
+          :variant="selectedReason === item.value ? 'subtle' : 'outline'"
+          :aria-pressed="selectedReason === item.value"
+          :disabled="reasonStatus === 'loading'"
+          class="min-h-11 cursor-pointer transition-colors sm:min-h-0"
+          @click="selectReason(item.value)"
+        >
+          {{ item.label }}
+        </UButton>
+      </div>
+
       <UForm :schema="CommentFeedbackSchema" :state="state" class="space-y-3" :validate-on="['change']" @submit="onSubmit">
         <UFormField label="What could be better?" name="comment">
           <UTextarea

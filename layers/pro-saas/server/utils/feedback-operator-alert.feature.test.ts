@@ -1,6 +1,7 @@
 import type { H3Event } from 'h3'
 import type { LogSinkEntry } from '~~/shared/logging'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import feedbackThumbsPost from '~~/apps/marketing/server/api/feedback-thumbs.post'
 import feedbackPost from '~~/apps/marketing/server/api/feedback.post'
 import * as schema from '~~/layers/core/server/db/schema'
 import { addLogSink, removeLogSink } from '~~/shared/logging'
@@ -85,6 +86,13 @@ async function postSiteFeedback(body: unknown, opts: { referer?: string, useWait
     ? { waitUntil: (work: Promise<unknown>) => { pendingWaitUntil.push(work) } }
     : {}) as unknown as H3Event
   return (feedbackPost as unknown as (event: H3Event) => Promise<{ ok: boolean }>)(event)
+}
+
+async function postSiteThumbs(body: unknown, opts: { referer?: string } = {}) {
+  nextBody = body
+  nextReferer = opts.referer ?? 'https://requestindexing.com/tools/google-indexing-checker/'
+  const event = {} as unknown as H3Event
+  return (feedbackThumbsPost as unknown as (event: H3Event) => Promise<{ feedbackId?: number, thumbs: 'up' | 'down', stats: { up: number, down: number } }>)(event)
 }
 
 function storedRows() {
@@ -388,5 +396,101 @@ describe('marketing feedback operator alert delivery', () => {
     })
     expect(mail.sent).toHaveLength(2)
     expect(logs.filter(entry => entry.name === 'feedback.operator_alert_unreadable_rows')).toHaveLength(1)
+  })
+
+  it('returns feedbackId on thumbs POST, updates metadata.reason on matching recent thumbs-down without duplicating or emailing', async () => {
+    const first = await postSiteThumbs({
+      thumbs: 'down',
+      toolId: 'google-indexing-checker',
+      context: { hasError: false, durationMs: 410 },
+    })
+
+    expect(first).toEqual({
+      feedbackId: expect.any(Number),
+      thumbs: 'down',
+      stats: { up: 0, down: 1 },
+    })
+    expect(mail.sent).toHaveLength(0)
+
+    const updated = await postSiteThumbs({
+      thumbs: 'down',
+      toolId: 'google-indexing-checker',
+      feedbackId: first.feedbackId,
+      reason: 'wrong-result',
+    })
+
+    expect(updated).toEqual({
+      feedbackId: first.feedbackId,
+      thumbs: 'down',
+      stats: { up: 0, down: 1 },
+    })
+    expect(mail.sent).toHaveLength(0)
+
+    const rows = storedRows()
+    expect(rows).toHaveLength(1)
+    expect(rows[0]).toMatchObject({
+      id: first.feedbackId,
+      path: '/tools/google-indexing-checker',
+      metadata: {
+        source: 'tool-feedback',
+        toolId: 'google-indexing-checker',
+        reason: 'wrong-result',
+        context: { hasError: false, durationMs: 410 },
+      },
+    })
+  })
+
+  it('refuses reason updates for mismatched path, thumbs-up rows, or stale rows without inserting duplicates', async () => {
+    const up = await postSiteThumbs({ thumbs: 'up', toolId: 'google-indexing-checker' })
+    const down = await postSiteThumbs({ thumbs: 'down', toolId: 'google-indexing-checker' })
+
+    // Wrong path does not mutate the row or insert a duplicate.
+    await postSiteThumbs({
+      thumbs: 'down',
+      toolId: 'bulk-indexing-checker',
+      feedbackId: down.feedbackId,
+      reason: 'too-slow',
+    })
+    // Thumbs-up row cannot be annotated with a thumbs-down reason.
+    await postSiteThumbs({
+      thumbs: 'down',
+      toolId: 'google-indexing-checker',
+      feedbackId: up.feedbackId,
+      reason: 'failed-to-load',
+    })
+    // Stale row (>30 minutes old) cannot be retroactively mutated.
+    advanceClock(31 * MINUTE)
+    await postSiteThumbs({
+      thumbs: 'down',
+      toolId: 'google-indexing-checker',
+      feedbackId: down.feedbackId,
+      reason: 'missing-feature',
+    })
+
+    const rows = storedRows()
+    expect(rows).toHaveLength(2)
+    expect(rows[0]?.metadata).not.toHaveProperty('reason')
+    expect(rows[1]?.metadata).not.toHaveProperty('reason')
+    expect(mail.sent).toHaveLength(0)
+  })
+
+  it('normalizes trailing-slash referer paths and includes structured reason in site feedback operator emails', async () => {
+    const thumbRes = await postSiteThumbs(
+      { thumbs: 'up' },
+      { referer: 'https://requestindexing.com/guides/indexnow-setup/?ref=docs' },
+    )
+    expect(thumbRes.stats).toEqual({ up: 1, down: 0 })
+
+    await postSiteFeedback(
+      { comment: 'The IndexNow verification step has a broken link.', reason: 'wrong-result' },
+      { referer: 'https://requestindexing.com/guides/indexnow-setup///' },
+    )
+
+    const rows = storedRows()
+    expect(rows.map(r => r.path)).toEqual(['/guides/indexnow-setup', '/guides/indexnow-setup'])
+    expect(rows[1]?.metadata).toMatchObject({ reason: 'wrong-result' })
+    expect(mail.sent).toHaveLength(1)
+    expect(mail.sent[0]!.subject).toBe('Request Indexing site feedback: /guides/indexnow-setup')
+    expect(mail.sent[0]!.textBody).toContain('Reason: wrong-result')
   })
 })

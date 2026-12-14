@@ -13,6 +13,8 @@ export interface RateLimitInfo {
 
 export interface ToolError {
   message: string
+  code?: string
+  statusCode?: number
   rateLimitInfo?: RateLimitInfo
 }
 
@@ -96,7 +98,11 @@ export function parseRateLimitError(err: unknown): ToolError {
 
   const isBudgetExhausted = code === 'free_tool_budget_exhausted'
   if (statusCode !== 429 && !isBudgetExhausted) {
-    return { message }
+    return {
+      message,
+      ...(code ? { code } : {}),
+      ...(statusCode !== undefined ? { statusCode } : {}),
+    }
   }
 
   const headers = errorHeaders(err)
@@ -115,6 +121,8 @@ export function parseRateLimitError(err: unknown): ToolError {
 
   return {
     message,
+    ...(code ? { code } : {}),
+    ...(statusCode !== undefined ? { statusCode } : {}),
     rateLimitInfo: {
       isRateLimited: true,
       isBudgetExhausted,
@@ -125,6 +133,20 @@ export function parseRateLimitError(err: unknown): ToolError {
       retryAfter,
     },
   }
+}
+
+export function toolErrorCode(error: ToolError | null): string | undefined {
+  if (!error)
+    return undefined
+  if (error.rateLimitInfo?.isBudgetExhausted)
+    return 'free_tool_budget_exhausted'
+  if (error.rateLimitInfo?.isRateLimited)
+    return 'rate_limited'
+  if (error.code && /^[\w-]{1,64}$/.test(error.code))
+    return error.code
+  if (error.statusCode !== undefined)
+    return `http_${error.statusCode}`
+  return 'request_failed'
 }
 
 export function toolErrorState(error: string | ToolError | null): ErrorStateSource | null {
