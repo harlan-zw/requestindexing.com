@@ -3,11 +3,13 @@ import { computed } from 'vue'
 /**
  * Enforces the design system's three-tier visual hierarchy and spacing rules.
  *
- * - `primary`: Hero zone (metrics, main chart). No top margin on first zone, `mt-8`–`mt-10` gap before secondary.
+ * - `primary`: Hero zone (metrics, main chart). No top margin on first zone; the section gap before secondary.
  * - `secondary`: Supporting grids, data lists. Uses `gap-6` internally.
  * - `tertiary`: Detail tables, breakdowns. Preceded by separator-level spacing.
  *
- * The 2x rule is automatic: zone gaps (`mt-8`–`mt-10`) are always ≥2x within-zone gaps (`gap-4`–`gap-6`).
+ * The 2x rule is automatic: the zone gap (`--density-section-gap`, 3rem) is 2x the
+ * within-zone gap (`--density-element-gap`, 1.5rem), so a zone break always reads
+ * louder than a second row of lists inside one zone.
  */
 const { tier = 'primary', first = false } = defineProps<{
   /** Visual hierarchy tier */
