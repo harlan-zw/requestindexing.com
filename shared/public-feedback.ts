@@ -18,6 +18,9 @@ export const FEEDBACK_REASON_VALUES = [
 export const FeedbackReasonSchema = z.enum(FEEDBACK_REASON_VALUES)
 export type FeedbackReason = z.infer<typeof FeedbackReasonSchema>
 
-export interface PublicThumbsFeedbackResponse extends ThumbsFeedbackResponse {
+// This app keeps feedback in its own table with an integer id, and its own
+// ToolFeedback and schema read that id. Only the shared thumbs and stats shape
+// comes from the design system, whose own feedbackId is a UUID string (0.1.46).
+export interface PublicThumbsFeedbackResponse extends Omit<ThumbsFeedbackResponse, 'feedbackId'> {
   feedbackId?: number
 }
