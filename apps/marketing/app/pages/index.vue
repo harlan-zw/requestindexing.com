@@ -419,7 +419,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
         </div>
 
         <p class="text-toned text-sm mt-8 max-w-3xl">
-          Request Indexing also keeps your Search Console history past Google's <NuxtLink to="https://gscdump.com/learn-google-search-console/limits/16-month-data-retention" target="_blank" :class="linkClass">
+          Request Indexing also keeps your Search Console history past Google's <NuxtLink to="https://gscdump.com/learn-google-search-console/limits/16-month-data-retention?utm_source=requestindexing&utm_medium=referral&utm_campaign=home" target="_blank" :class="linkClass">
             {{ '16-month window' }}
           </NuxtLink>, within your Free allowance.
         </p>
