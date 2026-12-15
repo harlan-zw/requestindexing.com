@@ -25,7 +25,7 @@ export type SetupFeedbackWrite = { _tag: 'Recorded' } | { _tag: 'Unavailable' }
 export const PUBLIC_INSPECTION_EXAMPLE = {
   site: 'nuxtseo.com',
   publishedAt: '2026-09-22T14:41:11.655Z',
-  source: 'https://gscdump.com/',
+  source: 'https://gscdump.com/?utm_source=requestindexing&utm_medium=referral&utm_campaign=setup-example',
   url: 'https://nuxtseo.com/docs/og-image/integrations/color-mode',
   coverage: 'Crawled - currently not indexed',
   capturedAt: new Date(1790070425 * 1000).toISOString(),

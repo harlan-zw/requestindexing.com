@@ -30,7 +30,7 @@ useSeoMeta({
         <p>We use <a href="https://usefathom.com/" rel="nofollow noopener" target="_blank">Fathom Analytics</a> for cookieless, aggregate traffic counts.</p>
 
         <h2>Services that receive data</h2>
-        <p><a href="https://gscdump.com/" rel="noopener" target="_blank">gscdump.com</a>: Request Indexing runs on gscdump.com. When you connect Google Search Console, the Google Indexing API, or Bing Webmaster Tools, Request Indexing sends gscdump.com your account details and the access you gave. gscdump.com reads and stores your Search Console and Bing data, and runs URL Inspection, sitemap, Google Indexing API, and IndexNow work for your Sites.</p>
+        <p><a href="https://gscdump.com/?utm_source=requestindexing&utm_medium=referral&utm_campaign=privacy" rel="noopener" target="_blank">gscdump.com</a>: Request Indexing runs on gscdump.com. When you connect Google Search Console, the Google Indexing API, or Bing Webmaster Tools, Request Indexing sends gscdump.com your account details and the access you gave. gscdump.com reads and stores your Search Console and Bing data, and runs URL Inspection, sitemap, Google Indexing API, and IndexNow work for your Sites.</p>
         <p>
           <a href="https://dataforseo.com/" rel="nofollow noopener" target="_blank">DataForSEO</a>: The free tools at <NuxtLink to="/tools">
             /tools

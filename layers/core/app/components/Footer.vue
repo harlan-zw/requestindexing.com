@@ -15,7 +15,7 @@ const links = [
       },
       {
         label: 'Use an AI agent: gscdump',
-        to: 'https://gscdump.com/mcp',
+        to: 'https://gscdump.com/mcp?utm_source=requestindexing&utm_medium=footer',
         target: '_blank',
       },
     ],
@@ -70,7 +70,7 @@ const links = [
       },
       {
         label: 'Built on gscdump',
-        to: 'https://gscdump.com',
+        to: 'https://gscdump.com/?utm_source=requestindexing&utm_medium=footer',
         target: '_blank',
       },
       {

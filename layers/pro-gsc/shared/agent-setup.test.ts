@@ -65,7 +65,7 @@ describe('agentSetupSteps', () => {
 
   it('links ChatGPT to the setup steps on gscdump.com, never a path on this app', () => {
     const add = agentSetupSteps('chatgpt')[0]?.action
-    expect(add).toEqual({ _tag: 'Link', label: 'Open setup steps', to: 'https://gscdump.com/mcp/chatgpt' })
+    expect(add).toEqual({ _tag: 'Link', label: 'Open setup steps', to: 'https://gscdump.com/mcp/chatgpt?utm_source=requestindexing&utm_medium=referral&utm_campaign=agent-setup' })
   })
 
   it('gives Gemini the gscdump MCP URL to enter as a custom app', () => {

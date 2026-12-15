@@ -150,7 +150,7 @@ const HOSTED_AGENTS: Record<HostedAgentRoute, HostedAgent> = {
   },
   chatgpt: {
     label: 'ChatGPT',
-    add: { detail: 'Follow the setup steps on gscdump.com.', action: 'Open setup steps', to: 'https://gscdump.com/mcp/chatgpt' },
+    add: { detail: 'Follow the setup steps on gscdump.com.', action: 'Open setup steps', to: 'https://gscdump.com/mcp/chatgpt?utm_source=requestindexing&utm_medium=referral&utm_campaign=agent-setup' },
     approve: 'Allow access',
   },
   gemini: {
