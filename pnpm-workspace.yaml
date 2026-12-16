@@ -12,7 +12,7 @@ minimumReleaseAgeExclude:
   - '@vercel/nft@1.11.12'
   - '@harlan-zw/comark-content@0.3.1'
   - '@harlan-zw/nuxt-checkin@0.4.3'
-  - '@harlan-zw/nuxt-domain-events@0.2.1'
+  - '@harlan-zw/nuxt-domain-events@0.2.2'
   - '@harlan-zw/nuxt-use-query@0.3.5'
   - '@harlan-zw/nuxt-wide-events@0.2.2'
   - '@harlan-zw/nuxt-dx@0.3.1'
@@ -123,7 +123,6 @@ overrides:
   vue-tsc@3.3.14>@vue/language-core: 3.3.11
 
 patchedDependencies:
-  '@harlan-zw/nuxt-domain-events@0.2.1': patches/@harlan-zw__nuxt-domain-events@0.2.1.patch
   '@nuxt/ui@4.11.2': patches/@nuxt__ui@4.11.2.patch
   '@nuxtseo/design-system@0.1.46': patches/@nuxtseo__design-system@0.1.46.patch
   nitro@3.0.261211-rc: patches/nitro@3.0.261211-rc.patch
@@ -149,7 +148,7 @@ catalog:
   '@harlan-zw/comark-content': 0.3.1
   '@harlan-zw/nuxt-checkin': 0.4.3
   '@harlan-zw/nuxt-cloudflare': 0.6.4
-  '@harlan-zw/nuxt-domain-events': 0.2.1
+  '@harlan-zw/nuxt-domain-events': 0.2.2
   '@harlan-zw/nuxt-dx': 0.3.1
   '@harlan-zw/nuxt-sentry': 0.3.4
   '@harlan-zw/nuxt-use-query': 0.3.5
