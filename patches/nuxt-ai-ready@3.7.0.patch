@@ -1,0 +1,104 @@
+diff --git a/dist/module.mjs b/dist/module.mjs
+--- a/dist/module.mjs
++++ b/dist/module.mjs
+@@ -4,3 +4,3 @@
+ import { fileURLToPath, pathToFileURL } from "node:url";
+-import { addImports, addNitroPlugin, addPlugin, addServerHandler, addServerImports, addTemplate, addTypeTemplate, createResolver, defineNuxtModule, directoryToURL, extendRouteRules, getLayerDirectories, getNitroVersion, hasNuxtModule, tryResolveModule, useNuxt } from "@nuxt/kit";
++import { addImports, addNitroPlugin, addPlugin, addServerHandler, addServerImports, addTemplate, addTypeTemplate, createResolver, defineNuxtModule, directoryToURL, extendRouteRules, getLayerDirectories, getNitroVersion, getNuxtVersion, hasNuxtModule, tryResolveModule, useNuxt } from "@nuxt/kit";
+ import defu, { defu as defu$1 } from "defu";
+@@ -2208,3 +2208,3 @@
+ 		let prerenderedMarkdownPaths = [];
+-		nuxt.hooks.hook("nitro:config", (nitroConfig) => {
++		nuxt.hooks.hook("nitro:config", async (nitroConfig) => {
+ 			if (getNitroVersion(nuxt) === 3) {
+@@ -2276,2 +2276,21 @@
+ 			nitroConfig.virtual = nitroConfig.virtual || {};
++			if (nitroCompatibility._tag === "nitro-v3") {
++				const cacheRule = "#nitro/runtime/route-rule-handlers";
++				const projectUrl = directoryToURL(nuxt.options.rootDir);
++				const nuxtEntry = await tryResolveModule("nuxt", projectUrl);
++				const configuredBuilder = nuxt.options.server.builder;
++				const defaultBuilder = getNuxtVersion(nuxt).startsWith("4.") ? "@nuxt/nitro-v3-server" : "@nuxt/nitro-server";
++				const builderEntry = await tryResolveModule(typeof configuredBuilder === "string" && configuredBuilder !== "@nuxt/nitro-server" ? configuredBuilder : defaultBuilder, nuxtEntry ? [pathToFileURL(nuxtEntry), projectUrl] : projectUrl);
++				const nitroPackage = await tryResolveModule("nitro/package.json", builderEntry ? pathToFileURL(builderEntry) : projectUrl);
++				const cacheModule = nitroPackage && await tryResolveModule(cacheRule, pathToFileURL(nitroPackage));
++				const rulesModule = nitroPackage && await tryResolveModule("h3/rules", pathToFileURL(nitroPackage));
++				if (cacheModule && rulesModule && !nitroConfig.alias?.[cacheRule]) {
++					nitroConfig.virtual["#ai-ready-virtual/nitro-cache-rule.mjs"] = [`export { cache } from ${JSON.stringify(cacheModule)}`, `export { createRouteRulesMatcher } from ${JSON.stringify(rulesModule)}`].join("\n");
++					nitroConfig.alias ||= {};
++					nitroConfig.alias[cacheRule] = resolve$2("./runtime/server/utils/nitro3-cache-rule");
++				} else {
++					const routeRules = nitroConfig.routeRules ||= {};
++					routeRules["/**.md"] = defu(routeRules["/**.md"], { cache: false });
++				}
++			}
+ 			nitroConfig.virtual["#ai-ready-virtual/i18n-runtime.mjs"] = () => {
+@@ -2380,2 +2399,3 @@
+ 			botNegotiation: config.botNegotiation === true,
++			caseSensitiveRouteRules: nuxt.options.router.options.sensitive === true,
+ 			zeroRuntimeMarkdown,
+@@ -2432,3 +2452,2 @@
+ 		});
+-		if (getNitroVersion(nuxt) === 3) extendRouteRules("/**.md", { cache: false });
+ 		addNitroPlugin(resolve$2(getNitroVersion(nuxt) === 3 ? "./runtime/server/plugins/link-header-nitro3" : "./runtime/server/plugins/link-header"));
+diff --git a/dist/runtime/server/plugins/markdown-negotiation.js b/dist/runtime/server/plugins/markdown-negotiation.js
+--- a/dist/runtime/server/plugins/markdown-negotiation.js
++++ b/dist/runtime/server/plugins/markdown-negotiation.js
+@@ -9,2 +9,3 @@
+ import { applyNegotiation, decideNegotiation } from "../utils/negotiation-response.js";
++import { markdownRequests, RE_MARKDOWN_PATH, RE_MARKDOWN_PATH_CASE_INSENSITIVE } from "../utils/nitro3-markdown-requests.js";
+ function isH3App(candidate) {
+@@ -64,5 +65,10 @@
+ 	if (runtime._tag === "h3-v2") {
+-		// Nitro 3 exposes H3 2's global middleware list after static assets are
+-		// registered. Route-rule middleware stays ahead through ~getMiddleware.
+-		runtime.app["~middleware"].unshift(negotiationHandler);
++		// Capture the request before application middleware can rewrite the URL.
++		runtime.app["~middleware"].unshift(defineEventHandler((event) => {
++			const pathname = withoutQuery(event.path);
++			if (RE_MARKDOWN_PATH.test(pathname) || RE_MARKDOWN_PATH_CASE_INSENSITIVE.test(pathname) && !useRuntimeConfig(event)["nuxt-ai-ready"].caseSensitiveRouteRules) {
++				markdownRequests.set(event, pathname);
++			}
++			return negotiationHandler(event);
++		}));
+ 		return;
+diff --git a/dist/runtime/server/utils/nitro3-cache-rule.js b/dist/runtime/server/utils/nitro3-cache-rule.js
+new file mode 100644
+--- /dev/null
++++ b/dist/runtime/server/utils/nitro3-cache-rule.js
+@@ -0,0 +1,27 @@
++import { createRouteRulesMatcher, cache as nitroCache } from "#ai-ready-virtual/nitro-cache-rule.mjs";
++import { markdownRequests, RE_MARKDOWN_PATH_CASE_INSENSITIVE } from "./nitro3-markdown-requests.js";
++const constrainedMatchers = new Map();
++function matchesLegacyCacheRule(route, method, pathname) {
++	let match = constrainedMatchers.get(route);
++	if (!match) {
++		match = createRouteRulesMatcher({
++			"/**.md": { cache: false },
++			[route]: { cache: {} }
++		}, { handlers: { cache: undefined } });
++		constrainedMatchers.set(route, match);
++	}
++	return match(method, pathname).routeRules.cache !== undefined;
++}
++export const cache = {
++	...nitroCache,
++	handler(rule) {
++		const handleCache = nitroCache.handler(rule);
++		if (RE_MARKDOWN_PATH_CASE_INSENSITIVE.test(rule.route)) return handleCache;
++		const constrained = rule.route.includes("(");
++		return (event, next) => {
++			const pathname = markdownRequests.get(event);
++			if (pathname !== undefined && !(constrained && matchesLegacyCacheRule(rule.route, event.req.method, pathname))) return next();
++			return handleCache(event, next);
++		};
++	}
++};
+diff --git a/dist/runtime/server/utils/nitro3-markdown-requests.js b/dist/runtime/server/utils/nitro3-markdown-requests.js
+new file mode 100644
+--- /dev/null
++++ b/dist/runtime/server/utils/nitro3-markdown-requests.js
+@@ -0,0 +1,3 @@
++export const RE_MARKDOWN_PATH = /\.md\/?$/;
++export const RE_MARKDOWN_PATH_CASE_INSENSITIVE = /\.md\/?$/i;
++export const markdownRequests = new WeakMap();

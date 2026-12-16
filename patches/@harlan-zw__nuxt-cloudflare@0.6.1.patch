@@ -40,3 +40,11 @@ index 28e99b8a1cb64355ba8b41928a66611299a88793..c715e90c6fd825c73052d46a7ee3c1d8
  			if (mounts?.cache?.driver === cacheDriverPath) mounts.cache = { driver: "memory" };
  		});
  		nitro.hooks.hook("compiled", () => auditGeneratedWranglerConfig(nitro, options, nuxt.options.buildDir, nuxt.options.rootDir, bindingTypeSignature));
+diff --git a/dist/module.mjs b/dist/module.mjs
+--- a/dist/module.mjs
++++ b/dist/module.mjs
+@@ -413,3 +413,3 @@
+ 		configKey: "nuxtCloudflare",
+-		compatibility: { nuxt: "^4.6.0 || ^5.0.0" }
++		compatibility: { nuxt: "^4.6.0 || ^5.0.0-0" }
+ 	},

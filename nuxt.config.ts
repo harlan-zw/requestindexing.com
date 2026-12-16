@@ -35,7 +35,6 @@ function buildEmailVirtuals(emailsDir: string): Record<string, string> {
 }
 
 export default defineNuxtConfig({
-  future: { compatibilityVersion: 5 },
   // The installed modules still register Nitro 2 hooks.
   nitroLegacy: true,
   features: {

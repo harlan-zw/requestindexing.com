@@ -1,0 +1,8 @@
+diff --git a/dist/module.mjs b/dist/module.mjs
+--- a/dist/module.mjs
++++ b/dist/module.mjs
+@@ -82,3 +82,3 @@
+ 		configKey: "checkin",
+-		compatibility: { nuxt: "^4.6.0 || ^5.0.0" }
++		compatibility: { nuxt: "^4.6.0 || ^5.0.0-0" }
+ 	},

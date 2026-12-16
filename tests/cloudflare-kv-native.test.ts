@@ -16,7 +16,7 @@ it('keeps cache expiry without deprecated Nitro storage configuration', async ()
   try {
     // Use the same unstorage version that Nuxt gives its Nitro 3 builder.
     const nuxtRequire = createRequire(import.meta.resolve('nuxt/package.json'))
-    const nitroRequire = createRequire(nuxtRequire.resolve('@nuxt/nitro-v3-server/package.json'))
+    const nitroRequire = createRequire(nuxtRequire.resolve('@nuxt/nitro-server/package.json'))
     const config = {
       rootDir,
       preset: 'cloudflare-module',
