@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "profile": "html-mobile-v2",
+  "repository": "harlan-zw/requestindexing.com",
+  "revision": "c709916591c128f1606fef8c01bb1d7611412f73",
+  "pages": [
+    {
+      "path": "/",
+      "title": true,
+      "description": true,
+      "main": true,
+      "lang": true,
+      "alt": true,
+      "button": true,
+      "link": true,
+      "label": "notApplicable",
+      "headings": true,
+      "viewport": true,
+      "doctype": true
+    },
+    {
+      "path": "/guides",
+      "title": true,
+      "description": true,
+      "main": true,
+      "lang": true,
+      "alt": "notApplicable",
+      "button": true,
+      "link": true,
+      "label": "notApplicable",
+      "headings": true,
+      "viewport": true,
+      "doctype": true
+    },
+    {
+      "path": "/request-indexing-google-search-console",
+      "title": true,
+      "description": true,
+      "main": true,
+      "lang": true,
+      "alt": true,
+      "button": "notApplicable",
+      "link": true,
+      "label": "notApplicable",
+      "headings": true,
+      "viewport": true,
+      "doctype": true
+    }
+  ]
+}
