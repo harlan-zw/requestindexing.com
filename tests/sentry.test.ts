@@ -56,7 +56,7 @@ describe('reportPolicy', () => {
   const server = policyFor('server', reportPolicy.dropServerStatus, reportPolicy.ignoreErrors)
   const client = policyFor('client', reportPolicy.dropClientStatus, reportPolicy.ignoreErrors)
 
-  it('drops the marketing catch-all fatal 404 on the server', () => {
+  it('drops the missing guide fatal 404 on the server', () => {
     const error = Object.assign(new Error('Page not found'), { statusCode: 404, fatal: true })
     expect(decideReport({ message: 'Page not found' }, error, server)).toEqual({ _tag: 'drop', rule: 'status' })
   })

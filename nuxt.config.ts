@@ -261,6 +261,10 @@ export default defineNuxtConfig({
     reloadStrategy: 'prompt',
   },
 
+  // Unknown paths answer 404 before Vue renders. A root catch-all page turns
+  // this off with warning NUXT_B4019, so guides use `[slug].vue`.
+  experimental: { early404: true },
+
   // `prerender: false` comes from `RUNTIME_ONLY_ROUTE_PREFIXES` so the same list
   // that keeps a route out of the prerender also keeps the site-wide OG image
   // off it. `ogImage.zeroRuntime` cannot render at runtime, so the two must

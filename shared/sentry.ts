@@ -7,10 +7,10 @@ export const SENTRY_DSN = 'https://285c1e24a3cb947359ebc30e95ad7746@o45105077481
 
 /**
  * The Report Policy `@harlan-zw/nuxt-sentry` enforces for this site. A 404 is
- * an answer the app gives on purpose, from the marketing catch-all page for a
- * missing guide and from the `/_og` middleware for a stale social card, so it
- * never reports. The client list keeps the module defaults: 401 and 403 are an
- * expired session racing the login redirect.
+ * an answer the app gives on purpose: the guide page for a missing guide, the
+ * early 404 for a path no page matches, and the `/_og` middleware for a stale
+ * social card. So it never reports. The client list keeps the module
+ * defaults: 401 and 403 are an expired session racing the login redirect.
  *
  * The provider-outage 503 is also an answer given on purpose: `siteSearch`
  * throws it with `DATAFORSEO_UNAVAILABLE_MESSAGE` once DataForSEO outlives its
