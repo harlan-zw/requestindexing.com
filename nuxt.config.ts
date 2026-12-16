@@ -516,3 +516,4 @@ export default defineNuxtConfig({
     },
   },
 })
+// Trigger a clean Unlighthouse verification build.
