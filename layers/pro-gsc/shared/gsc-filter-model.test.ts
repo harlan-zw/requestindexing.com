@@ -9,10 +9,16 @@ import {
   SEARCH_TYPE_OPTIONS,
 } from './gsc-filter-model'
 
+// The cross-site corpus from Nuxt SEO Pro (harlan-zw/nuxtseo.com#3353). The
+// same terms and queries must give the same branded list on every site.
+const brandTerms = ['nuxt seo', 'h&m', 'hp', 'acme', 'roadrunner', 'яндекс', 'c++']
+const corpus = ['nuxtseo module', 'nuxt-seo docs', 'h&m jeans', 'h & m sale', 'hm', 'hp laptop', 'h.p.', 'shpx tools', 'acme corp', 'roadrunner speed', 'desert birds', 'seo for nuxt', 'яндекс карты', 'c++ tutorial', 'c tutorial']
+const branded = ['acme corp', 'c++ tutorial', 'h & m sale', 'h&m jeans', 'h.p.', 'hm', 'hp laptop', 'nuxt-seo docs', 'nuxtseo module', 'roadrunner speed', 'яндекс карты']
+
 describe('buildBrandFacet', () => {
   it('matches a long brand across punctuation and spacing', () => {
     const facet = buildBrandFacet('branded', ['nuxtseo'])
-    expect(facet?.column).toBe('queryCanonical')
+    expect(facet?.column).toBe('query')
     expect(facet?.op).toBe('regex')
     expect(new RegExp(facet!.value, 'i').test('nuxt seo pricing')).toBe(true)
     expect(new RegExp(facet!.value, 'i').test('nuxt sitemap')).toBe(false)
@@ -35,6 +41,14 @@ describe('buildBrandFacet', () => {
 
   it('returns nothing when the terms fold away to nothing', () => {
     expect(buildBrandFacet('branded', ['   '])).toBeNull()
+  })
+
+  it('selects the same queries as Nuxt SEO Pro, on the raw query', () => {
+    const facet = buildBrandFacet('branded', brandTerms)!
+    expect(facet.column).toBe('query')
+    // RE2 has no lookaround, so the engine rejects a pattern that uses it.
+    expect(facet.value).not.toMatch(/\(\?[=!<]/)
+    expect(corpus.filter(query => new RegExp(facet.value).test(query)).sort()).toEqual(branded)
   })
 })
 

@@ -2,7 +2,8 @@
 // server imports: the control bar's Brand facet, the query label's brand badge
 // and any future server-side classifier all read one definition of "branded".
 //
-// Ported from nuxtseo.com `layers/pro/sites/shared/brand-queries.ts`.
+// Ported from nuxtseo.com `layers/pro-search/shared/brand-queries.ts`. Keep the
+// matcher in step with it, so a branded count agrees across both dashboards.
 
 export const MAX_BRAND_KEYWORDS = 3
 export const MAX_BRAND_KEYWORD_LENGTH = 80
@@ -120,26 +121,86 @@ export function isExactBrandQuery(query: string | null | undefined, brandTerms: 
   return [...foldedQueries].some(q => exact.has(q))
 }
 
+// Escape regex metacharacters so a brand term matches literally.
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+// One brand term variant as regex alternatives, in the subset RE2 and JS
+// share: no lookaround. A long variant matches anywhere with optional
+// punctuation or spacing between its letters, so "nuxtseo" catches "nuxt seo".
+// A short one matches as whole tokens with any separator, so "h&m" catches
+// "h & m", or as the whole query in any spelling, so "hp" catches "h.p.".
+function brandVariantAlternatives(variant: string): string[] {
+  const clean = normalizeBrandKeyword(variant)
+  const literal = `(^|[^a-z0-9])${escapeRegex(clean)}($|[^a-z0-9])`
+  const folded = foldBrandQuery(clean)
+  // A term in another script ("яндекс") has no ASCII fold. It matches as
+  // written, bounded like a short term.
+  const alts = [...clean].some(char => char.charCodeAt(0) > 127) ? [literal] : []
+  if (!folded)
+    return alts
+  const gappy = folded.split('').map(escapeRegex).join('[^a-z0-9]*')
+  if (folded.length >= 4)
+    return [...alts, gappy]
+  // The whole query is the term in any spelling: "hp" catches "h.p.".
+  const whole = `^[^a-z0-9]*${gappy}[^a-z0-9]*$`
+  const tokens = tokenSequence(clean).split(' ').filter(Boolean)
+  // "h&m" catches "h & m". A one-token term with punctuation ("c++", ".net")
+  // keeps its punctuation, so "c++" never matches a bare "c".
+  const bounded = tokens.length > 1
+    ? `(^|[^a-z0-9])${tokens.map(escapeRegex).join('[^a-z0-9]+')}($|[^a-z0-9])`
+    : literal
+  return [...alts, bounded, whole]
+}
+
+// A short term's folded spelling ("c" of "c++", "hm" of "h&m") would match far
+// more than the term. The spelled variant already covers the whole-query fold.
+function shortTermVariants(term: string): string[] {
+  const variants = brandQueryVariants(term)
+  return variants.filter((variant) => {
+    const folded = foldBrandQuery(variant)
+    return folded.length >= 4 || !variants.some(other => other !== variant && other.length > variant.length && foldBrandQuery(other) === folded)
+  })
+}
+
 /**
- * Broad brand reporting match: true when the query contains the brand term or
+ * The one definition of a branded Search Console query: a regex over the
+ * lowercased query, or `null` with no terms. The row brand tag and the Brand
+ * facet both derive from it, so a query is branded on every surface or on
+ * none. Every term passed counts: the saved-term limit belongs to the writer.
+ */
+export function brandQueryPattern(brandTerms: readonly string[] | null | undefined): string | null {
+  const terms = brandTerms ?? []
+  const variants = [...new Set(normalizeBrandKeywords(terms, { max: terms.length }).flatMap(shortTermVariants))]
+  const alts = [...new Set(variants.flatMap(brandVariantAlternatives))]
+  return alts.length ? `(${alts.join('|')})` : null
+}
+
+const brandRegExpCache = new Map<string, RegExp | null>()
+
+function brandQueryRegExp(brandTerms: readonly string[] | null | undefined): RegExp | null {
+  const key = (brandTerms ?? []).join('\n')
+  if (brandRegExpCache.has(key))
+    return brandRegExpCache.get(key)!
+  const pattern = brandQueryPattern(brandTerms)
+  const regExp = pattern ? new RegExp(pattern) : null
+  // Term sets change rarely. A small bound keeps a long session from growing it.
+  if (brandRegExpCache.size >= 64)
+    brandRegExpCache.clear()
+  brandRegExpCache.set(key, regExp)
+  return regExp
+}
+
+/**
+ * Broad brand reporting match: true when the query contains a brand term or
  * one of its folded or domain variants. Modifiers are included on purpose.
+ * Same pattern as the Brand facet.
  */
 export function isBroadBrandQuery(query: string | null | undefined, brandTerms: readonly string[] | null | undefined): boolean {
   if (!query)
     return false
-  if (isExactBrandQuery(query, brandTerms))
-    return true
-
-  const tokenizedQuery = ` ${tokenSequence(query)} `
-  const foldedQuery = foldBrandQuery(query)
-  return normalizeBrandKeywords(brandTerms)
-    .flatMap(brandQueryVariants)
-    .some((variant) => {
-      const tokenizedVariant = tokenSequence(variant)
-      const foldedVariant = foldBrandQuery(variant)
-      return (!!tokenizedVariant && tokenizedQuery.includes(` ${tokenizedVariant} `))
-        || (!!foldedVariant && foldedVariant.length >= 4 && foldedQuery.includes(foldedVariant))
-    })
+  return brandQueryRegExp(brandTerms)?.test(query.toLowerCase()) ?? false
 }
 
 /** A branded query with extra intent words, for example "nuxt seo pricing". */
