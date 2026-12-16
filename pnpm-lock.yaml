@@ -189,8 +189,8 @@ catalogs:
       specifier: 0.6.4
       version: 0.6.4
     '@harlan-zw/nuxt-domain-events':
-      specifier: 0.2.2
-      version: 0.2.2
+      specifier: 0.2.3
+      version: 0.2.3
     '@harlan-zw/nuxt-dx':
       specifier: 0.3.1
       version: 0.3.1
@@ -483,7 +483,7 @@ importers:
         version: 0.4.3(@nuxt/schema@4.7.0)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nuxt@5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040))(oxc-parser@0.151.0)(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))
       '@harlan-zw/nuxt-domain-events':
         specifier: 'catalog:'
-        version: 0.2.2(@nuxt/schema@4.7.0)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nuxt@5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040))(oxc-parser@0.151.0)(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1))
+        version: 0.2.3(@nuxt/schema@4.7.0)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nuxt@5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040))(oxc-parser@0.151.0)(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1))
       '@harlan-zw/nuxt-use-query':
         specifier: 'catalog:'
         version: 0.3.5(@nuxt/schema@4.7.0)(@parcel/watcher@2.5.6)(acorn@8.18.0)(confbox@0.3.1)(dotenv@17.4.2)(drizzle-orm@0.45.3(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1))(giget@3.3.1)(ioredis@5.11.1(supports-color@10.2.2))(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nitro@3.0.261211-rc(patch_hash=e9c0379374a1d263c9175424025263c9c4de58cc26fcf8ebf4af562d0fae4b25))(nuxt@5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040))(oxc-parser@0.151.0)(rolldown@1.4.0)(srvx@1.0.10)(supports-color@10.2.2)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1))(vue@3.5.46(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
@@ -2100,8 +2100,8 @@ packages:
       nitro:
         optional: true
 
-  '@harlan-zw/nuxt-domain-events@0.2.2':
-    resolution: {integrity: sha512-FE+5T/a3+DLG993unBvKOfFdcOaJAf8LCn5PFnkmBpzMX5on+fk1RdvtLce3x2A7julrWxd6us1Kw4UWKLwk4Q==}
+  '@harlan-zw/nuxt-domain-events@0.2.3':
+    resolution: {integrity: sha512-LoSCPQxBXz5TUfXyuB+kJVbMI56HmY9DgZS0ASL+MzU+I5cImez/wbeHnK5WtiPZubFf0vV5ZWL5R3uzxE74rA==}
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       '@harlan-zw/nuxt-cf-jobs': ^0.4.5
@@ -11404,7 +11404,7 @@ snapshots:
       - webpack
       - xml2js
 
-  '@harlan-zw/nuxt-domain-events@0.2.2(@nuxt/schema@4.7.0)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nuxt@5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040))(oxc-parser@0.151.0)(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1))':
+  '@harlan-zw/nuxt-domain-events@0.2.3(@nuxt/schema@4.7.0)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nuxt@5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040))(oxc-parser@0.151.0)(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1))':
     dependencies:
       '@nuxt/kit': 4.7.0(@nuxt/schema@4.7.0)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(oxc-parser@0.151.0)(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))
       nuxt: 5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040)
