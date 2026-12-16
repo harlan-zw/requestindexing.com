@@ -44,6 +44,7 @@ minimumReleaseAgeExclude:
   - '@nuxtseo/pro-search@0.1.46'
   - '@nuxt/scripts@2.0.0-beta.17'
   - '@nuxt/nitro-compat@5.0.0-alpha.0'
+  - nuxt-ai-ready@3.7.1
 
 trustPolicy: no-downgrade
 trustPolicyExclude:
@@ -106,7 +107,7 @@ overrides:
   # Align the optional H3 v2 peer with Nitro's native event types.
   crossws@^0.4.0: 0.4.17
   # Preserve the Markdown cache bypass on Nitro 3. See harlan-zw/nuxt-ai-ready#299.
-  nuxt-ai-ready: 3.7.0
+  nuxt-ai-ready: 3.7.1
   nuxt-skew-protection: 2.1.1
   oxc-parser: 'catalog:'
   sharp: 0.35.5
@@ -126,8 +127,6 @@ patchedDependencies:
   '@nuxt/ui@4.11.2': patches/@nuxt__ui@4.11.2.patch
   '@nuxtseo/design-system@0.1.46': patches/@nuxtseo__design-system@0.1.46.patch
   nitro@3.0.261211-rc: patches/nitro@3.0.261211-rc.patch
-  # Temporary Nuxt 5 prerelease support until harlan-nuxt ships.
-  nuxt-ai-ready@3.7.0: patches/nuxt-ai-ready@3.7.0.patch
   nuxt-auth-utils@0.6.2: patches/nuxt-auth-utils@0.6.2.patch
   zod@4.6.6: patches/zod@4.6.6.patch
 

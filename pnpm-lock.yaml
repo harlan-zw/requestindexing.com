@@ -444,7 +444,7 @@ overrides:
   '@unhead/bundler@^3.0.0': 3.5.5
   '@unhead/vue@^3.0.0': 3.5.5
   crossws@^0.4.0: 0.4.17
-  nuxt-ai-ready: 3.7.0
+  nuxt-ai-ready: 3.7.1
   nuxt-skew-protection: 2.1.1
   oxc-parser: 0.151.0
   sharp: 0.35.5
@@ -460,7 +460,6 @@ patchedDependencies:
   '@nuxt/ui@4.11.2': 5a11ca11a1099df7ea632a9cc9a9b98403b32a0480cdc429df8796f2d6cf6d0b
   '@nuxtseo/design-system@0.1.46': fa9a373dbca0e6e73bf102b1a88fb21fdb91e8020442c1affac85738708f56b6
   nitro@3.0.261211-rc: e9c0379374a1d263c9175424025263c9c4de58cc26fcf8ebf4af562d0fae4b25
-  nuxt-ai-ready@3.7.0: 04525fb0cf8c90d90e27f6e3db7f0bb5b130b25c77ce23e92ca99b4090009557
   nuxt-auth-utils@0.6.2: 0440078639a74b944a3753ae61803c344748946374802ec280a57cd1109364c8
   zod@4.6.6: c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231
 
@@ -7995,8 +7994,8 @@ packages:
   nth-check@2.1.1:
     resolution: {integrity: sha512-lqjrjmaOoAnWfMmBPL+XNnynZh2+swxiX3WUE0s4yEHI6m+AwrK2UZOimIRl3X/4QctVqS8AiZjFqyOGrMXb/w==}
 
-  nuxt-ai-ready@3.7.0:
-    resolution: {integrity: sha512-6woIDfmuFRtSyb+ghK3bkGC9qCkYDrTsi87FYUzYYKdiMc0r36aMyFmQtwujZt3omECPhj4k7mjmOYXBtvaSlQ==}
+  nuxt-ai-ready@3.7.1:
+    resolution: {integrity: sha512-F4YK4x1+rQ1nOBdprSB77uN4xfFRpdaVXCgs1jlyYAGYUgLwYrG1EUoXv8cyQgQXo0Mu3G5i5umvhPAZcxq+Hw==}
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     hasBin: true
     peerDependencies:
@@ -13354,7 +13353,7 @@ snapshots:
       '@nuxtjs/robots': 7.3.1(@nuxt/schema@4.7.0)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nuxt@5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040))(oxc-parser@0.151.0)(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(valibot@1.5.0(typescript@6.0.3))(vue@3.5.46(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
       '@nuxtjs/sitemap': 9.4.1(@nuxt/schema@4.7.0)(@oxc-project/types@0.151.0)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nuxt@5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040))(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(valibot@1.5.0(typescript@6.0.3))(vue@3.5.46(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
       nuxt: 5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040)
-      nuxt-ai-ready: 3.7.0(patch_hash=04525fb0cf8c90d90e27f6e3db7f0bb5b130b25c77ce23e92ca99b4090009557)(@nuxt/schema@4.7.0)(@oxc-project/types@0.151.0)(dotenv@17.4.2)(drizzle-orm@0.45.3(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1))(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nuxt@5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040))(oxc-parser@0.151.0)(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(valibot@1.5.0(typescript@6.0.3))(vue@3.5.46(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
+      nuxt-ai-ready: 3.7.1(@nuxt/schema@4.7.0)(@oxc-project/types@0.151.0)(dotenv@17.4.2)(drizzle-orm@0.45.3(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1))(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nuxt@5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040))(oxc-parser@0.151.0)(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(valibot@1.5.0(typescript@6.0.3))(vue@3.5.46(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
       nuxt-link-checker: 6.0.2(@nuxt/schema@4.7.0)(confbox@0.3.1)(db0@0.3.4(drizzle-orm@0.45.3(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)))(dotenv@17.4.2)(giget@3.3.1)(ioredis@5.11.1(supports-color@10.2.2))(jiti@2.7.0)(mlly@1.8.2)(nuxt@5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040))(oxc-parser@0.151.0)(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(vue@3.5.46(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
       nuxt-og-image: 7.2.1(e1533a5c505ee4525220fbe2f64221c5)
       nuxt-schema-org: 7.1.2(@nuxt/schema@4.7.0)(@unhead/vue@3.5.5(@oxc-project/types@0.151.0)(esbuild@0.28.1)(lightningcss@1.33.0)(oxc-parser@0.151.0)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1))(vue@3.5.46(typescript@6.0.3)))(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nuxt@5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040))(oxc-parser@0.151.0)(rolldown@1.4.0)(unhead@3.5.5(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(valibot@1.5.0(typescript@6.0.3))(vue@3.5.46(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231))
@@ -18793,7 +18792,7 @@ snapshots:
     dependencies:
       boolbase: 1.0.0
 
-  nuxt-ai-ready@3.7.0(patch_hash=04525fb0cf8c90d90e27f6e3db7f0bb5b130b25c77ce23e92ca99b4090009557)(@nuxt/schema@4.7.0)(@oxc-project/types@0.151.0)(dotenv@17.4.2)(drizzle-orm@0.45.3(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1))(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nuxt@5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040))(oxc-parser@0.151.0)(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(valibot@1.5.0(typescript@6.0.3))(vue@3.5.46(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231)):
+  nuxt-ai-ready@3.7.1(@nuxt/schema@4.7.0)(@oxc-project/types@0.151.0)(dotenv@17.4.2)(drizzle-orm@0.45.3(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1))(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nuxt@5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040))(oxc-parser@0.151.0)(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(valibot@1.5.0(typescript@6.0.3))(vue@3.5.46(typescript@6.0.3))(zod@4.6.6(patch_hash=c4ca1e62791f9b6c44833bf2eea69c99e08fd64437cc27226a4aa4ef1840e231)):
     dependencies:
       '@mdream/js': 2.2.1
       '@nuxt/kit': 4.7.0(@nuxt/schema@4.7.0)(confbox@0.3.2)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(oxc-parser@0.151.0)(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))
