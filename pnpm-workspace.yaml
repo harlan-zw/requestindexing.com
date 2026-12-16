@@ -129,7 +129,8 @@ patchedDependencies:
   '@harlan-zw/nuxt-use-query@0.3.4': patches/@harlan-zw__nuxt-use-query@0.3.4.patch
   '@harlan-zw/nuxt-wide-events@0.2.1': patches/@harlan-zw__nuxt-wide-events@0.2.1.patch
   '@nuxt/ui@4.11.2': patches/@nuxt__ui@4.11.2.patch
-  nitro@3.0.261103-rc: patches/nitro@3.0.261103-rc.patch
+  '@nuxtseo/design-system@0.1.46': patches/@nuxtseo__design-system@0.1.46.patch
+  nitro@3.0.261211-rc: patches/nitro@3.0.261211-rc.patch
   # Temporary Nuxt 5 prerelease support until harlan-nuxt ships.
   nuxt-ai-ready@3.7.0: patches/nuxt-ai-ready@3.7.0.patch
   nuxt-auth-utils@0.6.2: patches/nuxt-auth-utils@0.6.2.patch
@@ -215,7 +216,7 @@ catalog:
   lru-cache: ^11.2.6
   motion-v: 2.5.1
   nanoid: ^6.0.1
-  nitro: 3.0.261103-rc
+  nitro: 3.0.261211-rc
   nuxt: 5.0.0-alpha.0
   nuxt-auth-utils: 0.6.2
   nuxtseo-devtools-host: ^1.0.2

@@ -49,13 +49,13 @@ describe('redirectRouteRules', () => {
     // A prerendered redirect ships as a meta refresh page that Cloudflare
     // serves with HTTP 200. `/get-started` reached production that way.
     expect(redirectRouteRules({ '/old': '/new' })).toEqual({
-      '/old': { redirect: { to: '/new', statusCode: 301 }, prerender: false },
+      '/old': { redirect: { to: '/new', status: 301 }, prerender: false },
     })
   })
 
   it('keeps /get-started out of the prerender', () => {
     expect(redirectRouteRules()['/get-started']).toEqual({
-      redirect: { to: '/pro/onboarding', statusCode: 301 },
+      redirect: { to: '/pro/onboarding', status: 301 },
       prerender: false,
     })
   })
