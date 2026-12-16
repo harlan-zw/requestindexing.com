@@ -21,9 +21,9 @@ const state = vi.hoisted(() => ({
   indexingUrls: vi.fn(),
   grant: vi.fn(),
 }))
-vi.mock('../../../../../../../../../node_modules/nuxt/dist/app/nuxt.js', () => ({ useNuxtApp: () => state.app, tryUseNuxtApp: () => state.app, useRuntimeConfig: () => ({ public: {} }) }))
-vi.mock('../../../../../../../../../node_modules/nuxt/dist/app/components/client-only.js', () => ({ clientOnlySymbol: Symbol.for('nuxt:client-only') }))
-vi.mock('../../../../../../../../../node_modules/nuxt/dist/app/composables/ready.js', () => ({ onNuxtReady: () => {} }))
+vi.mock('../../../../../../../../../node_modules/nuxt/dist/app/nuxt.mjs', () => ({ useNuxtApp: () => state.app, tryUseNuxtApp: () => state.app, useRuntimeConfig: () => ({ public: {} }) }))
+vi.mock('../../../../../../../../../node_modules/nuxt/dist/app/components/client-only.mjs', () => ({ clientOnlySymbol: Symbol.for('nuxt:client-only') }))
+vi.mock('../../../../../../../../../node_modules/nuxt/dist/app/composables/ready.mjs', () => ({ onNuxtReady: () => {} }))
 vi.mock('#layers/pro-gsc/app/composables/useProGscdump/useProGscdump', () => ({
   useProGscdump: () => ({
     listSiteIndexNowSubmissionReceipts: state.indexNowReceipts,

@@ -9,9 +9,9 @@ import { useState } from '#test/nuxt-state'
 import { fetchSites } from './fetch'
 
 const state = vi.hoisted(() => ({ app: undefined as unknown as ReturnType<typeof fixture>, transport: vi.fn(), logout: vi.fn() }))
-vi.mock('../../../../node_modules/nuxt/dist/app/nuxt.js', () => ({ useNuxtApp: () => state.app, tryUseNuxtApp: () => state.app, useRuntimeConfig: () => ({ public: {} }) }))
-vi.mock('../../../../node_modules/nuxt/dist/app/components/client-only.js', () => ({ clientOnlySymbol: Symbol.for('nuxt:client-only') }))
-vi.mock('../../../../node_modules/nuxt/dist/app/composables/ready.js', () => ({ onNuxtReady: () => {} }))
+vi.mock('../../../../node_modules/nuxt/dist/app/nuxt.mjs', () => ({ useNuxtApp: () => state.app, tryUseNuxtApp: () => state.app, useRuntimeConfig: () => ({ public: {} }) }))
+vi.mock('../../../../node_modules/nuxt/dist/app/components/client-only.mjs', () => ({ clientOnlySymbol: Symbol.for('nuxt:client-only') }))
+vi.mock('../../../../node_modules/nuxt/dist/app/composables/ready.mjs', () => ({ onNuxtReady: () => {} }))
 vi.mock('#imports', () => ({ useAsyncData: (...args: unknown[]) => useAsyncData(...args), useNuxtData, clearNuxtData, useState, useNuxtApp: () => state.app }))
 vi.mock('./auth', () => ({ createLogoutHandler: () => state.logout }))
 const roster = { sites: [{ siteId: 'a' }, { siteId: 'b' }] }

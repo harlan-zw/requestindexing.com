@@ -35,7 +35,6 @@ function buildEmailVirtuals(emailsDir: string): Record<string, string> {
 }
 
 export default defineNuxtConfig({
-  future: { compatibilityVersion: 5 },
   // The installed modules still register Nitro 2 hooks.
   nitroLegacy: true,
   features: {
@@ -269,6 +268,8 @@ export default defineNuxtConfig({
   // that keeps a route out of the prerender also keeps the site-wide OG image
   // off it. `ogImage.zeroRuntime` cannot render at runtime, so the two must
   // never disagree.
+  experimental: { early404: false },
+
   routeRules: {
     ...runtimeOnlyRouteRules(),
     ...markdownVaryRouteRules(),

@@ -16,14 +16,14 @@ it('keeps cache expiry without deprecated Nitro storage configuration', async ()
   try {
     // Use the same unstorage version that Nuxt gives its Nitro 3 builder.
     const nuxtRequire = createRequire(import.meta.resolve('nuxt/package.json'))
-    const nitroRequire = createRequire(nuxtRequire.resolve('@nuxt/nitro-v3-server/package.json'))
+    const nitroRequire = createRequire(nuxtRequire.resolve('@nuxt/nitro-server/package.json'))
     const config = {
       rootDir,
       preset: 'cloudflare-module',
       compatibilityDate: '2026-09-26' as const,
       deps: { paths: { unstorage: nitroRequire.resolve('unstorage') } },
     }
-    configureNitroCloudflare(config, { kvCache: { binding: 'CACHE', defaultTtl: 600 } }, { nitroVersion: 3, rootDir })
+    configureNitroCloudflare(config, { kvCache: { binding: 'CACHE', defaultTtl: 600 } }, { nitroVersion: 3, supportsKV: true, rootDir })
     const options = await loadOptions(config, { dotenv: false })
     const { driver, ...driverOptions } = options.kv.cache!
     // Load the configured driver as Nitro does, through its public entrypoint.

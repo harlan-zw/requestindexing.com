@@ -11,7 +11,7 @@ interface MockAsyncEntry<T> {
 
 /**
  * Mirrors Nuxt 4's `useAsyncData` reactive-key + `immediate: false` behavior
- * (`node_modules/nuxt/dist/app/composables/asyncData.js` lines 157-188):
+ * (`node_modules/nuxt/dist/app/composables/asyncData.mjs` lines 157-188):
  * when `immediate` is false and the reactive key changes from an unexecuted
  * entry, the sync key watcher sets `keyChanging = true` and skips `execute()`,
  * while the `watch` option sees `keyChanging` and also skips execution.

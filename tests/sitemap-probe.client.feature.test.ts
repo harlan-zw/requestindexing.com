@@ -7,9 +7,9 @@ import Indexing from '../layers/indexing/app/pages/pro/dashboard/sites/[id]/inde
 import Sitemaps from '../layers/indexing/app/pages/pro/dashboard/sites/[id]/indexing/sitemaps.vue'
 
 const state = vi.hoisted(() => ({ app: {} as Record<string, any>, fetch: vi.fn() }))
-vi.mock('../node_modules/nuxt/dist/app/nuxt.js', () => ({ useNuxtApp: () => state.app, tryUseNuxtApp: () => state.app, useRuntimeConfig: () => ({ public: {} }) }))
-vi.mock('../node_modules/nuxt/dist/app/components/client-only.js', () => ({ clientOnlySymbol: Symbol.for('nuxt:client-only') }))
-vi.mock('../node_modules/nuxt/dist/app/composables/ready.js', () => ({ onNuxtReady: () => {} }))
+vi.mock('../node_modules/nuxt/dist/app/nuxt.mjs', () => ({ useNuxtApp: () => state.app, tryUseNuxtApp: () => state.app, useRuntimeConfig: () => ({ public: {} }) }))
+vi.mock('../node_modules/nuxt/dist/app/components/client-only.mjs', () => ({ clientOnlySymbol: Symbol.for('nuxt:client-only') }))
+vi.mock('../node_modules/nuxt/dist/app/composables/ready.mjs', () => ({ onNuxtReady: () => {} }))
 
 const siteId = ref('app-a')
 const engineId = ref('engine-a')

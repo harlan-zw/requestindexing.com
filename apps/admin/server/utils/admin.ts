@@ -31,10 +31,10 @@ function isInAdminView(event: H3Event, session: Awaited<ReturnType<typeof getUse
     || session?.secure?.adminView !== undefined
 }
 
-function readConfiguredAdminApiKey(event: H3Event): string {
+function readConfiguredAdminApiKey(): string {
   if (typeof useRuntimeConfig !== 'function')
     return ''
-  const key = (useRuntimeConfig(event as unknown as Parameters<typeof useRuntimeConfig>[0]) as { adminApiKey?: unknown }).adminApiKey
+  const key = (useRuntimeConfig() as { adminApiKey?: unknown }).adminApiKey
   return typeof key === 'string' ? key : ''
 }
 
@@ -66,7 +66,7 @@ export async function requireAdminOrApiKey(event: H3Event): Promise<AdminPrincip
 
   const presentedKey = getRequestHeader(event, 'x-admin-api-key')
   if (presentedKey !== undefined) {
-    const expectedKey = readConfiguredAdminApiKey(event)
+    const expectedKey = readConfiguredAdminApiKey()
     if (timingSafeSecretEqual(presentedKey, expectedKey)) {
       return { _tag: 'ApiKey', actor: ADMIN_API_KEY_ACTOR }
     }

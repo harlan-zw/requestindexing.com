@@ -1,0 +1,32 @@
+diff --git a/nuxt.config.ts b/nuxt.config.ts
+--- a/nuxt.config.ts
++++ b/nuxt.config.ts
+@@ -19,28 +19,6 @@
+ 
+   nitro: {
+     imports: { autoImport: false },
+-    alias: {
+-      // `@nuxt/image@2.1.0` reaches `useRuntimeConfig` through
+-      // `nitro/runtime-config` — the nitro v3 package — in
+-      // `runtime/server/routes/_ipx.js` and `runtime/server/utils/image.js`. It
+-      // declares no peer dependency for it, and this project runs Nuxt 4.5 on
+-      // nitropack v2, where that specifier does not exist. Without this alias
+-      // every app builds a server bundle importing a package that is not
+-      // installed and boots to `Cannot find package 'nitro'`.
+-      //
+-      // A `patchedDependencies` entry cannot express this. `pnpm patch`
+-      // extracts a PRISTINE copy that imports from `#imports`, so the diff comes
+-      // out empty — the bad bytes live in pnpm's unpacked store layer and
+-      // re-materialise on any install, three times in one session, machine-wide
+-      // across every checkout sharing the store. An alias is immune to that
+-      // because it never depends on what is on disk.
+-      //
+-      // Remove when the app moves to nitro v3, or when @nuxt/image ships the v2
+-      // compatibility path its sibling @nuxt/scripts@2.0.0-beta.2 already
+-      // carries (`resolveNitroImport` probing `nitro/app`, `nitro/cache`,
+-      // `nitro/h3`, `nitro/runtime-config`, falling back to `nitropack/runtime`).
+-      'nitro/runtime-config': 'nitropack/runtime',
+-    },
+   },
+ 
+   // Nuxt UI collects its app-config slots into the icon client bundle during

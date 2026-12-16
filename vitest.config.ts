@@ -20,8 +20,8 @@ function rawMarkdown() {
 }
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url))
-const nuxtAsyncData = createRequire(createRequire(import.meta.url).resolve('nuxt/package.json')).resolve('./dist/app/composables/asyncData.js')
-const nuxtState = createRequire(createRequire(import.meta.url).resolve('nuxt/package.json')).resolve('./dist/app/composables/state.js')
+const nuxtAsyncData = createRequire(createRequire(import.meta.url).resolve('nuxt/package.json')).resolve('./dist/app/composables/asyncData.mjs')
+const nuxtState = createRequire(createRequire(import.meta.url).resolve('nuxt/package.json')).resolve('./dist/app/composables/state.mjs')
 const nuxtOfetch = createRequire(createRequire(import.meta.url).resolve('nuxt/package.json')).resolve('ofetch')
 const vueRouter = createRequire(import.meta.url).resolve('vue-router')
 const nitroDir = dirname(createRequire(import.meta.url).resolve('nitro/package.json'))
@@ -81,6 +81,7 @@ function alias() {
     { find: '#test/nuxt-ofetch', replacement: nuxtOfetch },
     { find: '#test/nitro-cloudflare-durable', replacement: join(nitroDir, 'dist/presets/cloudflare/runtime/_durable.mjs') },
     { find: 'cloudflare:workers', replacement: `${ROOT}tests/setup/cloudflare-durable.ts` },
+    { find: '#internal/nuxt/paths', replacement: fileURLToPath(new URL('./tests/setup/nuxt-paths.ts', import.meta.url)) },
     { find: '#build/nuxt.config.mjs', replacement: fileURLToPath(new URL('./tests/setup/nuxt-build-config.ts', import.meta.url)) },
     { find: '#build/pages', replacement: vueRouter },
     { find: /^#layers\/(.*)$/, replacement: `${ROOT}layers/$1` },

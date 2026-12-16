@@ -109,13 +109,13 @@ export const PERMANENT_REDIRECTS = {
 } as const satisfies Record<string, string>
 
 interface RedirectRouteRule {
-  redirect: { to: string, statusCode: 301 }
+  redirect: { to: string, status: 301 }
   prerender: false
 }
 
 /** 301 route rules for every moved path, each kept out of the prerender. */
 export function redirectRouteRules(redirects: Record<string, string> = PERMANENT_REDIRECTS): Record<string, RedirectRouteRule> {
   return Object.fromEntries(
-    Object.entries(redirects).map(([from, to]) => [from, { redirect: { to, statusCode: 301 }, prerender: false }]),
+    Object.entries(redirects).map(([from, to]) => [from, { redirect: { to, status: 301 }, prerender: false }]),
   )
 }
