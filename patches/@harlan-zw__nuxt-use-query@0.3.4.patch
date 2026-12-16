@@ -1,8 +1,0 @@
-diff --git a/dist/module.mjs b/dist/module.mjs
---- a/dist/module.mjs
-+++ b/dist/module.mjs
-@@ -52,3 +52,3 @@
- 		configKey: "nuxtUseQuery",
--		compatibility: { nuxt: "^4.6.0 || ^5.0.0" }
-+		compatibility: { nuxt: "^4.6.0 || ^5.0.0-0" }
- 	},

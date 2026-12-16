@@ -1,6 +1,0 @@
-diff --git a/dist/module.mjs b/dist/module.mjs
---- a/dist/module.mjs
-+++ b/dist/module.mjs
-@@ -368 +368 @@
--			getContents: () => hasNuxtModule("@nuxtjs/i18n") || nuxt.options.runtimeConfig.public.i18n ? `export { withoutLocalePrefix } from ${JSON.stringify(resolve("./runtime/server/util/withoutLocalePrefix"))}` : "export const withoutLocalePrefix = path => path"
-+			getContents: () => hasNuxtModule("@nuxtjs/i18n", nuxt) || nuxt.options.runtimeConfig.public.i18n ? `export { withoutLocalePrefix } from ${JSON.stringify(resolve("./runtime/server/util/withoutLocalePrefix"))}` : "export const withoutLocalePrefix = path => path"

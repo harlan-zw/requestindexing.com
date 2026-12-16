@@ -1,6 +1,0 @@
-diff --git a/dist/module.mjs b/dist/module.mjs
---- a/dist/module.mjs
-+++ b/dist/module.mjs
-@@ -1351 +1351 @@
--			const { routeRules } = generateExtraRoutesFromNuxtConfig();
-+			const { routeRules } = generateExtraRoutesFromNuxtConfig(nuxt);
