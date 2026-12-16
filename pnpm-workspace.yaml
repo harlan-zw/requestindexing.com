@@ -12,7 +12,7 @@ minimumReleaseAgeExclude:
   - '@vercel/nft@1.11.12'
   - '@harlan-zw/comark-content@0.3.1'
   - '@harlan-zw/nuxt-checkin@0.4.3'
-  - '@harlan-zw/nuxt-domain-events@0.2.2'
+  - '@harlan-zw/nuxt-domain-events@0.2.3'
   - '@harlan-zw/nuxt-use-query@0.3.5'
   - '@harlan-zw/nuxt-wide-events@0.2.2'
   - '@harlan-zw/nuxt-dx@0.3.1'
@@ -148,7 +148,7 @@ catalog:
   '@harlan-zw/comark-content': 0.3.1
   '@harlan-zw/nuxt-checkin': 0.4.3
   '@harlan-zw/nuxt-cloudflare': 0.6.4
-  '@harlan-zw/nuxt-domain-events': 0.2.2
+  '@harlan-zw/nuxt-domain-events': 0.2.3
   '@harlan-zw/nuxt-dx': 0.3.1
   '@harlan-zw/nuxt-sentry': 0.3.4
   '@harlan-zw/nuxt-use-query': 0.3.5
