@@ -103,7 +103,9 @@ export type QuestionMode = '' | 'questions' | 'nonquestions'
  *
  * The facet targets the raw `query`, as Nuxt SEO Pro does. The canonical key
  * drops punctuation and reorders tokens, so "c++" and "h&m" could not match it.
- * The row brand tag reads the same pattern, so the facet and the tag agree.
+ * The row brand tag reads the same pattern. A table grouped on
+ * `queryCanonical` can still show a label the facet excluded: the engine picks
+ * the label from every spelling in the group, as it does for Nuxt SEO Pro.
  */
 export function buildBrandFacet(mode: BrandMode, terms: readonly string[]): GscFacet | null {
   if (!mode)
