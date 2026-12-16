@@ -11,7 +11,7 @@ import { SEARCH_TYPE_CAPABILITIES } from '@gscdump/contracts'
 import { parseCustomPeriod } from '@gscdump/sdk/period'
 import { PERIOD_PRESETS } from '@gscdump/sdk/period-presets'
 import { parseReportingDay } from '@nuxtseo/design-system/app/composables/formatting'
-import { brandQueryVariants, foldBrandQuery, normalizeBrandKeywords } from './brand-queries'
+import { brandQueryPattern } from './brand-queries'
 
 /** Stable data trims the incomplete tail of the reporting window by default. */
 export const DEFAULT_STABLE_DATA = true
@@ -95,41 +95,23 @@ export type BrandMode = '' | 'branded' | 'nonbranded'
 /** Question-intent classification mode for the query-text facet. */
 export type QuestionMode = '' | 'questions' | 'nonquestions'
 
-// Escape regex metacharacters so a term matches literally inside the `(t1|t2)`
-// alternation.
-function escapeRegexAlt(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
-
-// Long brand variants match with optional punctuation between letters, so a
-// URL-derived "nuxtseo" still catches "nuxt seo". Short tokens stay bounded.
-function brandRegexAlt(term: string): string | null {
-  const clean = term.toLowerCase().trim()
-  if (!clean)
-    return null
-  const folded = foldBrandQuery(clean)
-  return folded.length >= 4
-    ? folded.split('').map(escapeRegexAlt).join('[^a-z0-9]*')
-    : `(^|[^a-z0-9])${escapeRegexAlt(clean)}(?=$|[^a-z0-9])`
-}
-
 /**
  * Build the brand query-text facet from a mode and the site's brand terms.
- * `branded` matches the canonical query against the alternation; `nonbranded`
+ * `branded` matches the query against `brandQueryPattern`; `nonbranded`
  * negates it. Returns `null` when no mode is active or the site has no brand
  * terms, so the unfiltered breakdown shows.
  *
- * The facet targets `queryCanonical` so similar phrasings batch under one
- * match: a `nuxt seo` brand term catches `Nuxt SEO` and `nuxtseo`.
+ * The facet targets the raw `query`, as Nuxt SEO Pro does. The canonical key
+ * drops punctuation and reorders tokens, so "c++" and "h&m" could not match it.
+ * The row brand tag reads the same pattern, so the facet and the tag agree.
  */
 export function buildBrandFacet(mode: BrandMode, terms: readonly string[]): GscFacet | null {
-  if (!mode || !terms.length)
+  if (!mode)
     return null
-  const variants = [...new Set(normalizeBrandKeywords(terms).flatMap(brandQueryVariants))]
-  const pattern = `(${variants.map(brandRegexAlt).filter(Boolean).join('|')})`
-  if (pattern === '()')
+  const pattern = brandQueryPattern(terms)
+  if (!pattern)
     return null
-  return { column: 'queryCanonical', op: mode === 'branded' ? 'regex' : 'notRegex', value: pattern }
+  return { column: 'query', op: mode === 'branded' ? 'regex' : 'notRegex', value: pattern }
 }
 
 /**

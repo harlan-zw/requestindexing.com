@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { isBrandTerm, positionFall } from './query-display'
 
+// The cross-site corpus from Nuxt SEO Pro (harlan-zw/nuxtseo.com#3353). The
+// same terms and queries must give the same branded list on every site.
+const brandTerms = ['nuxt seo', 'h&m', 'hp', 'acme', 'roadrunner', 'яндекс', 'c++']
+const corpus = ['nuxtseo module', 'nuxt-seo docs', 'h&m jeans', 'h & m sale', 'hm', 'hp laptop', 'h.p.', 'shpx tools', 'acme corp', 'roadrunner speed', 'desert birds', 'seo for nuxt', 'яндекс карты', 'c++ tutorial', 'c tutorial']
+const branded = ['acme corp', 'c++ tutorial', 'h & m sale', 'h&m jeans', 'h.p.', 'hm', 'hp laptop', 'nuxt-seo docs', 'nuxtseo module', 'roadrunner speed', 'яндекс карты']
+
 describe('positionFall', () => {
   it('reports a fall past the threshold', () => {
     expect(positionFall({ position: 9, previousPosition: 4, impressions: 400 })).toEqual({ places: 5, from: 4, to: 9 })
@@ -33,5 +39,18 @@ describe('isBrandTerm', () => {
 
   it('is false with no brand terms', () => {
     expect(isBrandTerm('nuxt seo', [])).toBe(false)
+  })
+
+  it('tags the same queries as Nuxt SEO Pro', () => {
+    expect(corpus.filter(query => isBrandTerm(query, brandTerms)).sort()).toEqual(branded)
+  })
+
+  it('keeps the punctuation of a short one-word term', () => {
+    expect(isBrandTerm('c tutorial', ['c++'])).toBe(false)
+    expect(isBrandTerm('c++ tutorial', ['c++'])).toBe(true)
+  })
+
+  it('matches a short multi-word term across any separator', () => {
+    expect(isBrandTerm('h & m sale', ['h&m'])).toBe(true)
   })
 })
