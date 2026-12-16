@@ -6,3 +6,9 @@ diff --git a/dist/module.mjs b/dist/module.mjs
 -		compatibility: { nuxt: "^4.6.0 || ^5.0.0" }
 +		compatibility: { nuxt: "^4.6.0 || ^5.0.0-0" }
  	},
+@@ -98 +98 @@
+-		const discover = async (selectedDirectories) => [...new Set((await Promise.all(selectedDirectories.filter(existsSync).map((dir) => resolveFiles(dir, "**/*.{ts,js,mts,mjs}", { ignore: [
++		const discover = async (selectedDirectories) => { await Promise.resolve(); return nuxt.runWithContext(async () => [...new Set((await Promise.all(selectedDirectories.filter(existsSync).map((dir) => resolveFiles(dir, "**/*.{ts,js,mts,mjs}", { ignore: [
+@@ -103 +103 @@
+-		] })))).flat())].sort();
++		] })))).flat())].sort()); };
