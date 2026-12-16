@@ -67,12 +67,17 @@ jobs:
       timeout-minutes: 30
 
   build:
+    outputs:
+      html-report: ${{ steps.unlighthouse.outputs.html-report }}
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -87,3 +92,28 @@ jobs:
         run: |
           pnpm exec wrangler --cwd .output check startup --outfile "$RUNNER_TEMP/worker-startup.cpuprofile"
           pnpm exec wrangler --cwd .output deploy --dry-run
+
+      - name: Unlighthouse
+        id: unlighthouse
+        uses: harlan-zw/unlighthouse/packages/github-action@7122f8097a11643c0c54726eb9437fddf9e71ff8
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          build-dir: .output/public
+          baseline: .github/unlighthouse.json
+
+  unlighthouse-comment:
+    needs: build
+    if: github.event.pull_request.head.repo.full_name == github.repository && needs.build.outputs.html-report != ''
+    permissions:
+      checks: write
+      pull-requests: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    continue-on-error: true
+    steps:
+      - name: Publish Unlighthouse results
+        uses: harlan-zw/unlighthouse/packages/github-action/comment@7122f8097a11643c0c54726eb9437fddf9e71ff8
+        with:
+          check: 'true'
+          report: ${{ needs.build.outputs.html-report }}
