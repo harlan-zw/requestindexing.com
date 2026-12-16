@@ -1,5 +1,10 @@
+import { readdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { globbySync } from 'globby'
 import { describe, expect, it } from 'vitest'
-import { isRuntimeOnlyRoute, redirectRouteRules, RUNTIME_ONLY_ROUTE_PREFIXES, runtimeOnlyRouteRules, runtimeOnlySitemapExclude } from '../shared/routes'
+import { isRuntimeOnlyRoute, PRERENDERED_PAGE_PATHS, redirectRouteRules, RUNTIME_ONLY_ROUTE_PREFIXES, runtimeOnlyRouteRules, runtimeOnlySitemapExclude } from '../shared/routes'
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
 describe('isRuntimeOnlyRoute', () => {
   it.each([
@@ -77,5 +82,31 @@ describe('runtimeOnlySitemapExclude', () => {
 
     expect(exclude).not.toContain('/tools')
     expect(exclude).not.toContain('/guides')
+  })
+})
+
+describe('guide routes', () => {
+  // `apps/marketing/app/pages/[slug].vue` serves the `guides` collection at one
+  // segment. A guide in a subfolder would get a two-segment path that no page
+  // matches, so it would answer 404.
+  it('keeps every guide one segment deep', () => {
+    const guides = globbySync('**/*.md', { cwd: `${ROOT}apps/marketing/content/guides` })
+
+    expect(guides.length).toBeGreaterThan(0)
+    for (const guide of guides) {
+      expect(guide).not.toContain('/')
+      expect(PRERENDERED_PAGE_PATHS).toContain(`/${guide.replace(/\.md$/, '')}`)
+    }
+  })
+
+  // `experimental.early404` answers an unknown path with 404 before Vue
+  // renders. A root catch-all page matches every path, so Nuxt turns the
+  // feature off with warning NUXT_B4019.
+  it('has no root catch-all page in any layer', () => {
+    const pageDirs = globbySync(['apps/*/app/pages', 'layers/*/app/pages'], { cwd: ROOT, onlyDirectories: true })
+
+    expect(pageDirs.length).toBeGreaterThan(0)
+    for (const dir of pageDirs)
+      expect(readdirSync(`${ROOT}${dir}`).filter(name => name.startsWith('[...'))).toEqual([])
   })
 })
