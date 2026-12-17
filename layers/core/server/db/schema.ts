@@ -2,7 +2,7 @@ import type { GscdumpSiteRegistration } from '@gscdump/contracts'
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type { RequiredNonNullable } from '~~/layers/core/app/types/util'
 import type { GoogleOAuthUser } from '~~/layers/core/server/app/utils/auth'
-import { relations, sql } from 'drizzle-orm'
+import { desc, relations, sql } from 'drizzle-orm'
 import { index, integer, primaryKey, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { customAlphabet } from 'nanoid'
 // TODO(v1): google-auth-library not directly installed; using inline minimal types.
@@ -101,6 +101,10 @@ export const users = sqliteTable('users', {
   // delivery; without the index each delivery read the whole table.
   gscdumpUserIdIdx: index('users_gscdump_user_id_idx').on(t.gscdumpUserId),
   createdAtIdx: index('users_created_at_idx').on(t.createdAt),
+  gscAuthDueIdx: index('users_gsc_auth_due_idx').on(t.gscAuthFailingSince)
+    .where(sql`${t.gscdumpUserId} IS NOT NULL AND ${t.gscAuthFailingSince} IS NOT NULL`),
+  gscAuthCursorIdx: index('users_gsc_auth_cursor_idx').on(t.userId, t.gscdumpUserId)
+    .where(sql`${t.gscdumpUserId} IS NOT NULL`),
 }))
 
 // Request Indexing's Stripe account binding. gscdump owns the usage and allowances.
@@ -678,6 +682,7 @@ export const dripEmails = sqliteTable('drip_emails', {
 }, t => ({
   emailSequenceUnq: unique('drip_emails_email_sequence_unique').on(t.email, t.sequence),
   statusNextSendIdx: index('drip_emails_status_next_send_idx').on(t.status, t.nextSendAt),
+  userCreatedIdx: index('drip_emails_user_created_idx').on(t.userId, desc(t.createdAt)),
 }))
 
 // The stored email preference, ported from nuxtseo.com's opt-out ledger. One
