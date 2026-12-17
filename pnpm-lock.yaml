@@ -180,8 +180,8 @@ catalogs:
       specifier: 8.7.1
       version: 8.7.1
     '@harlan-zw/comark-content':
-      specifier: 0.3.1
-      version: 0.3.1
+      specifier: 0.3.2
+      version: 0.3.2
     '@harlan-zw/nuxt-checkin':
       specifier: 0.4.3
       version: 0.4.3
@@ -477,7 +477,7 @@ importers:
         version: 8.7.1(@cloudflare/workers-types@5.20260929.1)(@opentelemetry/api@1.9.1)(valibot@1.5.0(typescript@6.0.3))
       '@harlan-zw/comark-content':
         specifier: 'catalog:'
-        version: 0.3.1(@nuxt/schema@4.7.0)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nuxt@5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040))(oxc-parser@0.151.0)(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(vue@3.5.46(typescript@6.0.3))
+        version: 0.3.2(@nuxt/schema@4.7.0)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nuxt@5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040))(oxc-parser@0.151.0)(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(vue@3.5.46(typescript@6.0.3))
       '@harlan-zw/nuxt-checkin':
         specifier: 'catalog:'
         version: 0.4.3(@nuxt/schema@4.7.0)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nuxt@5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040))(oxc-parser@0.151.0)(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))
@@ -2071,8 +2071,8 @@ packages:
     resolution: {integrity: sha512-uOcepRXzHiIouT24EtyGaEaWlNNT6dbQ/Oy428aSTqUCZpQor1VbSKLQOIQbHGJUH1WXtInjcduFBafOc0Nv/Q==}
     engines: {node: '>=22.13.0'}
 
-  '@harlan-zw/comark-content@0.3.1':
-    resolution: {integrity: sha512-R3P1i7esFwXI7xZsYQhozmBmYCP7PshQUZ34TDzaHo2gFS6mhh7THS51aXlhWTfaHpqFSkBqnC6gs6ZkWm2LVQ==}
+  '@harlan-zw/comark-content@0.3.2':
+    resolution: {integrity: sha512-ARo3ESdTj6mG+QxqA/4CXslQHMsdqIMLV83mXIb95gKG06cDU77aSc0mEtLTDDx8ru+6/QK1eXs0KuPpQzQX8A==}
     engines: {node: ^22.22.3 || ^24.15.0 || >=26.0.0}
     peerDependencies:
       nuxt: ^4.6.0 || ^5.0.0-0
@@ -11297,7 +11297,7 @@ snapshots:
       - typebox
       - valibot
 
-  '@harlan-zw/comark-content@0.3.1(@nuxt/schema@4.7.0)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nuxt@5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040))(oxc-parser@0.151.0)(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(vue@3.5.46(typescript@6.0.3))':
+  '@harlan-zw/comark-content@0.3.2(@nuxt/schema@4.7.0)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(nuxt@5.0.0-alpha.0(1ab9d53f6761000f7131a8c7985ab040))(oxc-parser@0.151.0)(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))(vue@3.5.46(typescript@6.0.3))':
     dependencies:
       '@comark/plugin-rangi': 0.10.0
       '@nuxt/kit': 4.7.0(@nuxt/schema@4.7.0)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.2)(mlly@1.8.2)(oxc-parser@0.151.0)(rolldown@1.4.0)(unplugin@3.4.0(esbuild@0.28.1)(rolldown@1.4.0)(rollup@4.70.2)(vite@8.4.3(@types/node@26.6.3)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.50.0)(tsx@4.23.11)(yaml@2.9.1)))
