@@ -18,6 +18,18 @@ interface CachedSiteReport {
   checkedAt: string
 }
 
+function scoreSite(overview: DomainOverviewResult) {
+  // Search traffic can outlast a page. It cannot establish current index coverage.
+  if (overview.estimatedIndexedPages === 0)
+    return 50
+  let score = 70
+  if (overview.organicTraffic !== null && overview.organicTraffic > 100)
+    score += 15
+  if (overview.organicKeywords !== null && overview.organicKeywords > 10)
+    score += 15
+  return score
+}
+
 export default defineEventHandler(async (event) => {
   try {
     await checkFreeToolRateLimit(event)
@@ -47,6 +59,7 @@ export default defineEventHandler(async (event) => {
       })
       return {
         ...cached,
+        healthScore: scoreSite(cached.overview),
         cached: true,
       }
     }
@@ -59,16 +72,6 @@ export default defineEventHandler(async (event) => {
     }
 
     const overview = await getDomainOverview(domain, ctx)
-
-    // PRODUCT-08: Base score starts at 50 and adds points for positive signals (max 100).
-    let healthScore = 50
-    if (overview.estimatedIndexedPages > 0)
-      healthScore += 20
-    if (overview.organicTraffic !== null && overview.organicTraffic > 100)
-      healthScore += 15
-    if (overview.organicKeywords !== null && overview.organicKeywords > 10)
-      healthScore += 15
-    healthScore = Math.min(healthScore, 100)
 
     const recommendations: Array<{ type: 'critical' | 'warning' | 'info', title: string, description: string }> = []
 
@@ -115,7 +118,7 @@ export default defineEventHandler(async (event) => {
     const payload: CachedSiteReport = {
       domain,
       overview,
-      healthScore,
+      healthScore: scoreSite(overview),
       recommendations,
       checkedAt: new Date().toISOString(),
     }
