@@ -4,7 +4,7 @@ import { useId } from 'vue'
 import { escapeCsvCell, trackToolFathomEvent, useLoadingMessages, useToolSeo } from '~~/layers/core/app/composables/tools'
 import { parseRateLimitError, toolErrorCode } from '~~/layers/core/app/composables/useRateLimitError'
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
-import { BULK_CHECK_URL_LIMIT } from '#shared/bulk-check'
+import { BULK_CHECK_URL_LIMIT, BULK_SEARCH_LABELS } from '#shared/bulk-check'
 
 // PRODUCT-09: dashboard reads these from `@gscdump/contracts/v1`; keep in sync when the contracts pin moves.
 const GOOGLE_SUBMISSION_DAILY_LIMIT = 5
@@ -16,10 +16,10 @@ const faqs = [
     answer: `Up to ${BULK_CHECK_URL_LIMIT}. Paste them in, or give the tool a sitemap URL and it checks the first ${BULK_CHECK_URL_LIMIT} URLs it finds there.`,
   },
   {
-    question: 'Why are most of my pages not indexed?',
-    answer: 'IndexCheckr studied 16 million pages that its users track. 61.94% of them were on an indexed domain but were not indexed themselves. Search Console\'s Page indexing report gives the exact reason for each URL, such as Discovered, Crawled, noindex, or canonical signals.',
+    question: 'Why does an indexed page show “Not found in search”?',
+    answer: 'A Google site: search can omit indexed pages. Use URL Inspection in Search Console to check whether Google indexed a specific URL.',
     sources: [
-      { label: 'IndexCheckr indexing study', to: 'https://indexcheckr.com/resources/google-indexing' },
+      { label: 'Google Search Central', to: 'https://developers.google.com/search/docs/monitor-debug/search-operators/all-search-site' },
     ],
   },
   {
@@ -43,7 +43,7 @@ const faqs = [
 
 useToolSeo({
   toolId: 'bulk-indexing-checker',
-  description: `Check whether Google has indexed up to ${BULK_CHECK_URL_LIMIT} URLs at once. Paste a list or give it your sitemap, then export the results. Free, no signup.`,
+  description: `Check which of your URLs appear in Google search results. Paste up to ${BULK_CHECK_URL_LIMIT} URLs or give the checker your sitemap, then export the results.`,
   faqs,
 })
 
@@ -77,19 +77,13 @@ const result = ref<{
 
 const sortBy = ref<'url' | 'status'>('status')
 
-type RowStatus = 'not-indexed' | 'not-checked' | 'indexed'
-const STATUS_ORDER: RowStatus[] = ['not-indexed', 'not-checked', 'indexed']
+type RowStatus = keyof typeof BULK_SEARCH_LABELS
+const STATUS_ORDER: RowStatus[] = ['not-found', 'not-checked', 'found']
 
 function rowStatus(row: BulkCheckRow): RowStatus {
   if (row._tag === 'NotChecked')
     return 'not-checked'
-  return row.indexed ? 'indexed' : 'not-indexed'
-}
-
-const STATUS_CSV: Record<RowStatus, string> = {
-  'indexed': 'Indexed',
-  'not-indexed': 'Not indexed',
-  'not-checked': 'Not checked',
+  return row.indexed ? 'found' : 'not-found'
 }
 
 const sortedResults = computed(() => {
@@ -116,11 +110,6 @@ const notCheckedNotice = computed(() => {
   return count === 1
     ? 'Search data was unavailable for 1 URL, so it shows Not checked. Check that URL again shortly.'
     : `Search data was unavailable for ${count} URLs, so they show Not checked. Check those URLs again shortly.`
-})
-
-const notIndexedHeading = computed(() => {
-  const count = result.value?.summary.notIndexed ?? 0
-  return count === 1 ? '1 page not indexed' : `${count} pages not indexed`
 })
 
 const enteredUrlCount = computed(() => urlsInput.value.split('\n').filter(u => u.trim()).length)
@@ -201,11 +190,11 @@ function exportCsv() {
   if (!result.value)
     return
   trackToolFathomEvent('tool:bulk-check:export-csv')
-  const header = 'URL,Status (Indexed and Not indexed are site: search estimates),Matched URL\n'
+  const header = 'URL,Google site: search result,Matched URL\n'
   const rows = result.value.results
     .map(r => [
       escapeCsvCell(r.url),
-      escapeCsvCell(STATUS_CSV[rowStatus(r)]),
+      escapeCsvCell(BULK_SEARCH_LABELS[rowStatus(r)]),
       escapeCsvCell(r._tag === 'Checked' ? r.matchedUrl || '' : ''),
     ].join(','))
     .join('\n')
@@ -315,7 +304,8 @@ onMounted(() => {
     <!-- Results -->
     <div v-if="result">
       <p class="text-sm text-toned mb-4">
-        Indexed and Not indexed are estimates from a Google <span class="whitespace-nowrap"><code>site:</code> search</span> for that URL.
+        These estimates come from a Google <span class="whitespace-nowrap"><code>site:</code> search</span> for each URL.
+        Google can omit indexed pages from these results.
       </p>
 
       <!-- Summary Cards -->
@@ -333,24 +323,24 @@ onMounted(() => {
             {{ result.summary.indexed }}
           </div>
           <div class="text-xs text-muted mt-0.5">
-            Indexed
+            {{ BULK_SEARCH_LABELS.found }}
           </div>
         </div>
         <div class="p-4 rounded-xl bg-elevated border border-default text-center">
-          <div class="text-2xl font-bold text-error tabular-nums">
+          <div class="text-2xl font-bold text-default tabular-nums">
             {{ result.summary.notIndexed }}
           </div>
           <div class="text-xs text-muted mt-0.5">
-            Not indexed
+            {{ BULK_SEARCH_LABELS['not-found'] }}
           </div>
         </div>
       </div>
 
-      <!-- Index Rate Bar (only when at least one URL was actually checked) -->
+      <!-- Only URLs with search data contribute to the match rate. -->
       <div v-if="checkedCount > 0" class="mb-6 p-4 rounded-xl bg-elevated border border-default">
         <div class="flex items-center justify-between mb-2">
-          <span class="text-sm font-medium text-highlighted">Estimated index rate</span>
-          <span class="text-sm text-muted tabular-nums">{{ result.summary.indexRate }}% indexed</span>
+          <span class="text-sm font-medium text-highlighted">Search matches</span>
+          <span class="text-sm text-muted tabular-nums">{{ result.summary.indexed }} of {{ checkedCount }} checked ({{ result.summary.indexRate }}%)</span>
         </div>
         <div class="h-2.5 rounded-full overflow-hidden flex bg-accented">
           <div
@@ -358,11 +348,6 @@ onMounted(() => {
             :style="{ width: `${result.summary.indexRate}%` }"
           />
         </div>
-        <p v-if="result.summary.indexRate < 50" class="text-xs text-muted mt-2">
-          For comparison, 37.08% of the 16 million pages in <NuxtLink to="https://indexcheckr.com/resources/google-indexing" target="_blank" rel="noopener" class="underline underline-offset-2 hover:text-highlighted transition-colors">
-            IndexCheckr's indexing study
-          </NuxtLink> were indexed.
-        </p>
       </div>
 
       <p v-if="notCheckedNotice" class="mb-6 text-sm text-muted">
@@ -415,7 +400,7 @@ onMounted(() => {
 
       <!-- Next steps when pages are missing -->
       <div v-if="result.summary.notIndexed > 0" class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
-        <span class="font-medium text-highlighted">{{ notIndexedHeading }}:</span>
+        <span class="font-medium text-highlighted">If URL Inspection confirms an indexing issue</span>
         <NuxtLink to="/why-is-my-page-not-indexed" class="font-medium text-primary underline decoration-primary/30 underline-offset-4 hover:decoration-primary/60 transition-colors">
           Read indexing reasons
         </NuxtLink>
