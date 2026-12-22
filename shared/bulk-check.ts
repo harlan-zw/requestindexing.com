@@ -5,6 +5,12 @@
  */
 export const BULK_CHECK_URL_LIMIT = 10
 
+export const BULK_SEARCH_LABELS = {
+  'found': 'Found in search',
+  'not-found': 'Not found in search',
+  'not-checked': 'Not checked',
+} as const
+
 /**
  * The URLs one bulk run checks, in input order. Each line is trimmed, a blank
  * line is dropped, `https://` is added where no protocol is given, and a

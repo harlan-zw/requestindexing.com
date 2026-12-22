@@ -1,24 +1,20 @@
 <script setup lang="ts">
-const props = defineProps<{
-  status: 'indexed' | 'not-indexed' | 'not-checked' | 'unknown' | 'error' | 'loading'
+import { BULK_SEARCH_LABELS } from '#shared/bulk-check'
+
+defineProps<{
+  status: keyof typeof BULK_SEARCH_LABELS
 }>()
 
-const config = computed(() => {
-  const map = {
-    'indexed': { label: 'Indexed', color: 'neutral' as const, icon: 'i-heroicons-check-circle' },
-    'not-indexed': { label: 'Not indexed', color: 'error' as const, icon: 'i-heroicons-x-circle' },
-    'not-checked': { label: 'Not checked', color: 'neutral' as const, icon: 'i-heroicons-minus-circle' },
-    'unknown': { label: 'Unknown', color: 'neutral' as const, icon: 'i-heroicons-question-mark-circle' },
-    'error': { label: 'Error', color: 'error' as const, icon: 'i-heroicons-exclamation-triangle' },
-    'loading': { label: 'Checking...', color: 'neutral' as const, icon: 'i-heroicons-arrow-path' },
-  }
-  return map[props.status]
-})
+const icons = {
+  'found': 'i-heroicons-check-circle',
+  'not-found': 'i-heroicons-magnifying-glass',
+  'not-checked': 'i-heroicons-minus-circle',
+}
 </script>
 
 <template>
-  <UBadge :color="config.color" variant="subtle" size="sm">
-    <UIcon :name="config.icon" class="size-3.5 mr-1" :class="{ 'animate-spin': status === 'loading' }" />
-    {{ config.label }}
+  <UBadge color="neutral" variant="subtle" size="sm">
+    <UIcon :name="icons[status]" class="size-3.5 mr-1" />
+    {{ BULK_SEARCH_LABELS[status] }}
   </UBadge>
 </template>
