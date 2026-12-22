@@ -142,7 +142,7 @@ onMounted(() => {
   }
 })
 
-// PRODUCT-08: score starts at 50 and only adds, so it is always success (>= 80) or warning (50..79).
+// PRODUCT-08: the score is never below 50, so it is always success (>= 80) or warning (50..79).
 const healthColor = computed<'success' | 'warning'>(() => {
   if (result.value && result.value.healthScore >= 80)
     return 'success'

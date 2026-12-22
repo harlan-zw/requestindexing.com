@@ -143,6 +143,7 @@ describe('sending', () => {
     await run(hoursAfterOnboarding(1 + 72 + 168))
     await run(hoursAfterOnboarding(2000))
     expect(sent.map(message => message.subject)).toEqual(SUBJECTS)
+    expect(sent[2]!.textBody).toContain('- A signal tells Google to skip the URL. If this URL should appear separately in search, check for an unintended noindex tag or canonical pointing elsewhere.')
     expect(dripRows()).toEqual([{ stepIndex: 2, status: 'completed' }])
   })
 

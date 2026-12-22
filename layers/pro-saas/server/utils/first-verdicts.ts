@@ -30,7 +30,7 @@ const FIRST_VERDICT_REASONS: ReadonlyArray<{ issueTypes: readonly string[], reas
     reason: 'Google could not fetch the URL.',
     fix: 'Check robots.txt, server errors, logins, and redirects.',
   },
-  { issueTypes: ['noindex', 'alternate_canonical', 'duplicate_no_canonical'], reason: 'A signal tells Google to skip the URL.', fix: 'Look for a noindex tag. Make sure the canonical points to the page itself.' },
+  { issueTypes: ['noindex', 'alternate_canonical', 'duplicate_no_canonical'], reason: 'A signal tells Google to skip the URL.', fix: 'If this URL should appear separately in search, check for an unintended noindex tag or canonical pointing elsewhere.' },
   { issueTypes: ['crawled_not_indexed'], reason: 'Google crawled the page and chose not to index it.', fix: 'Compare it with similar pages on your Site. Improve it, or merge it into the stronger page.' },
 ]
 
