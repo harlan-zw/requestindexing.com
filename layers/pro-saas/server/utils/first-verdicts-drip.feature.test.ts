@@ -237,6 +237,16 @@ describe('sending', () => {
     expect(sent[0]!.message.textBody).toContain('The most common reason, for 2 URLs: Google knows the URL but has not crawled it.')
   })
 
+  it('asks whether the URL should appear separately before it questions noindex or the canonical', async () => {
+    diagnostics.issues = [issue('noindex', 4)]
+    await firstReady()
+
+    await run(T0)
+
+    expect(sent[0]!.message.textBody).toContain('The most common reason, for 4 URLs: A signal tells Google to skip the URL.')
+    expect(sent[0]!.message.textBody).toContain('The fix I try first: If this URL should appear separately in search, check for an unintended noindex tag or canonical pointing elsewhere.')
+  })
+
   it('ends without sending when the owner left the Site\'s Team', async () => {
     await firstReady()
     seedUser(sqlite, 2, 'other@agency-example.com')

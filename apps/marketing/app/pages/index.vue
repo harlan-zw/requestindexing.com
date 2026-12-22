@@ -87,7 +87,7 @@ const stopFunnel = [
     stage: 'Indexable',
     barWidth: '62%',
     reason: 'A signal tells Google to skip the URL.',
-    fix: 'Remove noindex tags and point the canonical to the page itself.',
+    fix: 'If this URL should appear separately in search, check for an unintended noindex tag or canonical pointing elsewhere.',
   },
   {
     step: '04',

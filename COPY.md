@@ -66,7 +66,7 @@ plan's words. No other string repeats it.
 | Reason 1 | Google does not know the URL. · Add it to your sitemap. Link to it from a page Google already indexed. |
 | Reason 2 | Google knows the URL but has not crawled it. · Link to it from your indexed pages. Cut thin URLs, such as empty tag pages. |
 | Reason 3 | Google could not fetch the URL. · Check robots.txt, server errors, logins, and redirects. |
-| Reason 4 | A signal tells Google to skip the URL. · Look for a noindex tag. Make sure the canonical points to the page itself. |
+| Reason 4 | A signal tells Google to skip the URL. · If this URL should appear separately in search, check for an unintended noindex tag or canonical pointing elsewhere. |
 | Reason 5 | Google crawled the page and chose not to index it. · Compare it with similar pages on your Site. Improve it, or merge it into the stronger page. |
 | Why pages stop action | See this for your Site. Links to `/pro/onboarding` |
 | What you get eyebrow | What you get |

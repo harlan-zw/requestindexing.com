@@ -42,7 +42,7 @@ const faqs = [
   },
   {
     question: 'What is a good index health score?',
-    answer: 'The score starts at 50. It adds 20 when a site: search finds indexed pages, 15 when estimated organic traffic is above 100, and 15 when the domain ranks for more than 10 keywords. A score of 80 or above shows in green. The recommendations under the score say where to start.',
+    answer: 'If a Google site: search finds no pages, the score stays at 50. Otherwise it starts at 70. Estimated organic traffic above 100 adds 15 points. More than 10 ranking keywords add another 15. Scores of 80 or above appear in green.',
   },
 ]
 
@@ -142,7 +142,7 @@ onMounted(() => {
   }
 })
 
-// PRODUCT-08: score starts at 50 and only adds, so it is always success (>= 80) or warning (50..79).
+// PRODUCT-08: the score is never below 50, so it is always success (>= 80) or warning (50..79).
 const healthColor = computed<'success' | 'warning'>(() => {
   if (result.value && result.value.healthScore >= 80)
     return 'success'
