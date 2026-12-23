@@ -228,7 +228,7 @@ const linkClass = 'underline decoration-primary/30 underline-offset-4 hover:deco
               </div>
               <h1 class="font-title font-bold leading-[0.98] tracking-[-0.045em] text-default text-center text-6xl sm:text-7xl lg:text-left lg:text-[5rem] xl:text-[6rem] mb-6">
                 Get your pages <span class="italic text-primary">indexed</span>.
-                <HeroSvg />
+                <HeroSvg class="inline-block -mb-6 -mt-6 sm:-mb-10 sm:-mt-10 w-24 h-24 sm:w-[150px] sm:h-[150px]" />
               </h1>
               <p class="text-toned max-w-2xl text-center text-lg sm:text-xl lg:text-left mb-4 leading-relaxed">
                 Send new and changed pages to Bing and other search engines with IndexNow. For Google, see which pages it indexed, and the reason it gives for the rest.
