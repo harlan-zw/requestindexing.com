@@ -132,7 +132,11 @@ const walkthroughSteps: Array<{
     num: '01',
     eyebrow: 'Connect',
     title: 'Sign in with your Google account',
-    description: 'Sign in once with read-only Search Console access. Google\'s Indexing API uses a separate grant only when you enable it.',
+    description: 'Setup asks for read-only Search Console access. If an action needs more access, we ask then.',
+    bullets: [
+      'We need write access to submit a sitemap or add and verify a property.',
+      'Google\'s Indexing API uses a separate grant only when you enable it.',
+    ],
   },
   {
     num: '02',
