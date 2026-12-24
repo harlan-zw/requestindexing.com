@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AuthProviderId } from '#layers/pro-saas-auth/shared/types/auth'
+import { useOpeningProvider } from '#layers/pro-saas-auth/app/composables/useOpeningProvider'
 import { safeAuthRedirect } from '#layers/pro-saas-auth/shared/utils/auth-redirect'
 
 definePageMeta({
@@ -136,6 +137,57 @@ const providerButtons = computed<ProviderButton[]>(() => {
   return [...enabled.filter(p => p.id === lastProvider.value), ...enabled.filter(p => p.id !== lastProvider.value)]
 })
 
+const { openingProvider, markOpening } = useOpeningProvider()
+
+function openProvider(event: MouseEvent, provider: AuthProviderId) {
+  rememberProvider(provider)
+  markOpening(event, provider)
+}
+
+interface SignInLink {
+  id: AuthProviderId
+  name: string
+  label: string
+  icon: `i-${string}`
+  href: string
+  testId?: string
+}
+
+const PROVIDER_NAMES: Record<AuthProviderId, string> = { google: 'Google', github: 'GitHub' }
+
+const signInLinks = computed<SignInLink[]>(() => {
+  // The conflict state shows only the provider that owns the account.
+  if (errorVariant.value === 'conflict' && conflictProvider.value) {
+    const id = conflictProvider.value === 'google' ? 'google' : 'github'
+    return [{
+      id: conflictProvider.value,
+      name: PROVIDER_NAMES[id],
+      label: `Continue with ${PROVIDER_NAMES[id]}`,
+      icon: id === 'google' ? 'i-simple-icons-google' : 'i-simple-icons-github',
+      href: buildHref(conflictProvider.value),
+    }]
+  }
+  if (errorVariant.value === 'no_account') {
+    return providerButtons.value.map(p => ({
+      id: p.id,
+      name: PROVIDER_NAMES[p.id],
+      label: `Create with ${PROVIDER_NAMES[p.id]}`,
+      icon: p.icon,
+      href: buildHref(p.id, 'pro-free'),
+    }))
+  }
+  return providerButtons.value.map(p => ({
+    id: p.id,
+    name: PROVIDER_NAMES[p.id],
+    label: p.label,
+    icon: p.icon,
+    href: buildHref(p.id),
+    testId: `${p.id}-signin-btn`,
+  }))
+})
+const showLastUsed = computed(() => !openingProvider.value
+  && errorVariant.value !== 'conflict' && errorVariant.value !== 'no_account' && providerButtons.value.length > 1)
+
 useRobotsRule(false)
 useSeoMeta({
   title: 'Sign in',
@@ -144,12 +196,15 @@ useSeoMeta({
 </script>
 
 <template>
-  <div data-testid="login-page">
-    <div class="mb-6">
-      <h1 class="text-3xl font-semibold tracking-tight text-highlighted leading-[1.1]">
-        Welcome back
-      </h1>
-    </div>
+  <div
+    data-testid="login-page"
+    class="w-full max-w-[22rem]"
+    :data-auth-opening="openingProvider || undefined"
+    :data-auth-message="errorVariant || undefined"
+  >
+    <h1 class="text-center font-title text-4xl font-bold leading-[1.05] tracking-[-0.04em] text-highlighted min-[360px]:text-[2.5rem] sm:-mx-16 sm:text-6xl">
+      Welcome back
+    </h1>
 
     <ProAlert
       v-if="errorVariant"
@@ -158,92 +213,65 @@ useSeoMeta({
       :icon="errorVariant === 'conflict' ? 'i-lucide-shield-check' : undefined"
       :title="errorTitle"
       :description="errorDescription"
-      class="mb-4"
+      class="mt-7"
     >
       <p v-if="errorVariant === 'no_account'" class="text-muted mt-0.5">
         <span class="font-medium text-highlighted">Sign in with Google</span> to create one.
       </p>
     </ProAlert>
 
-    <!-- Conflict variant: lead with the original provider's CTA. -->
-    <template v-if="errorVariant === 'conflict' && conflictProvider">
-      <UiButton
-        :to="buildHref(conflictProvider)"
-        external
-        purpose="cta"
-        intensity="subtle"
-        size="lg"
-        :icon="conflictProvider === 'google' ? 'i-simple-icons-google' : 'i-simple-icons-github'"
-        block
-        class="mb-3"
-        @click="rememberProvider(conflictProvider)"
+    <div class="flex flex-col gap-3" :class="errorVariant ? 'mt-5' : 'mt-9'">
+      <!-- An opening link keeps its href: removing it during the click would
+           cancel the navigation. Only pointer events stop. -->
+      <div
+        v-for="(link, idx) in signInLinks"
+        :key="link.id"
+        class="relative transition-opacity"
+        :class="{ 'pointer-events-none': openingProvider, 'opacity-50': openingProvider && openingProvider !== link.id }"
       >
-        Continue with {{ conflictProvider === 'google' ? 'Google' : 'GitHub' }}
-      </UiButton>
+        <UiButton
+          :data-testid="link.testId"
+          :to="link.href"
+          external
+          :purpose="idx === 0 ? 'cta' : 'secondary'"
+          intensity="subtle"
+          size="lg"
+          block
+          class="min-h-12 text-base"
+          :aria-busy="openingProvider === link.id || undefined"
+          @click="openProvider($event, link.id)"
+        >
+          <template #leading>
+            <UiIcon
+              :name="openingProvider === link.id ? 'loading' : link.icon"
+              class="size-[18px] shrink-0"
+              aria-hidden="true"
+            />
+          </template>
+          {{ openingProvider === link.id ? `Opening ${link.name}…` : link.label }}
+        </UiButton>
+        <UBadge
+          v-if="showLastUsed && idx === 0 && lastProvider === link.id"
+          color="neutral"
+          variant="outline"
+          size="xs"
+          class="absolute -top-2 right-3"
+        >
+          Last used
+        </UBadge>
+      </div>
       <ULink
+        v-if="errorVariant === 'conflict'"
         :to="{ query: {} }"
-        class="block text-xs text-muted hover:text-highlighted transition-colors text-center mt-3"
+        class="inline-flex min-h-11 items-center justify-center text-sm text-muted transition-colors hover:text-highlighted"
       >
         This isn't my account
       </ULink>
-    </template>
+    </div>
 
-    <!-- No account: offer create flow with both providers. -->
-    <template v-else-if="errorVariant === 'no_account'">
-      <UiButton
-        v-for="(p, idx) in providerButtons"
-        :key="p.id"
-        :to="buildHref(p.id, 'pro-free')"
-        external
-        :purpose="idx === 0 ? 'cta' : 'secondary'"
-        intensity="subtle"
-        size="lg"
-        :icon="p.icon"
-        block
-        class="mb-3"
-        @click="rememberProvider(p.id)"
-      >
-        Create with {{ p.id === 'google' ? 'Google' : 'GitHub' }}
-      </UiButton>
-    </template>
-
-    <!-- Default: provider buttons reordered by last-used. -->
-    <template v-else>
-      <div class="flex flex-col gap-3">
-        <div
-          v-for="(p, idx) in providerButtons"
-          :key="p.id"
-          class="relative"
-        >
-          <UiButton
-            :data-testid="`${p.id}-signin-btn`"
-            :to="buildHref(p.id)"
-            external
-            :purpose="idx === 0 ? 'cta' : 'secondary'"
-            intensity="subtle"
-            size="lg"
-            :icon="p.icon"
-            block
-            @click="rememberProvider(p.id)"
-          >
-            {{ p.label }}
-          </UiButton>
-          <UBadge
-            v-if="idx === 0 && lastProvider === p.id && providerButtons.length > 1"
-            color="neutral"
-            variant="outline"
-            size="xs"
-            class="absolute -top-2 right-3"
-          >
-            Last used
-          </UBadge>
-        </div>
-      </div>
-    </template>
-
-    <p class="mt-7 text-xs text-muted">
+    <p class="mt-4 flex flex-col items-center justify-center gap-x-1.5 text-sm text-muted sm:-mx-16 sm:flex-row">
       New to Request Indexing?
-      <ULink to="/pro/onboarding" class="font-medium text-highlighted transition-colors hover:text-primary">
+      <ULink to="/pro/onboarding" class="inline-flex min-h-11 items-center font-medium text-highlighted transition-colors hover:text-primary">
         Create your free account
       </ULink>
     </p>

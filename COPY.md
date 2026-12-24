@@ -686,6 +686,15 @@ row lists no CLI sessions, all of which gscdump.com shows. Add them only with a 
 **No Local mode line.** gscdump.com's Coding agent row links Local mode. Banned language forbids
 it here.
 
+## Sign-in assets
+
+| Asset | String |
+| --- | --- |
+| Heading | Welcome back |
+| Provider button | Sign in with {provider} |
+| Provider button, opening | Opening {provider}… · From the click until the provider's page replaces this one |
+| Sign-up link | New to Request Indexing? Create your free account |
+
 ## Connect Google assets
 
 The Connect Google step, the signup page, and the return from Google's consent screen.
