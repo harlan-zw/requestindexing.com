@@ -7,7 +7,7 @@
 // wizard's skip and the template read one answer.
 
 import { detectPreviewSiteSignals, isFreeProductionHost } from '@nuxtseo/pro-shell/shared/preview-site'
-import { isVerifiedGscPermission } from 'gscdump'
+import { isVerifiedGscPermission, pickBestGscProperty } from 'gscdump'
 import { pagePropertyCoversUrl } from '#layers/pro-saas/shared/page-task'
 import { parseSiteUrlInput } from '#layers/pro-saas/shared/site-url'
 
@@ -27,6 +27,8 @@ export interface PickerProperty {
   verified: boolean
   /** Ephemeral preview or staging mirror demoted below real production hosts. */
   preview: boolean
+  /** Folder URL-prefix property with no covering whole-host property. */
+  folderOnly?: true
 }
 
 export type PropertyPickerState
@@ -87,7 +89,7 @@ export function isPathScopedProperty(siteUrl: string): boolean {
 }
 
 function isConnectableProperty(property: PickerProperty): boolean {
-  return property.verified && !isPathScopedProperty(property.siteUrl)
+  return property.verified && !property.folderOnly
 }
 
 // AI builder previews. A site there is a draft even with no custom domain.
@@ -133,21 +135,24 @@ function bareHost(domain: string): string {
 function pickerProperties(response: PropertyPickerResponse, connectedDomains: ReadonlySet<string>): PickerProperty[] {
   const parsedProperties = response.properties.map(property => ({ property, parsed: parseSiteUrlInput(property.siteUrl) }))
   const listedHosts = parsedProperties.flatMap(({ parsed }) => parsed._tag === 'Ok' ? [parsed.domain] : [])
+  const hostProperties = response.properties.filter(property => !isPathScopedProperty(property.siteUrl))
   const byDomain = new Map<string, PickerProperty>()
   for (const { property, parsed } of parsedProperties) {
     if (parsed._tag === 'Err' || connectedDomains.has(parsed.domain))
       continue
+    const pathScoped = isPathScopedProperty(property.siteUrl)
+    const coveringHost = pathScoped ? pickBestGscProperty(parsed.origin, hostProperties) : undefined
     const candidate: PickerProperty = {
       siteUrl: property.siteUrl,
       domain: parsed.domain,
-      verified: isVerifiedGscPermission(property.permissionLevel),
+      verified: coveringHost ? isVerifiedGscPermission(coveringHost.permissionLevel) : isVerifiedGscPermission(property.permissionLevel),
       preview: isPreviewMirrorHost(parsed.domain, listedHosts),
+      ...(pathScoped && !coveringHost ? { folderOnly: true as const } : {}),
     }
     const current = byDomain.get(parsed.domain)
     const candidatePathScoped = isPathScopedProperty(candidate.siteUrl)
     const currentPathScoped = current ? isPathScopedProperty(current.siteUrl) : false
-    // Whole-host properties beat folder properties (which registration refuses),
-    // then verified beats unverified, then the wider property wins.
+    // Whole-host properties beat folder properties, then verified beats unverified, then the wider property wins.
     if (!current
       || (!candidatePathScoped && currentPathScoped)
       || (candidatePathScoped === currentPathScoped && (
@@ -179,7 +184,7 @@ export interface ApexWwwPair {
  * from gscdump.com `detectApexWwwSiblingWarning`, shown before the choice.
  */
 export function apexWwwPairs(properties: readonly PickerProperty[]): ApexWwwPair[] {
-  const hostRows = properties.filter(property => !isPathScopedProperty(property.siteUrl))
+  const hostRows = properties.filter(property => !property.folderOnly)
   const byDomain = new Map(hostRows.map(property => [property.domain, property]))
   return hostRows.flatMap((apex) => {
     const www = apex.domain.startsWith('www.') ? undefined : byDomain.get(`www.${apex.domain}`)

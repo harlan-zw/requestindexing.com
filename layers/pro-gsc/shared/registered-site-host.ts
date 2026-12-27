@@ -37,31 +37,3 @@ export function normalizeGscPropertyUrl(value: string): string {
   const parsed = URL.parse(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`)
   return parsed ? parsed.href : trimmed
 }
-
-/**
- * Resolve the authoritative local host for a Site row. Uses `domain` when set.
- * For imported Domain-property Sites without `domain`, uses cached
- * `gscdumpSiteUrl` only when it stays within that Domain property's host scope,
- * otherwise falls back to `property`.
- */
-export function savedRegisteredSiteHost(site: {
-  domain: string | null
-  property: string | null
-  gscdumpSiteUrl?: string | null
-}): string | null {
-  const domain = site.domain ? registeredHost(site.domain) : null
-  if (domain)
-    return domain
-  const property = site.property?.trim()
-  if (!property)
-    return null
-  const propertyHost = registeredHost(property)
-  if (!propertyHost)
-    return null
-  if (/^sc-domain:/i.test(property) && site.gscdumpSiteUrl) {
-    const cached = registeredHost(site.gscdumpSiteUrl)
-    if (cached && (cached === propertyHost || cached.endsWith(`.${propertyHost}`)))
-      return cached
-  }
-  return propertyHost
-}

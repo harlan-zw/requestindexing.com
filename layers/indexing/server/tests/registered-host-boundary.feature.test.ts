@@ -406,37 +406,26 @@ describe('explicitly linking Search Console to an owning Personal Team', () => {
     expect(external.createTeam).not.toHaveBeenCalled()
   })
 
-  it('keeps an imported Site saved registered host when relinking with its Domain property', async () => {
+  it.each(['www.example.com', 'staging.example.com', 'other.test'])('refuses reads and relinking when a domainless Site cached host diverges from its saved property: %s', async (cachedHost) => {
     sqlite.exec('UPDATE teams SET personal_team = 0 WHERE team_id = 1')
     sqlite.prepare('UPDATE sites SET domain = NULL, property = ?, gscdump_site_url = ? WHERE id = ?')
-      .run('sc-domain:example.com', 'www.example.com', 'local')
+      .run('sc-domain:example.com', cachedHost, 'local')
     external.caller.memberships[0]!.isPersonal = false
-    external.lifecycle.mockResolvedValue({ sites: [{ siteId: 's_engine', requestedUrl: 'https://www.example.com' }] })
-
-    await expect(relink()).resolves.toMatchObject({ success: true, gscdumpSiteId: 's_engine', gscdumpSiteUrl: 'www.example.com' })
-    expect(external.register).not.toHaveBeenCalled()
-
-    external.lifecycle.mockResolvedValue({ sites: [] })
-    await expect(relink()).resolves.toMatchObject({ success: true, gscdumpSiteId: 's_exact', gscdumpSiteUrl: 'www.example.com' })
-    expect(external.register).toHaveBeenCalledWith(expect.objectContaining({ requestedUrl: 'www.example.com', gscPropertyUrl: 'sc-domain:example.com' }))
-  })
-
-  it('ignores an out-of-scope cached gscdumpSiteUrl on an imported Site for reads and relinking', async () => {
-    sqlite.exec('UPDATE teams SET personal_team = 0 WHERE team_id = 1')
-    sqlite.prepare('UPDATE sites SET domain = NULL, property = ?, gscdump_site_url = ? WHERE id = ?')
-      .run('sc-domain:example.com', 'other.test', 'local')
-    external.caller.memberships[0]!.isPersonal = false
-    external.lifecycle.mockResolvedValue({ sites: [{ siteId: 's_engine', requestedUrl: 'https://other.test' }] })
-    external.available.mockResolvedValue({ sites: [{ siteUrl: 'sc-domain:other.test', permissionLevel: 'siteOwner', registered: false }] })
+    external.lifecycle.mockResolvedValue({ sites: [{ siteId: 's_engine', requestedUrl: `https://${cachedHost}` }] })
+    external.available.mockResolvedValue({ sites: [{ siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner', registered: false }, { siteUrl: `sc-domain:${cachedHost}`, permissionLevel: 'siteOwner', registered: false }] })
 
     await expect(request(cases[0])).rejects.toMatchObject({ statusCode: 403 })
     expect(external.urls).not.toHaveBeenCalled()
 
-    await expect(request({ route: link, method: 'POST', query: '' }, { gscSiteUrl: 'sc-domain:other.test' })).rejects.toMatchObject({
+    await expect(relink()).rejects.toMatchObject({
       statusCode: 403,
       statusMessage: 'gsc_site_host_mismatch',
     })
     expect(external.register).not.toHaveBeenCalled()
+    expect(sqlite.prepare('SELECT gscdump_site_id, gscdump_site_url FROM sites WHERE id = ?').get('local')).toMatchObject({
+      gscdump_site_id: 's_engine',
+      gscdump_site_url: cachedHost,
+    })
   })
 })
 

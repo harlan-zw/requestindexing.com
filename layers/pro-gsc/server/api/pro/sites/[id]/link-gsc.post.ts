@@ -5,7 +5,7 @@ import { useGscdumpTeamsClient } from '#layers/pro-gsc/server/utils/gscdump-team
 import { repairOwnedGscdumpPersonalTeam } from '#layers/pro-gsc/server/utils/sync-user-gscdump-teams'
 import { refusalError } from '#layers/pro-gsc/server/utils/user-entitlements'
 import { isPathScopedProperty } from '#layers/pro-gsc/shared/property-picker'
-import { normalizeGscPropertyUrl, savedRegisteredSiteHost } from '#layers/pro-gsc/shared/registered-site-host'
+import { normalizeGscPropertyUrl, registeredSiteHostMatches } from '#layers/pro-gsc/shared/registered-site-host'
 import { sitePropertyRefusalMessage } from '#layers/pro-gsc/shared/site-property'
 import { sites, teams, users } from '#layers/pro-saas/server/database'
 import { defineProApiHandler } from '#layers/pro-saas/server/utils/handler'
@@ -30,9 +30,11 @@ export default defineProApiHandler({ body: bodySchema, site: { ability: 'write-d
     })
   }
 
-  const origin = savedRegisteredSiteHost(access.site)
+  const origin = access.site.domain || access.site.property
   const registrationTarget = origin ? normalizeRegistrationTarget(origin) : null
-  if (!origin || !registrationTarget || !matchGscSite(normalizeGscPropertyUrl(origin), normalizeGscPropertyUrl(gscSiteUrl)))
+  // Refuse imported or legacy rows whose cached host diverges from the saved property when no domain is set.
+  const cachedHostConflicts = !access.site.domain && !!access.site.gscdumpSiteUrl && (!origin || !registeredSiteHostMatches(access.site.gscdumpSiteUrl, origin))
+  if (!origin || !registrationTarget || cachedHostConflicts || !matchGscSite(normalizeGscPropertyUrl(origin), normalizeGscPropertyUrl(gscSiteUrl)))
     throw createError({ statusCode: 403, statusMessage: 'gsc_site_host_mismatch', data: { code: 'gsc_site_host_mismatch' } })
 
   const ownsPersonalTeam = access.isOwner && caller.memberships.some(team => team.teamId === access.teamId && team.isPersonal)

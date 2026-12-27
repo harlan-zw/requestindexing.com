@@ -705,7 +705,7 @@ async function connect(
                   class="shrink-0"
                 />
                 <UiTooltip
-                  v-if="!property.verified && !isPathScopedProperty(property.siteUrl)"
+                  v-if="!property.verified && !property.folderOnly"
                   text="Unverified for this Google account. Select Verify here, or verify it in Search Console and refresh the list."
                   trigger-as="span"
                 >
@@ -744,12 +744,12 @@ async function connect(
               <div v-if="pairNotices.has(property.domain)" class="text-xs text-muted" data-testid="gsc-apex-www-notice">
                 {{ pairNotices.get(property.domain) }}
               </div>
-              <div v-if="isPathScopedProperty(property.siteUrl)" class="text-xs text-muted" data-testid="gsc-path-scoped-note">
+              <div v-if="property.folderOnly" class="text-xs text-muted" data-testid="gsc-path-scoped-note">
                 {{ sitePropertyRefusalMessage('folder_property', property.domain) }}
               </div>
             </div>
             <ProGscAddVerify
-              v-if="isPathScopedProperty(property.siteUrl)"
+              v-if="property.folderOnly"
               class="shrink-0"
               :domain="property.domain"
               :gsc-return-to="gscReturnTo"

@@ -152,7 +152,6 @@ export async function requireGscdumpV1SiteAccess(input: {
   const rows = await db.select({
     localSiteId: sites.id,
     domain: sites.domain,
-    gscdumpSiteUrl: sites.gscdumpSiteUrl,
     property: sites.property,
     upstreamTeamId: teams.gscdumpTeamId,
     teamPrincipalId: sql<string | null>`${teamOwner.gscdumpUserId}`.as('team_principal_id'),

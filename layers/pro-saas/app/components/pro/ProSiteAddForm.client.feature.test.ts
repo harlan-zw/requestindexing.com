@@ -807,4 +807,29 @@ describe('connect a Site', () => {
     expect([...folderRow.querySelectorAll('button')].some(button => button.textContent === 'Connect')).toBe(false)
     expect(folderRow.querySelector('[data-add-verify]')?.getAttribute('data-add-verify')).toBe('studio-example.de')
   })
+
+  it('offers Connect on a subdomain folder row when a verified Domain property covers its host', async () => {
+    reads.properties.value = {
+      connected: true,
+      properties: [
+        { siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://blog.example.com/docs/', permissionLevel: 'siteOwner' },
+      ],
+    }
+    post.mockImplementation(async (url: string) => url === '/api/pro/gsc-host-check'
+      ? { redirect: null }
+      : { site: { id: 's_blog', domain: 'blog.example.com' } })
+    const host = mount()
+    await flush()
+
+    const rows = [...host.querySelectorAll('[data-testid="gsc-property"]')]
+    const blogRow = rows.find(row => row.textContent?.includes('blog.example.com'))!
+    expect(blogRow.querySelector('[data-testid="gsc-path-scoped-note"]')).toBeNull()
+    const connectButton = [...blogRow.querySelectorAll('button')].find(button => button.textContent === 'Connect')!
+    expect(connectButton).toBeDefined()
+    connectButton.click()
+    await flush()
+
+    expect(post).toHaveBeenCalledWith('/api/pro/sites', { method: 'POST', body: { url: 'https://blog.example.com' } })
+  })
 })

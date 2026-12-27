@@ -556,9 +556,45 @@ describe('path-scoped URL-prefix properties', () => {
   })
 
   it('does not pair or recommend a folder property as an apex/www sibling', () => {
-    const folderApex = { siteUrl: 'https://studio-example.de/blog/', domain: 'studio-example.de', verified: true, preview: false }
+    const folderApex = { siteUrl: 'https://studio-example.de/blog/', domain: 'studio-example.de', verified: true, preview: false, folderOnly: true as const }
     const wwwRoot = { siteUrl: 'https://www.studio-example.de/', domain: 'www.studio-example.de', verified: true, preview: false }
     expect(apexWwwPairs([folderApex, wwwRoot])).toEqual([])
     expect(recommendedPairRow({ apex: folderApex, www: wwwRoot }, { _tag: 'Settled', redirects: new Map([['www.studio-example.de', 'studio-example.de']]) })).toBeNull()
+  })
+
+  it('keeps a subdomain folder row connectable when a verified Domain property covers its host', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [
+        { siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://blog.example.com/docs/', permissionLevel: 'siteOwner' },
+      ],
+    }))
+    expect(state).toEqual({
+      _tag: 'Properties',
+      properties: [
+        { siteUrl: 'https://blog.example.com/docs/', domain: 'blog.example.com', verified: true, preview: false },
+        { siteUrl: 'sc-domain:example.com', domain: 'example.com', verified: true, preview: false },
+      ],
+    })
+    expect(propertyPickerBlocksConnect(state)).toBe(false)
+  })
+
+  it('marks a subdomain folder row unverified when its covering Domain property is unverified', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [
+        { siteUrl: 'sc-domain:example.com', permissionLevel: 'siteUnverifiedUser' },
+        { siteUrl: 'https://blog.example.com/docs/', permissionLevel: 'siteOwner' },
+      ],
+    }))
+    expect(state).toEqual({
+      _tag: 'Properties',
+      properties: [
+        { siteUrl: 'https://blog.example.com/docs/', domain: 'blog.example.com', verified: false, preview: false },
+        { siteUrl: 'sc-domain:example.com', domain: 'example.com', verified: false, preview: false },
+      ],
+    })
+    expect(propertyPickerBlocksConnect(state)).toBe(true)
   })
 })
