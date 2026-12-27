@@ -1,11 +1,12 @@
 import type { EntitlementRefusal } from '@gscdump/contracts'
 import type { GscdumpAvailableSite, GscdumpSiteAccess } from './gscdump-client'
-import { and, eq, exists, isNull } from 'drizzle-orm'
+import { and, eq, exists, isNull, ne } from 'drizzle-orm'
 import { isVerifiedGscPermission, matchGscSite, normalizeRegistrationTarget, pickBestGscProperty } from 'gscdump'
 import { createError, isError } from 'h3'
 import { logWarn } from '~~/shared/logging'
 import { sites, teams, users } from '#layers/pro-saas/server/database'
 import { isPathScopedProperty } from '../../shared/property-picker'
+import { registeredSiteHostMatches } from '../../shared/registered-site-host'
 import { useGscdumpClient } from './gscdump-client'
 import { getGscdumpWebhookUrl } from './gscdump-origin'
 import { updateOnboardingState } from './onboarding'
@@ -73,6 +74,19 @@ async function readableRegistration(
   return access?._tag === 'Readable'
 }
 
+export interface AuthorizedTeamLink {
+  /** Local Team authorized on the link request. */
+  teamId: number
+  /** Canonical upstream gscdump Team ID, if mirrored. */
+  gscdumpTeamId: string | null
+  /** Set only when the Team owner explicitly relinks their Personal Team. */
+  personalOwnerId?: number
+  /** Whether the caller may move a registration out of `sourceTeamId`. */
+  canTransferFromTeam: (sourceTeamId: number) => boolean
+  /** Bind a gscdump Site to `gscdumpTeamId`; returns true when bound. */
+  bindSite?: (siteId: string) => Promise<boolean>
+}
+
 /**
  * Auto-link a site to its matching GSC property via gscdump.
  * Finds the matching GSC property, registers if needed, and updates the site row.
@@ -85,35 +99,34 @@ export async function autoLinkGsc(opts: {
   preferredSiteUrl?: string
   /** Pre-fetched available sites (for bulk operations) */
   availableSites?: GscdumpAvailableSite[]
-  /** The verified owner and canonical Team for an explicit Personal Team relink. */
-  personalTeam?: {
-    teamId: number
-    ownerId: number
-    gscdumpTeamId: string
-    bindExistingSite: (siteId: string) => Promise<boolean>
-  }
+  /** Authorized Team scope for explicit relinks. */
+  authorizedTeam?: AuthorizedTeamLink
 }): Promise<AutoLinkResult> {
-  const { db, siteId, origin, personalTeam } = opts
+  const { db, siteId, origin, authorizedTeam } = opts
   const { gscdumpUserId } = opts.user
   const gscdump = useGscdumpClient()
 
   const siteScope = eq(sites.id, siteId)
-  const personalScope = personalTeam && and(
-    siteScope,
-    eq(sites.teamId, personalTeam.teamId),
-    exists(db.select({ id: teams.teamId }).from(teams).innerJoin(users, eq(users.userId, teams.ownerId)).where(and(
-      eq(teams.teamId, personalTeam.teamId),
-      eq(teams.ownerId, personalTeam.ownerId),
-      eq(teams.personalTeam, true),
-      eq(teams.gscdumpTeamId, personalTeam.gscdumpTeamId),
-      eq(users.gscdumpUserId, gscdumpUserId),
-    ))),
+  const authorizedScope = authorizedTeam && (
+    authorizedTeam.personalOwnerId !== undefined && authorizedTeam.gscdumpTeamId
+      ? and(
+          siteScope,
+          eq(sites.teamId, authorizedTeam.teamId),
+          exists(db.select({ id: teams.teamId }).from(teams).innerJoin(users, eq(users.userId, teams.ownerId)).where(and(
+            eq(teams.teamId, authorizedTeam.teamId),
+            eq(teams.ownerId, authorizedTeam.personalOwnerId),
+            eq(teams.personalTeam, true),
+            eq(teams.gscdumpTeamId, authorizedTeam.gscdumpTeamId),
+            eq(users.gscdumpUserId, gscdumpUserId),
+          ))),
+        )
+      : and(siteScope, eq(sites.teamId, authorizedTeam.teamId))
   )
   const scopeUnavailable = () => createError({ statusCode: 503, statusMessage: 'gsc_site_scope_unavailable' })
 
   // Idempotency guard: return early if already linked
-  const [existing] = await db.select({ gscdumpSiteId: sites.gscdumpSiteId }).from(sites).where(personalScope ?? siteScope)
-  if (personalTeam && !existing)
+  const [existing] = await db.select({ gscdumpSiteId: sites.gscdumpSiteId }).from(sites).where(authorizedScope ?? siteScope)
+  if (authorizedTeam && !existing)
     throw scopeUnavailable()
 
   if (existing?.gscdumpSiteId) {
@@ -125,7 +138,7 @@ export async function autoLinkGsc(opts: {
         throw error
       })
     if (reusable) {
-      if (personalScope && !await db.select({ id: sites.id }).from(sites).where(and(personalScope, eq(sites.gscdumpSiteId, existing.gscdumpSiteId))).get())
+      if (authorizedScope && !await db.select({ id: sites.id }).from(sites).where(and(authorizedScope, eq(sites.gscdumpSiteId, existing.gscdumpSiteId))).get())
         throw scopeUnavailable()
       return { _tag: 'Linked', gscdumpSiteId: existing.gscdumpSiteId }
     }
@@ -167,6 +180,7 @@ export async function autoLinkGsc(opts: {
     return { _tag: 'NotLinked' }
   let gscdumpSiteId: string | undefined
   let gscdumpSiteUrl: string | undefined
+  let bindFreshSharedSite = false
 
   {
     const result = await gscdump.registerSite({
@@ -189,10 +203,64 @@ export async function autoLinkGsc(opts: {
       return { _tag: 'Refused', refusal: result.refusal }
     }
     if (result?._tag === 'Registered' && await readableRegistration(result.registration, gscdump.readSiteAccess)) {
-      // Fresh registrations already use the registrant's canonical Personal Team.
-      // An existing registration can still be assigned to a different Team.
-      if (personalTeam && result.registration.existing && !await personalTeam.bindExistingSite(result.registration.siteId))
-        throw scopeUnavailable()
+      if (authorizedTeam && result.registration.existing) {
+        const registrationIdentity = await gscdump.getRegisteredHostIdentity(result.registration.siteId).catch((cause: unknown) => {
+          throw Object.assign(scopeUnavailable(), { cause })
+        })
+        if (registrationIdentity.identity.siteId !== result.registration.siteId)
+          throw scopeUnavailable()
+        if (!registeredSiteHostMatches(registrationIdentity.identity.requestedUrl, simpleDomain))
+          throw createError({ statusCode: 403, statusMessage: 'gsc_site_host_mismatch', data: { code: 'gsc_site_host_mismatch' } })
+
+        const currentUpstreamTeamId = registrationIdentity.identity.teamId
+        const targetUpstreamTeamId = authorizedTeam.gscdumpTeamId
+        const alreadyOnTargetTeam = targetUpstreamTeamId !== null && currentUpstreamTeamId === targetUpstreamTeamId
+
+        const [sourceTeamsByMirror, sourceTeamsBySite] = await Promise.all([
+          currentUpstreamTeamId
+            ? db.select({ teamId: teams.teamId })
+                .from(teams)
+                .where(and(eq(teams.gscdumpTeamId, currentUpstreamTeamId), ne(teams.teamId, authorizedTeam.teamId)))
+                .all()
+            : Promise.resolve([]),
+          db.select({ teamId: sites.teamId })
+            .from(sites)
+            .where(and(eq(sites.gscdumpSiteId, result.registration.siteId), ne(sites.teamId, authorizedTeam.teamId)))
+            .all(),
+        ])
+        const otherLocalTeamIds = new Set([
+          ...sourceTeamsByMirror.map(row => row.teamId),
+          ...sourceTeamsBySite.map(row => row.teamId),
+        ])
+
+        if (otherLocalTeamIds.size > 0) {
+          for (const sourceTeamId of otherLocalTeamIds) {
+            if (!authorizedTeam.canTransferFromTeam(sourceTeamId))
+              throw createError({ statusCode: 403, statusMessage: 'forbidden' })
+          }
+          if (!alreadyOnTargetTeam && (!targetUpstreamTeamId || !authorizedTeam.bindSite))
+            throw scopeUnavailable()
+        }
+        else if (!alreadyOnTargetTeam && registrationIdentity.identity.userId !== gscdumpUserId) {
+          throw createError({ statusCode: 403, statusMessage: 'forbidden' })
+        }
+
+        const previousSite = existing?.gscdumpSiteId
+        const stillOwned = await db.select({ id: sites.id })
+          .from(sites)
+          .where(and(authorizedScope!, previousSite ? eq(sites.gscdumpSiteId, previousSite) : isNull(sites.gscdumpSiteId)))
+          .get()
+        if (!stillOwned)
+          throw scopeUnavailable()
+
+        if (!alreadyOnTargetTeam && targetUpstreamTeamId && authorizedTeam.bindSite) {
+          if (!await authorizedTeam.bindSite(result.registration.siteId))
+            throw scopeUnavailable()
+        }
+      }
+      else if (authorizedTeam && authorizedTeam.personalOwnerId === undefined && authorizedTeam.gscdumpTeamId && authorizedTeam.bindSite) {
+        bindFreshSharedSite = true
+      }
       gscdumpSiteId = result.registration.siteId
       gscdumpSiteUrl = simpleDomain
     }
@@ -201,13 +269,15 @@ export async function autoLinkGsc(opts: {
   if (gscdumpSiteId) {
     // `pending` also clears a `refused` mark left by an earlier attempt.
     const update = db.update(sites).set({ gscdumpSiteId, gscdumpSiteUrl, gscdumpSyncStatus: 'pending' })
-    if (personalScope) {
+    if (authorizedScope) {
       const previousSite = existing?.gscdumpSiteId
-      const updated = await update.where(and(personalScope, previousSite ? eq(sites.gscdumpSiteId, previousSite) : isNull(sites.gscdumpSiteId)))
+      const updated = await update.where(and(authorizedScope, previousSite ? eq(sites.gscdumpSiteId, previousSite) : isNull(sites.gscdumpSiteId)))
         .returning({ id: sites.id })
         .get()
-      if (!updated && !await db.select({ id: sites.id }).from(sites).where(and(personalScope, eq(sites.gscdumpSiteId, gscdumpSiteId))).get())
+      if (!updated && !await db.select({ id: sites.id }).from(sites).where(and(authorizedScope, eq(sites.gscdumpSiteId, gscdumpSiteId))).get())
         throw scopeUnavailable()
+      if (updated && bindFreshSharedSite && authorizedTeam?.bindSite)
+        await authorizedTeam.bindSite(gscdumpSiteId)
     }
     else {
       await update.where(siteScope)

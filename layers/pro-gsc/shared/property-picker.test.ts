@@ -597,4 +597,40 @@ describe('path-scoped URL-prefix properties', () => {
     })
     expect(propertyPickerBlocksConnect(state)).toBe(true)
   })
+
+  it('keeps a subdomain connectable when a verified Domain property covers an unverified root row', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [
+        { siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://blog.example.com/', permissionLevel: 'siteUnverifiedUser' },
+        { siteUrl: 'https://blog.example.com/docs/', permissionLevel: 'siteOwner' },
+      ],
+    }))
+    expect(state).toEqual({
+      _tag: 'Properties',
+      properties: [
+        { siteUrl: 'https://blog.example.com/', domain: 'blog.example.com', verified: true, preview: false },
+        { siteUrl: 'sc-domain:example.com', domain: 'example.com', verified: true, preview: false },
+      ],
+    })
+    expect(propertyPickerBlocksConnect(state)).toBe(false)
+  })
+
+  it('does not treat an apex URL-prefix property as covering an unverified www sibling', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [
+        { siteUrl: 'https://studio-example.de/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://www.studio-example.de/', permissionLevel: 'siteUnverifiedUser' },
+      ],
+    }))
+    expect(state).toEqual({
+      _tag: 'Properties',
+      properties: [
+        { siteUrl: 'https://studio-example.de/', domain: 'studio-example.de', verified: true, preview: false },
+        { siteUrl: 'https://www.studio-example.de/', domain: 'www.studio-example.de', verified: false, preview: false },
+      ],
+    })
+  })
 })

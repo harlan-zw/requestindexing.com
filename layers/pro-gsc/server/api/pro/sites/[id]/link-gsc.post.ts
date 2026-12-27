@@ -7,8 +7,9 @@ import { refusalError } from '#layers/pro-gsc/server/utils/user-entitlements'
 import { isPathScopedProperty } from '#layers/pro-gsc/shared/property-picker'
 import { normalizeGscPropertyUrl, registeredSiteHostMatches } from '#layers/pro-gsc/shared/registered-site-host'
 import { sitePropertyRefusalMessage } from '#layers/pro-gsc/shared/site-property'
-import { sites, teams, users } from '#layers/pro-saas/server/database'
+import { teams, users } from '#layers/pro-saas/server/database'
 import { defineProApiHandler } from '#layers/pro-saas/server/utils/handler'
+import { callerCan } from '#layers/pro-saas/shared/policies/team-policy'
 
 const bodySchema = z.object({
   gscSiteUrl: z.string().min(1),
@@ -32,8 +33,12 @@ export default defineProApiHandler({ body: bodySchema, site: { ability: 'write-d
 
   const origin = access.site.domain || access.site.property
   const registrationTarget = origin ? normalizeRegistrationTarget(origin) : null
-  // Refuse imported or legacy rows whose cached host diverges from the saved property when no domain is set.
-  const cachedHostConflicts = !access.site.domain && !!access.site.gscdumpSiteUrl && (!origin || !registeredSiteHostMatches(access.site.gscdumpSiteUrl, origin))
+  // Refuse domainless Domain-property rows whose cached host diverges from the property apex.
+  const cachedHostConflicts = !access.site.domain
+    && !!origin
+    && /^sc-domain:/i.test(origin.trim())
+    && !!access.site.gscdumpSiteUrl
+    && !registeredSiteHostMatches(access.site.gscdumpSiteUrl, origin)
   if (!origin || !registrationTarget || cachedHostConflicts || !matchGscSite(normalizeGscPropertyUrl(origin), normalizeGscPropertyUrl(gscSiteUrl)))
     throw createError({ statusCode: 403, statusMessage: 'gsc_site_host_mismatch', data: { code: 'gsc_site_host_mismatch' } })
 
@@ -50,9 +55,9 @@ export default defineProApiHandler({ body: bodySchema, site: { ability: 'write-d
 
   const { gscdumpUserId } = user
   const ready = await waitForReadyGscdumpUser(gscdumpUserId)
-  let personalTeam
+  let gscdumpTeamId: string | null = null
   if (ownsPersonalTeam) {
-    const gscdumpTeamId = await repairOwnedGscdumpPersonalTeam(event, db, {
+    gscdumpTeamId = await repairOwnedGscdumpPersonalTeam(event, db, {
       teamId: access.teamId,
       userId: caller.user.id,
       gscdumpUserId,
@@ -61,21 +66,13 @@ export default defineProApiHandler({ body: bodySchema, site: { ability: 'write-d
     })
     if (!gscdumpTeamId)
       throw createError({ statusCode: 503, statusMessage: 'gsc_site_scope_unavailable' })
-
-    personalTeam = {
-      teamId: access.teamId,
-      ownerId: caller.user.id,
-      gscdumpTeamId,
-      async bindExistingSite(upstreamSiteId: string) {
-        const result = await useGscdumpTeamsClient(event).bindSiteToTeam(
-          gscdumpUserId,
-          upstreamSiteId,
-          { teamId: gscdumpTeamId },
-          { actorUserId: caller.user.id, proTeamId: access.teamId },
-        )
-        return result?.teamId === gscdumpTeamId
-      },
-    }
+  }
+  else {
+    const team = await db.select({ gscdumpTeamId: teams.gscdumpTeamId })
+      .from(teams)
+      .where(eq(teams.teamId, access.teamId))
+      .get()
+    gscdumpTeamId = team?.gscdumpTeamId ?? null
   }
 
   // Delegate to autoLinkGsc which handles: find matching GSC property, register if needed, update site row
@@ -85,7 +82,25 @@ export default defineProApiHandler({ body: bodySchema, site: { ability: 'write-d
     siteId,
     origin,
     preferredSiteUrl: gscSiteUrl,
-    personalTeam,
+    authorizedTeam: {
+      teamId: access.teamId,
+      gscdumpTeamId,
+      ...(ownsPersonalTeam ? { personalOwnerId: caller.user.id } : {}),
+      canTransferFromTeam: sourceTeamId => caller.isAdmin || callerCan(caller, sourceTeamId, 'manage-sites'),
+      ...(gscdumpTeamId
+        ? {
+            async bindSite(upstreamSiteId: string) {
+              const result = await useGscdumpTeamsClient(event).bindSiteToTeam(
+                gscdumpUserId,
+                upstreamSiteId,
+                { teamId: gscdumpTeamId },
+                { actorUserId: caller.user.id, proTeamId: access.teamId },
+              )
+              return result?.teamId === gscdumpTeamId
+            },
+          }
+        : {}),
+    },
   })
 
   if (link._tag === 'Refused')
@@ -93,36 +108,6 @@ export default defineProApiHandler({ body: bodySchema, site: { ability: 'write-d
   if (link._tag === 'NotLinked')
     throw createError({ statusCode: 404, message: 'GSC site not found or no access' })
   const { gscdumpSiteId } = link
-
-  // B3 mirror: bind the gscdump userSite to the pro team's mirrored gscdump
-  // team. The site's own `team_id` is the authority now, so the mirror no
-  // longer depends on whichever team its creator happens to be viewing.
-  const ctx = personalTeam
-    ? undefined
-    : await db.select({
-        siteOwnerId: sites.ownerId,
-        siteTeamId: sites.teamId,
-      })
-        .from(sites)
-        .where(eq(sites.id, siteId))
-        .get()
-
-  if (ctx?.siteOwnerId) {
-    const owner = await db.select({ gscdumpUserId: users.gscdumpUserId })
-      .from(users)
-      .where(eq(users.userId, ctx.siteOwnerId))
-      .get()
-    const ownerTeam = await db.select({ gscdumpTeamId: teams.gscdumpTeamId, teamId: teams.teamId }).from(teams).where(eq(teams.teamId, ctx.siteTeamId)).get()
-    if (owner?.gscdumpUserId && ownerTeam?.gscdumpTeamId) {
-      const teamsClient = useGscdumpTeamsClient(event)
-      await teamsClient.bindSiteToTeam(
-        owner.gscdumpUserId,
-        gscdumpSiteId,
-        { teamId: ownerTeam.gscdumpTeamId },
-        { actorUserId: caller.user.id, proTeamId: ownerTeam.teamId },
-      )
-    }
-  }
 
   return {
     success: true,

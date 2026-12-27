@@ -132,6 +132,17 @@ function bareHost(domain: string): string {
   return domain.startsWith('www.') ? domain.slice(4) : domain
 }
 
+function wholeHostPropertyCoversDomain(siteUrl: string, domain: string): boolean {
+  if (isPathScopedProperty(siteUrl))
+    return false
+  const parsed = parseSiteUrlInput(siteUrl)
+  if (parsed._tag !== 'Ok')
+    return false
+  if (siteUrl.startsWith('sc-domain:'))
+    return domain === parsed.domain || domain.endsWith(`.${parsed.domain}`)
+  return domain === parsed.domain
+}
+
 function pickerProperties(response: PropertyPickerResponse, connectedDomains: ReadonlySet<string>): PickerProperty[] {
   const parsedProperties = response.properties.map(property => ({ property, parsed: parseSiteUrlInput(property.siteUrl) }))
   const listedHosts = parsedProperties.flatMap(({ parsed }) => parsed._tag === 'Ok' ? [parsed.domain] : [])
@@ -141,7 +152,8 @@ function pickerProperties(response: PropertyPickerResponse, connectedDomains: Re
     if (parsed._tag === 'Err' || connectedDomains.has(parsed.domain))
       continue
     const pathScoped = isPathScopedProperty(property.siteUrl)
-    const coveringHost = pathScoped ? pickBestGscProperty(parsed.origin, hostProperties) : undefined
+    const coveringHosts = hostProperties.filter(candidate => wholeHostPropertyCoversDomain(candidate.siteUrl, parsed.domain))
+    const coveringHost = pickBestGscProperty(parsed.origin, coveringHosts)
     const candidate: PickerProperty = {
       siteUrl: property.siteUrl,
       domain: parsed.domain,
