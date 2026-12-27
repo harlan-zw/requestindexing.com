@@ -158,6 +158,52 @@ describe('useProGscdumpIndexingUrls', () => {
 
     expect(firstSignal?.aborted).toBe(true)
   })
+
+  it('does not fire a phantom fetch for the previous search when offset resets with searchDebounceMs: 0', async () => {
+    const params = ref<{ limit: number, offset: number, search?: string }>({ limit: 25, offset: 25, search: 'old' })
+    const scope = effectScope()
+    scopes.push(scope)
+
+    scope.run(() => {
+      useProGscdumpIndexingUrls('s_clinic', params, { searchDebounceMs: 0 })
+    })
+    await flush()
+    expect(state.listSiteIndexingUrls).toHaveBeenCalledTimes(1)
+    state.listSiteIndexingUrls.mockClear()
+
+    params.value = { limit: 25, offset: 0, search: 'new' }
+    await flush()
+
+    expect(state.listSiteIndexingUrls).toHaveBeenCalledTimes(1)
+    expect(state.listSiteIndexingUrls).toHaveBeenCalledWith(
+      { params: { siteId: 's_clinic' }, query: { limit: 25, offset: 0, search: 'new' } },
+      false,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
+  })
+
+  it('does not fire a phantom fetch for the previous search when clearing search alongside an offset reset', async () => {
+    const params = ref<{ limit: number, offset: number, search?: string }>({ limit: 25, offset: 25, search: 'old' })
+    const scope = effectScope()
+    scopes.push(scope)
+
+    scope.run(() => {
+      useProGscdumpIndexingUrls('s_clinic', params)
+    })
+    await flush()
+    expect(state.listSiteIndexingUrls).toHaveBeenCalledTimes(1)
+    state.listSiteIndexingUrls.mockClear()
+
+    params.value = { limit: 25, offset: 0, search: '' }
+    await flush()
+
+    expect(state.listSiteIndexingUrls).toHaveBeenCalledTimes(1)
+    expect(state.listSiteIndexingUrls).toHaveBeenCalledWith(
+      { params: { siteId: 's_clinic' }, query: { limit: 25, offset: 0 } },
+      false,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
+  })
 })
 
 describe('useProGscdumpInspectUrls', () => {

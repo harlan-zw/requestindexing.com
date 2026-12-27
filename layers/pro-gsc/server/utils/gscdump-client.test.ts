@@ -5,6 +5,7 @@ import { useGscdumpClient } from './gscdump-client'
 const v1Client = vi.hoisted(() => ({
   getUserLifecycle: vi.fn(),
   listAvailableSites: vi.fn(),
+  listSiteIndexingUrls: vi.fn(),
   createSite: vi.fn(),
   getRegisteredHostIdentity: vi.fn(),
   verifyRegisteredHost: vi.fn(),
@@ -151,5 +152,21 @@ describe('useGscdumpClient', () => {
     expect(timeoutSpy).toHaveBeenCalledWith(300_000)
     expect(createPublicV1Client).toHaveBeenCalledWith(undefined, expect.objectContaining({ attempts: 1 }))
     timeoutSpy.mockRestore()
+  })
+
+  it('preserves caller abort reason on getIndexingUrls instead of converting to HTTP 504', async () => {
+    const controller = new AbortController()
+    const abortReason = new DOMException('Client disconnected', 'AbortError')
+    controller.abort(abortReason)
+    v1Client.listSiteIndexingUrls.mockRejectedValueOnce(new GscdumpV1Error({
+      code: 'aborted',
+      message: 'Request aborted',
+      retryable: false,
+      details: {},
+    }))
+
+    await expect(useGscdumpClient().getIndexingUrls('s_1', { limit: 25, offset: 0 }, { signal: controller.signal }))
+      .rejects
+      .toBe(abortReason)
   })
 })

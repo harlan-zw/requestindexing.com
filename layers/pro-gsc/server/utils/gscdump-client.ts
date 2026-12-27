@@ -128,7 +128,9 @@ export function useGscdumpClient(options: GscdumpClientOptions = {}) {
   })
   const proofDeadline = () => ({ signal: AbortSignal.timeout(proofTimeoutMs) })
 
-  function rethrowV1AsH3(err: unknown): never {
+  function rethrowV1AsH3(err: unknown, callerSignal?: AbortSignal): never {
+    if (callerSignal?.aborted)
+      throw callerSignal.reason ?? new DOMException('Request aborted', 'AbortError')
     if (isGscdumpV1Error(err)) {
       // gscdump's own message for an entitlement refusal points the reader to
       // Local mode. Render the refusal in this app's copy; the tag stays in
@@ -326,7 +328,9 @@ export function useGscdumpClient(options: GscdumpClientOptions = {}) {
     getIndexing: (siteId: string, days = 28) =>
       client.getSiteIndexing({ params: { siteId }, query: { days } }, deadline()).then(response => response.data).catch(rethrowV1AsH3),
     getIndexingUrls: (siteId: string, query: IndexingUrlsParams = {}, options?: { signal?: AbortSignal }) =>
-      client.listSiteIndexingUrls({ params: { siteId }, query }, deadline(options?.signal)).then(response => response.data).catch(rethrowV1AsH3),
+      client.listSiteIndexingUrls({ params: { siteId }, query }, deadline(options?.signal))
+        .then(response => response.data)
+        .catch(err => rethrowV1AsH3(err, options?.signal)),
     getIndexingDiagnostics: (siteId: string, query: IndexingDiagnosticsParams = {}) =>
       client.getSiteIndexingDiagnostics({ params: { siteId }, query }, deadline()).then(response => response.data).catch(rethrowV1AsH3),
   }

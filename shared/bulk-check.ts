@@ -20,6 +20,6 @@ export function bulkCheckUrls(input: string[]): string[] {
   const urls = input
     .map(url => url.trim())
     .filter(Boolean)
-    .map(url => url.startsWith('http://') || url.startsWith('https://') ? url : `https://${url}`)
+    .map(url => /^[a-z][a-z\d+.-]*:/i.test(url) ? url : `https://${url}`)
   return [...new Set(urls)].slice(0, BULK_CHECK_URL_LIMIT)
 }

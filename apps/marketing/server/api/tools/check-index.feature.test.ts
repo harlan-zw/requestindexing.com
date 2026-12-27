@@ -57,6 +57,9 @@ describe('shared index checker validation and cache safety', () => {
   it.each([
     'https://alice:secret@clinic-example.org/page',
     'https://alice@clinic-example.org/page',
+    'HTTPS://alice:secret@clinic-example.org/page',
+    'ftp://alice:secret@clinic-example.org/page',
+    'file:///etc/passwd',
     'https://clinic-example.org/discussion topic',
     'javascript:alert(1)',
   ])('rejects %j in both check-index and bulk-check before reading or writing cache', async (badUrl) => {
@@ -69,6 +72,36 @@ describe('shared index checker validation and cache safety', () => {
     expect(mocks.checkUrlIndexed).not.toHaveBeenCalled()
     expect(mocks.checkUrlsIndexed).not.toHaveBeenCalled()
     expect(mocks.storage.size).toBe(0)
+  })
+
+  it('accepts uppercase HTTPS scheme and normalizes it in both check-index and bulk-check', async () => {
+    mocks.checkUrlIndexed.mockImplementation(async (url: string) => ({
+      url,
+      indexed: true,
+      matchedUrl: url,
+      matchedTitle: 'Clinic Page',
+      totalSiteResults: 1,
+    }))
+    mocks.body = { url: 'HTTPS://clinic-example.org/page' }
+
+    const single = await (checkIndex as (event: unknown) => Promise<{ url: string }>)(fakeEvent)
+    expect(mocks.checkUrlIndexed).toHaveBeenCalledWith('https://clinic-example.org/page', expect.anything())
+    expect(single.url).toBe('https://clinic-example.org/page')
+
+    mocks.storage.clear()
+    mocks.checkUrlsIndexed.mockImplementation(async (urls: string[]) => urls.map(url => ({
+      _tag: 'Checked' as const,
+      url,
+      indexed: true,
+      matchedUrl: url,
+      matchedTitle: 'Clinic Page',
+      totalSiteResults: 1,
+    })))
+    mocks.body = { urls: ['HTTPS://clinic-example.org/page'] }
+
+    const bulk = await (bulkCheck as (event: unknown) => Promise<{ results: Array<{ url: string }> }>)(fakeEvent)
+    expect(mocks.checkUrlsIndexed).toHaveBeenCalledWith(['https://clinic-example.org/page'], expect.anything())
+    expect(bulk.results[0]?.url).toBe('https://clinic-example.org/page')
   })
 
   it('strips fragments before checking and caching in check-index and bulk-check', async () => {

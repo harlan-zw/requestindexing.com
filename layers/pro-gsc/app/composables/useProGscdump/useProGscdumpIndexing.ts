@@ -74,24 +74,28 @@ export function useProGscdumpIndexingUrls(
     }
   }
 
-  watch(rawSearch, (next) => {
-    clearTimer()
-    // Reset immediately when cleared, or when debounce is explicitly disabled.
-    if (!next || debounceMs <= 0) {
-      debouncedSearch.value = next
-      return
-    }
-    timer = setTimeout(() => {
-      timer = undefined
-      debouncedSearch.value = next
-    }, debounceMs)
-  })
+  if (debounceMs > 0) {
+    watch(rawSearch, (next) => {
+      clearTimer()
+      // Reset immediately and synchronously when cleared so a simultaneous
+      // offset/page reset never triggers a phantom fetch for the previous term.
+      if (!next) {
+        debouncedSearch.value = undefined
+        return
+      }
+      timer = setTimeout(() => {
+        timer = undefined
+        debouncedSearch.value = next
+      }, debounceMs)
+    }, { flush: 'sync' })
+  }
 
   onScopeDispose(clearTimer)
 
+  const activeSearch = computed(() => debounceMs <= 0 ? rawSearch.value : debouncedSearch.value)
   const _params = computed<IndexingUrlsParams>(() => {
     const { search: _ignored, ...rest } = rawParams.value
-    return debouncedSearch.value ? { ...rest, search: debouncedSearch.value } : rest
+    return activeSearch.value ? { ...rest, search: activeSearch.value } : rest
   })
   // Watch the serialized query string rather than `_params` object identity so
   // parent getters that recreate the params object while `search` is debouncing
