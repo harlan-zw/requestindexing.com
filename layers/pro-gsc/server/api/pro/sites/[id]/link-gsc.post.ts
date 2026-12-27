@@ -30,7 +30,7 @@ export default defineProApiHandler({ body: bodySchema, site: { ability: 'write-d
     })
   }
 
-  const origin = access.site.domain || access.site.property
+  const origin = access.site.domain || access.site.gscdumpSiteUrl || access.site.property
   const registrationTarget = origin ? normalizeRegistrationTarget(origin) : null
   if (!origin || !registrationTarget || !matchGscSite(normalizeGscPropertyUrl(origin), normalizeGscPropertyUrl(gscSiteUrl)))
     throw createError({ statusCode: 403, statusMessage: 'gsc_site_host_mismatch', data: { code: 'gsc_site_host_mismatch' } })

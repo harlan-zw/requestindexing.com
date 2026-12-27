@@ -405,6 +405,21 @@ describe('explicitly linking Search Console to an owning Personal Team', () => {
     expect(external.register).toHaveBeenCalledWith(expect.objectContaining({ requestedUrl: 'www.example.com', gscPropertyUrl: 'sc-domain:example.com' }))
     expect(external.createTeam).not.toHaveBeenCalled()
   })
+
+  it('keeps an imported Site saved registered host when relinking with its Domain property', async () => {
+    sqlite.exec('UPDATE teams SET personal_team = 0 WHERE team_id = 1')
+    sqlite.prepare('UPDATE sites SET domain = NULL, property = ?, gscdump_site_url = ? WHERE id = ?')
+      .run('sc-domain:example.com', 'www.example.com', 'local')
+    external.caller.memberships[0]!.isPersonal = false
+    external.lifecycle.mockResolvedValue({ sites: [{ siteId: 's_engine', requestedUrl: 'https://www.example.com' }] })
+
+    await expect(relink()).resolves.toMatchObject({ success: true, gscdumpSiteId: 's_engine', gscdumpSiteUrl: 'www.example.com' })
+    expect(external.register).not.toHaveBeenCalled()
+
+    external.lifecycle.mockResolvedValue({ sites: [] })
+    await expect(relink()).resolves.toMatchObject({ success: true, gscdumpSiteId: 's_exact', gscdumpSiteUrl: 'www.example.com' })
+    expect(external.register).toHaveBeenCalledWith(expect.objectContaining({ requestedUrl: 'www.example.com', gscPropertyUrl: 'sc-domain:example.com' }))
+  })
 })
 
 describe('property association uses the local registered host', () => {
