@@ -356,7 +356,9 @@ export function scheduleGscdumpOnboardingReconcile(event: H3Event, opts: Omit<Re
   const promise = reconcileGscdumpOnboardingForUser({ ...opts, event })
     .catch((error: unknown) => logger.error('[gscdump reconcile] failed:', error))
 
-  if (cloudflare?.context?.waitUntil)
+  if (typeof event.waitUntil === 'function')
+    event.waitUntil(promise)
+  else if (cloudflare?.context?.waitUntil)
     cloudflare.context.waitUntil(promise)
   else
     void promise

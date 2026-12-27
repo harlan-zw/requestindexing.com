@@ -20,6 +20,8 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 400, message: 'URL is required' })
 
     const url = body.url.trim()
+    if (/\s/.test(url))
+      throw createError({ statusCode: 400, message: 'Remove spaces from the URL before checking it.' })
 
     let normalizedUrl = url
     if (!normalizedUrl.startsWith('http://') && !normalizedUrl.startsWith('https://'))

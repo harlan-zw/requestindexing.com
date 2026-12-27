@@ -61,8 +61,11 @@ type SubmitState
 const lastSubmit = ref<SubmitState>({ _tag: 'Idle' })
 
 function parseAbsoluteUrl(value: string): URL | null {
+  const trimmed = value.trim()
+  if (!trimmed || /\s/.test(trimmed))
+    return null
   try {
-    const parsed = new URL(value.trim())
+    const parsed = new URL(trimmed)
     return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed : null
   }
   catch {

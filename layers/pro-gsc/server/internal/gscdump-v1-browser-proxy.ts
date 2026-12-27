@@ -19,6 +19,7 @@ import type { Caller } from '#layers/pro-saas/shared/caller'
 import { createGscdumpV1Protocol, resolveHttpOperation } from '@gscdump/contracts/v1/http'
 import { withQuery } from 'ufo'
 import { BING_CONSENT_ATTEMPT_PARAM } from '#layers/pro-gsc/shared/bing-consent'
+import { validateInspectUrls } from '#layers/pro-gsc/shared/inspect-url'
 import { callerCan } from '#layers/pro-saas/shared/policies/team-policy'
 
 const protocol = createGscdumpV1Protocol()
@@ -207,6 +208,17 @@ export function selectGscdumpV1ProxyBody(
           browserChallenge: context.bingConsent.browserChallenge,
         },
       }
+    case protocol.surfaces.partner.operations.inspectSiteUrls.id: {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+        return { _tag: 'Err' }
+      const record = raw as Record<string, unknown>
+      if (!Array.isArray(record.urls))
+        return { _tag: 'Err' }
+      const validated = validateInspectUrls(record.urls)
+      if (validated._tag === 'Err')
+        return { _tag: 'Err' }
+      return { _tag: 'Ok', body: { ...record, urls: validated.urls } }
+    }
     default:
       return { _tag: 'Ok', body: raw }
   }
