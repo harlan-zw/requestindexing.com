@@ -633,4 +633,36 @@ describe('path-scoped URL-prefix properties', () => {
       ],
     })
   })
+
+  it('keeps a verified URL-prefix property over an unverified Domain property for the same host', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [
+        { siteUrl: 'sc-domain:example.com', permissionLevel: 'siteUnverifiedUser' },
+        { siteUrl: 'https://example.com/', permissionLevel: 'siteOwner' },
+      ],
+    }))
+    expect(state).toEqual({
+      _tag: 'Properties',
+      properties: [
+        { siteUrl: 'https://example.com/', domain: 'example.com', verified: true, preview: false },
+      ],
+    })
+  })
+
+  it('keeps a verified http property over an unverified https property for the same host', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [
+        { siteUrl: 'https://example.com/', permissionLevel: 'siteUnverifiedUser' },
+        { siteUrl: 'http://example.com/', permissionLevel: 'siteOwner' },
+      ],
+    }))
+    expect(state).toEqual({
+      _tag: 'Properties',
+      properties: [
+        { siteUrl: 'http://example.com/', domain: 'example.com', verified: true, preview: false },
+      ],
+    })
+  })
 })

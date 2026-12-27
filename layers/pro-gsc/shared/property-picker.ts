@@ -147,35 +147,35 @@ function pickerProperties(response: PropertyPickerResponse, connectedDomains: Re
   const parsedProperties = response.properties.map(property => ({ property, parsed: parseSiteUrlInput(property.siteUrl) }))
   const listedHosts = parsedProperties.flatMap(({ parsed }) => parsed._tag === 'Ok' ? [parsed.domain] : [])
   const hostProperties = response.properties.filter(property => !isPathScopedProperty(property.siteUrl))
-  const byDomain = new Map<string, PickerProperty>()
+  const byDomain = new Map<string, { row: PickerProperty, ownVerified: boolean }>()
   for (const { property, parsed } of parsedProperties) {
     if (parsed._tag === 'Err' || connectedDomains.has(parsed.domain))
       continue
     const pathScoped = isPathScopedProperty(property.siteUrl)
     const coveringHosts = hostProperties.filter(candidate => wholeHostPropertyCoversDomain(candidate.siteUrl, parsed.domain))
     const coveringHost = pickBestGscProperty(parsed.origin, coveringHosts)
+    const ownVerified = isVerifiedGscPermission(property.permissionLevel)
     const candidate: PickerProperty = {
       siteUrl: property.siteUrl,
       domain: parsed.domain,
-      verified: coveringHost ? isVerifiedGscPermission(coveringHost.permissionLevel) : isVerifiedGscPermission(property.permissionLevel),
+      verified: coveringHost ? isVerifiedGscPermission(coveringHost.permissionLevel) : ownVerified,
       preview: isPreviewMirrorHost(parsed.domain, listedHosts),
       ...(pathScoped && !coveringHost ? { folderOnly: true as const } : {}),
     }
     const current = byDomain.get(parsed.domain)
-    const candidatePathScoped = isPathScopedProperty(candidate.siteUrl)
-    const currentPathScoped = current ? isPathScopedProperty(current.siteUrl) : false
-    // Whole-host properties beat folder properties, then verified beats unverified, then the wider property wins.
+    const currentPathScoped = current ? isPathScopedProperty(current.row.siteUrl) : false
+    // Whole-host properties beat folder properties, then own verification beats unverified, then wider property wins.
     if (!current
-      || (!candidatePathScoped && currentPathScoped)
-      || (candidatePathScoped === currentPathScoped && (
-        (candidate.verified && !current.verified)
-        || (candidate.verified === current.verified && rank(candidate.siteUrl) < rank(current.siteUrl))
+      || (!pathScoped && currentPathScoped)
+      || (pathScoped === currentPathScoped && (
+        (ownVerified && !current.ownVerified)
+        || (ownVerified === current.ownVerified && rank(candidate.siteUrl) < rank(current.row.siteUrl))
       ))) {
-      byDomain.set(parsed.domain, candidate)
+      byDomain.set(parsed.domain, { row: candidate, ownVerified })
     }
   }
   // Connectable whole-host rows sort first; an apex and its www sibling stay together.
-  return [...byDomain.values()].sort((a, b) =>
+  return [...byDomain.values()].map(entry => entry.row).sort((a, b) =>
     Number(isConnectableProperty(b)) - Number(isConnectableProperty(a))
     || Number(b.verified) - Number(a.verified)
     || Number(a.preview) - Number(b.preview)
