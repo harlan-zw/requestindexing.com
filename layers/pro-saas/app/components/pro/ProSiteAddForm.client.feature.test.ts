@@ -747,14 +747,23 @@ describe('connect a Site', () => {
     expect(list.querySelector<HTMLButtonElement>('form button[type="submit"]')?.dataset.color).toBe('primary')
   })
 
-  it('says a path-scoped property covers only its path, on the lead and on list rows', async () => {
+  it('refuses a lone folder property in the main picker without offering Connect, and blocks onboarding', async () => {
     reads.properties.value = { connected: true, properties: [{ siteUrl: 'https://studio-example.de/blog/', permissionLevel: 'siteOwner' }] }
-    const lead = mount()
+    const onBlocked = vi.fn()
+    const host = mount(onBlocked)
     await flush()
-    expect(lead.querySelector('[data-testid="gsc-single-property"]')?.textContent).toContain('This property covers only the URLs that start with https://studio-example.de/blog/.')
 
-    apps.pop()!.unmount()
-    document.body.innerHTML = ''
+    expect(host.querySelector('[data-testid="gsc-single-property"]')).toBeNull()
+    const row = host.querySelector('[data-testid="gsc-property"]')!
+    expect(row.querySelector('[data-testid="gsc-path-scoped-note"]')?.textContent?.trim()).toBe(
+      'The Search Console property for studio-example.de covers one folder, and Request Indexing syncs whole hosts only. Add and verify a Domain property or a root URL-prefix property, then try again.',
+    )
+    expect([...row.querySelectorAll('button')].some(button => button.textContent === 'Connect')).toBe(false)
+    expect(row.querySelector('[data-add-verify]')?.getAttribute('data-add-verify')).toBe('studio-example.de')
+    expect(onBlocked).toHaveBeenCalled()
+  })
+
+  it('leads with a lone whole-host property and refuses a folder property beside it without Connect', async () => {
     reads.properties.value = {
       connected: true,
       properties: [
@@ -762,9 +771,40 @@ describe('connect a Site', () => {
         { siteUrl: 'sc-domain:agency-example.com', permissionLevel: 'siteOwner' },
       ],
     }
-    const list = mount()
+    const host = mount()
     await flush()
-    const notes = [...list.querySelectorAll('[data-testid="gsc-property"]')].map(row => row.querySelector('[data-testid="gsc-path-scoped-note"]')?.textContent?.trim() ?? null)
-    expect(notes).toEqual([null, 'This property covers only the URLs that start with https://studio-example.de/blog/.'])
+
+    expect(host.querySelector('[data-testid="gsc-single-property"]')?.textContent).toContain('Connect agency-example.com')
+    const rows = [...host.querySelectorAll('[data-testid="gsc-property"]')]
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.querySelector('[data-testid="gsc-path-scoped-note"]')?.textContent?.trim()).toBe(
+      'The Search Console property for studio-example.de covers one folder, and Request Indexing syncs whole hosts only. Add and verify a Domain property or a root URL-prefix property, then try again.',
+    )
+    expect([...rows[0]!.querySelectorAll('button')].some(button => button.textContent === 'Connect')).toBe(false)
+    expect(rows[0]!.querySelector('[data-add-verify]')?.getAttribute('data-add-verify')).toBe('studio-example.de')
+  })
+
+  it('offers Connect on whole-host rows and refuses a folder row beside them', async () => {
+    reads.properties.value = {
+      connected: true,
+      properties: [
+        { siteUrl: 'https://studio-example.de/blog/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'sc-domain:agency-example.com', permissionLevel: 'siteOwner' },
+        { siteUrl: 'sc-domain:brand-example.com', permissionLevel: 'siteOwner' },
+      ],
+    }
+    const host = mount()
+    await flush()
+
+    expect(host.querySelector('[data-testid="gsc-single-property"]')).toBeNull()
+    const rows = [...host.querySelectorAll('[data-testid="gsc-property"]')]
+    expect(rows).toHaveLength(3)
+    expect(rows.slice(0, 2).every(row => [...row.querySelectorAll('button')].some(button => button.textContent === 'Connect'))).toBe(true)
+    const folderRow = rows[2]!
+    expect(folderRow.querySelector('[data-testid="gsc-path-scoped-note"]')?.textContent?.trim()).toBe(
+      'The Search Console property for studio-example.de covers one folder, and Request Indexing syncs whole hosts only. Add and verify a Domain property or a root URL-prefix property, then try again.',
+    )
+    expect([...folderRow.querySelectorAll('button')].some(button => button.textContent === 'Connect')).toBe(false)
+    expect(folderRow.querySelector('[data-add-verify]')?.getAttribute('data-add-verify')).toBe('studio-example.de')
   })
 })

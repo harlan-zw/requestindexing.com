@@ -381,6 +381,30 @@ describe('explicitly linking Search Console to an owning Personal Team', () => {
     await expect(relink()).resolves.toMatchObject({ success: true, gscdumpSiteId: 's_engine' })
     expect(external.createTeam).not.toHaveBeenCalled()
   })
+
+  it('refuses an unrelated host property on a Shared Team', async () => {
+    sqlite.exec('UPDATE teams SET personal_team = 0 WHERE team_id = 1')
+    external.caller.memberships[0]!.isPersonal = false
+    external.available.mockResolvedValue({ sites: [{ siteUrl: 'sc-domain:other.test', permissionLevel: 'siteOwner', registered: false }] })
+
+    await expect(request({ route: link, method: 'POST', query: '' }, { gscSiteUrl: 'sc-domain:other.test' })).rejects.toMatchObject({
+      statusCode: 403,
+      statusMessage: 'gsc_site_host_mismatch',
+    })
+    expect(external.register).not.toHaveBeenCalled()
+    expect(sqlite.prepare('SELECT gscdump_site_id FROM sites WHERE id = ?').get('local')).toMatchObject({ gscdump_site_id: 's_engine' })
+  })
+
+  it('registers the saved host on a Shared Team under a covering Domain property', async () => {
+    sqlite.exec('UPDATE teams SET personal_team = 0 WHERE team_id = 1')
+    sqlite.prepare('UPDATE sites SET domain = ? WHERE id = ?').run('www.example.com', 'local')
+    external.caller.memberships[0]!.isPersonal = false
+    external.lifecycle.mockResolvedValue({ sites: [] })
+
+    await expect(relink()).resolves.toMatchObject({ success: true, gscdumpSiteId: 's_exact', gscdumpSiteUrl: 'www.example.com' })
+    expect(external.register).toHaveBeenCalledWith(expect.objectContaining({ requestedUrl: 'www.example.com', gscPropertyUrl: 'sc-domain:example.com' }))
+    expect(external.createTeam).not.toHaveBeenCalled()
+  })
 })
 
 describe('property association uses the local registered host', () => {

@@ -30,11 +30,12 @@ export default defineProApiHandler({ body: bodySchema, site: { ability: 'write-d
     })
   }
 
-  const ownsPersonalTeam = access.isOwner && caller.memberships.some(team => team.teamId === access.teamId && team.isPersonal)
-  const origin = ownsPersonalTeam ? access.site.domain || access.site.property : requestedTarget
-  const registrationTarget = normalizeRegistrationTarget(origin)
-  if (!registrationTarget || (ownsPersonalTeam && !matchGscSite(normalizeGscPropertyUrl(origin), normalizeGscPropertyUrl(gscSiteUrl))))
+  const origin = access.site.domain || access.site.property
+  const registrationTarget = origin ? normalizeRegistrationTarget(origin) : null
+  if (!origin || !registrationTarget || !matchGscSite(normalizeGscPropertyUrl(origin), normalizeGscPropertyUrl(gscSiteUrl)))
     throw createError({ statusCode: 403, statusMessage: 'gsc_site_host_mismatch', data: { code: 'gsc_site_host_mismatch' } })
+
+  const ownsPersonalTeam = access.isOwner && caller.memberships.some(team => team.teamId === access.teamId && team.isPersonal)
 
   // Get user's gscdump ID
   const [user] = await db.select({ gscdumpUserId: users.gscdumpUserId })

@@ -113,4 +113,31 @@ describe('pOST /api/pro/sites/:id/link-gsc', () => {
     })
     expect(h.autoLinkGsc).not.toHaveBeenCalled()
   })
+
+  it.each(['sc-domain:other.example', 'https://other.example/'])('refuses an unrelated host property for a Shared Team: %s', async (gscSiteUrl) => {
+    seedMembership(sqlite, 1, 2, 'editor')
+    h.requireCaller.mockResolvedValue(memberOf(2, 1, 'editor'))
+
+    await expect(link(gscSiteUrl)).rejects.toMatchObject({
+      statusCode: 403,
+      statusMessage: 'gsc_site_host_mismatch',
+    })
+    expect(h.autoLinkGsc).not.toHaveBeenCalled()
+  })
+
+  it('uses the saved Site host when a Shared Team links a covering Domain property', async () => {
+    sqlite.prepare('UPDATE sites SET domain = ? WHERE id = ?').run('www.a.example', 'site-a')
+    seedMembership(sqlite, 1, 2, 'editor')
+    h.requireCaller.mockResolvedValue(memberOf(2, 1, 'editor'))
+
+    await expect(link('sc-domain:a.example')).resolves.toMatchObject({
+      success: true,
+      gscdumpSiteId: 'gsd_new',
+      gscdumpSiteUrl: 'www.a.example',
+    })
+    expect(h.autoLinkGsc).toHaveBeenCalledWith(expect.objectContaining({
+      origin: 'www.a.example',
+      preferredSiteUrl: 'sc-domain:a.example',
+    }))
+  })
 })

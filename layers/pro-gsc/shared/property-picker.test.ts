@@ -1,7 +1,7 @@
 import type { PropertyPickerInput } from './property-picker'
 import { describe, expect, it } from 'vitest'
 import { connectedSiteDomain } from '#layers/pro-saas/shared/site-url'
-import { apexWwwNotice, apexWwwPairs, filterPickerProperties, isPathScopedProperty, isPreviewMirrorHost, pathScopedPropertyNote, projectPropertyPicker, propertyKindLabel, propertyPickerBlocksConnect, recommendedPairRow, resolveConnectRedirectGuard, settlePairProbe, singleConnectableProperty } from './property-picker'
+import { apexWwwNotice, apexWwwPairs, filterPickerProperties, isPathScopedProperty, isPreviewMirrorHost, projectPropertyPicker, propertyKindLabel, propertyPickerBlocksConnect, recommendedPairRow, resolveConnectRedirectGuard, settlePairProbe, singleConnectableProperty } from './property-picker'
 
 function loaded(data: PropertyPickerInput['data'], connectedDomains: string[] = []): PropertyPickerInput {
   return { queryStatus: 'success', data, sitesLoaded: true, connectedDomains: new Set(connectedDomains) }
@@ -514,15 +514,51 @@ describe('path-scoped URL-prefix properties', () => {
     expect(isPathScopedProperty(siteUrl)).toBe(expected)
   })
 
-  it('says the property covers only its own path', () => {
-    expect(pathScopedPropertyNote('https://studio-example.de/blog/')).toBe('This property covers only the URLs that start with https://studio-example.de/blog/.')
-  })
-
   it.each([
     ['root first', ['https://studio-example.de/', 'https://studio-example.de/blog/']],
     ['path first', ['https://studio-example.de/blog/', 'https://studio-example.de/']],
   ])('keeps the root URL-prefix property over a path-scoped one for the same host (%s)', (_order, siteUrls) => {
     const state = projectPropertyPicker(loaded({ connected: true, properties: siteUrls.map(siteUrl => ({ siteUrl, permissionLevel: 'siteOwner' })) }))
     expect(state).toMatchObject({ _tag: 'Properties', properties: [{ siteUrl: 'https://studio-example.de/' }] })
+  })
+
+  it('keeps an unverified whole-host property over a verified folder property for the same host', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [
+        { siteUrl: 'https://studio-example.de/blog/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://studio-example.de/', permissionLevel: 'siteUnverifiedUser' },
+      ],
+    }))
+    expect(state).toMatchObject({ _tag: 'Properties', properties: [{ siteUrl: 'https://studio-example.de/', verified: false }] })
+  })
+
+  it('blocks connecting and leads with nothing when only folder properties exist', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [{ siteUrl: 'https://studio-example.de/blog/', permissionLevel: 'siteOwner' }],
+    }))
+    expect(state._tag).toBe('Properties')
+    expect(propertyPickerBlocksConnect(state)).toBe(true)
+    expect(state._tag === 'Properties' && singleConnectableProperty(state.properties)).toBeNull()
+  })
+
+  it('leads with the lone whole-host property when a folder property sits beside it', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [
+        { siteUrl: 'https://studio-example.de/blog/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'sc-domain:agency-example.com', permissionLevel: 'siteOwner' },
+      ],
+    }))
+    expect(state._tag === 'Properties' && state.properties.map(p => p.domain)).toEqual(['agency-example.com', 'studio-example.de'])
+    expect(state._tag === 'Properties' && singleConnectableProperty(state.properties)?.domain).toBe('agency-example.com')
+  })
+
+  it('does not pair or recommend a folder property as an apex/www sibling', () => {
+    const folderApex = { siteUrl: 'https://studio-example.de/blog/', domain: 'studio-example.de', verified: true, preview: false }
+    const wwwRoot = { siteUrl: 'https://www.studio-example.de/', domain: 'www.studio-example.de', verified: true, preview: false }
+    expect(apexWwwPairs([folderApex, wwwRoot])).toEqual([])
+    expect(recommendedPairRow({ apex: folderApex, www: wwwRoot }, { _tag: 'Settled', redirects: new Map([['www.studio-example.de', 'studio-example.de']]) })).toBeNull()
   })
 })
