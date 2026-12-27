@@ -13,7 +13,10 @@ function passthrough(name: string) {
 
 vi.mock('#components', () => ({
   UiAlert: passthrough('UiAlert'),
-  UiButton: passthrough('UiButton'),
+  UiButton: defineComponent({
+    name: 'UiButton',
+    setup: (_props, { attrs, slots }) => () => h('button', attrs, slots.default?.()),
+  }),
   UiFilterMenu: defineComponent({ props: ['presetFilters'], setup: props => () => h('div', { 'data-presets': JSON.stringify(props.presetFilters) }) }),
   UiIcon: passthrough('UiIcon'),
   UiInput: defineComponent({
@@ -167,5 +170,48 @@ it('debounces typing by 300ms, resets immediately on clear, and re-emits when re
   finally {
     vi.clearAllTimers()
     vi.useRealTimers()
+  }
+})
+
+it('clears a whitespace-only parent query via both input clear and clear button', async () => {
+  for (const mode of ['input', 'button'] as const) {
+    const q = ref('   ')
+    const emitted: string[] = []
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const app = createApp(defineComponent({
+      setup: () => () => h(ProGscTableShell as any, {
+        'q': q.value,
+        'filter': undefined,
+        'isLoading': false,
+        'error': null,
+        'rows': [],
+        'tableData': [],
+        'total': 0,
+        'page': 1,
+        'columns': [],
+        'onUpdate:q': (value: string) => {
+          emitted.push(value)
+          q.value = value
+        },
+      }),
+    }))
+    app.mount(host)
+    apps.push(app)
+
+    if (mode === 'input') {
+      const input = host.querySelector('[data-testid="search-input"]') as HTMLInputElement
+      input.value = ''
+      input.dispatchEvent(new Event('input'))
+    }
+    else {
+      const clearButton = host.querySelector('button[aria-label="Clear search"]') as HTMLButtonElement
+      expect(clearButton).not.toBeNull()
+      clearButton.click()
+    }
+    await nextTick()
+
+    expect(emitted).toEqual([''])
+    expect(q.value).toBe('')
   }
 })

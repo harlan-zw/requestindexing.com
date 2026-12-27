@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { validateInspectUrl, validateInspectUrls } from './inspect-url'
 
 describe('validateInspectUrl', () => {
-  it('trims leading and trailing whitespace from a valid URL', () => {
-    expect(validateInspectUrl('  https://clinic-example.org/discussion-topic?tab=1  ')).toEqual({
+  it('trims leading and trailing whitespace and strips fragments from a valid URL', () => {
+    expect(validateInspectUrl('  https://clinic-example.org/discussion-topic?tab=1#section  ')).toEqual({
       _tag: 'Ok',
       url: 'https://clinic-example.org/discussion-topic?tab=1',
     })

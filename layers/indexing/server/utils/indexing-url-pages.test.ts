@@ -92,4 +92,21 @@ describe('readIndexingUrlPages', () => {
     expect(calls).toBe(2)
     expect(scan).toEqual({ _tag: 'truncated', loaded: 1, total: 99 })
   })
+
+  it('stops before requesting another page when the abort signal fires', async () => {
+    const controller = new AbortController()
+    let calls = 0
+    const read = async (page: PageRequest): Promise<IndexingUrlPage<Row>> => {
+      calls++
+      controller.abort(new DOMException('cancelled', 'AbortError'))
+      return {
+        urls: [{ url: `https://example.com/page-${page.offset}` }],
+        pagination: { total: 1000, hasMore: true },
+        meta: { siteUrl: 'https://example.com/' },
+      }
+    }
+
+    await expect(readIndexingUrlPages(read, { maxUrls: 2000, signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' })
+    expect(calls).toBe(1)
+  })
 })

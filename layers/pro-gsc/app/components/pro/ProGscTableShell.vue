@@ -119,7 +119,7 @@ const accessibleTableLabel = computed(() => tableLabel || itemLabel || 'Data tab
 
 const SEARCH_DEBOUNCE_MS = 300
 const localQ = ref(q)
-const isDebouncing = computed(() => localQ.value.trim() !== q.trim())
+const isDebouncing = ref(false)
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 function cancelSearchTimer() {
@@ -127,6 +127,7 @@ function cancelSearchTimer() {
     clearTimeout(searchTimer)
     searchTimer = undefined
   }
+  isDebouncing.value = false
 }
 
 onScopeDispose(cancelSearchTimer)
@@ -164,7 +165,7 @@ watch(() => q, (value) => {
 
 function emitSearch(value: string) {
   const normalized = value.trim()
-  if (normalized !== q.trim()) {
+  if (normalized !== q) {
     emit('update:q', normalized)
     emit('update:page', 1)
   }
@@ -179,8 +180,12 @@ function onSearchInput(value: string | number | null | undefined) {
     emitSearch('')
     return
   }
+  if (next.trim() === q)
+    return
+  isDebouncing.value = true
   searchTimer = setTimeout(() => {
     searchTimer = undefined
+    isDebouncing.value = false
     emitSearch(localQ.value)
   }, SEARCH_DEBOUNCE_MS)
 }
@@ -189,7 +194,7 @@ function commitQ(value = localQ.value) {
   cancelSearchTimer()
   localQ.value = value
   const normalized = value.trim()
-  if (normalized !== q.trim())
+  if (normalized !== q)
     emit('update:q', normalized)
   emit('update:page', 1)
 }

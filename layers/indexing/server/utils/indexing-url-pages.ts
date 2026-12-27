@@ -41,6 +41,8 @@ export interface ReadIndexingUrlPagesOptions {
   maxUrls: number
   /** Rows per read. Never above the contract cap. */
   pageLimit?: number
+  /** Abort scanning before requesting another page when the request is cancelled. */
+  signal?: AbortSignal
 }
 
 /**
@@ -52,7 +54,7 @@ export interface ReadIndexingUrlPagesOptions {
  */
 export async function readIndexingUrlPages<Url>(
   read: IndexingUrlPageReader<Url>,
-  { maxUrls, pageLimit = INDEXING_URLS_PAGE_LIMIT }: ReadIndexingUrlPagesOptions,
+  { maxUrls, pageLimit = INDEXING_URLS_PAGE_LIMIT, signal }: ReadIndexingUrlPagesOptions,
 ): Promise<IndexingUrlScan<Url>> {
   const limit = Math.max(1, Math.min(pageLimit, INDEXING_URLS_PAGE_LIMIT))
   const urls: Url[] = []
@@ -60,7 +62,9 @@ export async function readIndexingUrlPages<Url>(
   let total = 0
 
   while (urls.length < maxUrls) {
+    signal?.throwIfAborted()
     const response = await read({ limit, offset: urls.length })
+    signal?.throwIfAborted()
     siteUrl = response.meta?.siteUrl ?? siteUrl
     total = response.pagination.total || total
     urls.push(...response.urls)

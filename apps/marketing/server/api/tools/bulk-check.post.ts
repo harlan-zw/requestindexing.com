@@ -5,6 +5,7 @@ import { checkDataForSeoBudget } from '~~/layers/core/server/app/services/datafo
 import { fetchSitemapUrlsFromXml, validatePublicSitemapUrl } from '~~/layers/core/server/app/services/sitemap-fetch'
 import {
   CHECK_INDEX_CACHE_TTL_SECONDS,
+  normalizeCheckedToolUrl,
   normalizeToolUrlCacheKey,
   readToolResultCache,
   writeToolResultCache,
@@ -45,14 +46,21 @@ export default defineEventHandler(async (event) => {
     }
 
     // The cap applies to a pasted list and a sitemap alike.
-    const urls = bulkCheckUrls(input)
+    const rawUrls = bulkCheckUrls(input)
 
-    if (urls.length === 0)
+    if (rawUrls.length === 0)
       throw createError({ statusCode: 400, message: 'No valid URLs found' })
 
-    for (const url of urls) {
-      if (!URL.canParse(url))
-        throw createError({ statusCode: 400, message: `Invalid URL: ${url}` })
+    const urls: string[] = []
+    const seenUrls = new Set<string>()
+    for (const rawUrl of rawUrls) {
+      const validated = normalizeCheckedToolUrl(rawUrl)
+      if (validated._tag === 'Err')
+        throw createError({ statusCode: 400, message: `${validated.message}` })
+      if (!seenUrls.has(validated.url)) {
+        seenUrls.add(validated.url)
+        urls.push(validated.url)
+      }
     }
 
     const storage = useStorage('cache')
@@ -97,7 +105,7 @@ export default defineEventHandler(async (event) => {
     const results: BulkCheckRow[] = urls.map((url) => {
       const cached = cachedByUrl.get(url)
       if (cached)
-        return { _tag: 'Checked', ...cached }
+        return { _tag: 'Checked', ...cached, url }
       return freshByUrl.get(url) ?? { _tag: 'NotChecked', url }
     })
 

@@ -38,6 +38,7 @@ export function validateInspectUrl(input: unknown): InspectUrlValidationResult {
   if (!parsed.hostname || parsed.username || parsed.password)
     return { _tag: 'Err', reason: 'invalid', message: INSPECT_URL_ERRORS.invalid }
 
+  parsed.hash = ''
   return { _tag: 'Ok', url: parsed.href }
 }
 

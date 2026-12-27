@@ -20,7 +20,8 @@ import type {
   GscdumpSitemapChangesResponse,
   GscdumpSitemapsResponse,
 } from '../../../shared/gscdump-api'
-import { createGscdumpV1Client } from '@gscdump/sdk/v1'
+import { createGscdumpV1Client, isGscdumpV1Error } from '@gscdump/sdk/v1'
+import { isAbortError } from '../../../shared/fleet-overview-read'
 import { GSCDUMP_V1_LEGACY_API_ROOT, toBrowserGscdumpUrl } from '../../../shared/gscdump-browser-proxy-path'
 import { showGscdumpErrorToast } from '../../utils/gscdump-toast'
 import { parseGscdumpError } from '../_gscdump-error'
@@ -42,15 +43,19 @@ function createV1Client() {
   })
 }
 
+function isCancelledRequest(error: unknown, signal?: AbortSignal): boolean {
+  return Boolean(signal?.aborted || isAbortError(error) || (isGscdumpV1Error(error) && error.code === 'aborted'))
+}
+
 export function useProGscdump() {
   // The v1 schemas are deliberately wider than this consumer's established
   // read models (for example nullable inspection fields). Keep the cast at one
   // compatibility boundary while every request remains operation-typed.
-  async function runV1<T>(request: () => Promise<{ data: unknown }>, silent = false): Promise<T> {
+  async function runV1<T>(request: () => Promise<{ data: unknown }>, silent = false, signal?: AbortSignal): Promise<T> {
     return request()
       .then(response => response.data as T)
       .catch((error) => {
-        if (!silent)
+        if (!silent && !isCancelledRequest(error, signal))
           showGscdumpErrorToast(parseGscdumpError(error))
         throw error
       })
@@ -59,20 +64,20 @@ export function useProGscdump() {
   // The analytics reads take only a body from `shared/analytics-requests`, so
   // every one carries the search type and has passed the contract parse.
   function queryAnalyticsReport(input: { params: { siteId: string }, body: ListReportRequest }, silent = false, execute?: GscdumpV1ExecuteOptions) {
-    return runV1<GscdumpDataResponse>(() => createV1Client().queryAnalyticsReport(input, execute), silent)
+    return runV1<GscdumpDataResponse>(() => createV1Client().queryAnalyticsReport(input, execute), silent, execute?.signal)
   }
 
   /** Raw grouped rows. Unlike a list report, it accepts `date` as a dimension. */
   function queryAnalyticsRows(input: { params: { siteId: string }, body: RowsRequest }, silent = false, transport?: { signal?: AbortSignal }) {
-    return runV1<GscdumpV1OperationResponse<'analytics.rows.query'>['data']>(() => createV1Client().queryAnalyticsRows(input, transport), silent)
+    return runV1<GscdumpV1OperationResponse<'analytics.rows.query'>['data']>(() => createV1Client().queryAnalyticsRows(input, transport), silent, transport?.signal)
   }
 
   function queryAnalyticsReportDetail(input: { params: { siteId: string }, body: DetailReportRequest }, silent = false, execute?: GscdumpV1ExecuteOptions) {
-    return runV1<GscdumpDataDetailResponse>(() => createV1Client().queryAnalyticsReportDetail(input, execute), silent)
+    return runV1<GscdumpDataDetailResponse>(() => createV1Client().queryAnalyticsReportDetail(input, execute), silent, execute?.signal)
   }
 
   function getSiteAnalyticsCoverage(input: GscdumpV1OperationInput<'partner.sites.analytics.coverage.get'>, silent = false, execute?: GscdumpV1ExecuteOptions) {
-    return runV1<GscdumpV1OperationResponse<'partner.sites.analytics.coverage.get'>['data']>(() => createV1Client().getSiteAnalyticsCoverage(input, execute), silent)
+    return runV1<GscdumpV1OperationResponse<'partner.sites.analytics.coverage.get'>['data']>(() => createV1Client().getSiteAnalyticsCoverage(input, execute), silent, execute?.signal)
   }
 
   function getSiteGenerativeAiReport(input: GscdumpV1OperationInput<'partner.sites.generative_ai.get'>, execute?: GscdumpV1ExecuteOptions) {
@@ -96,7 +101,7 @@ export function useProGscdump() {
   }
 
   function listSiteIndexingUrls(input: GscdumpV1OperationInput<'partner.sites.indexing.urls.list'>, silent = false, execute?: GscdumpV1ExecuteOptions) {
-    return runV1<GscdumpIndexingUrlsResponse>(() => createV1Client().listSiteIndexingUrls(input, execute), silent)
+    return runV1<GscdumpIndexingUrlsResponse>(() => createV1Client().listSiteIndexingUrls(input, execute), silent, execute?.signal)
   }
 
   function getSiteIndexingDiagnostics(input: GscdumpV1OperationInput<'partner.sites.indexing.diagnostics.get'>, silent = false) {

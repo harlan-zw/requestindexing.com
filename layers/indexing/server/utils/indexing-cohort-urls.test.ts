@@ -29,4 +29,20 @@ describe('readIndexingCohortUrls', () => {
     expect(result).toEqual({ _tag: 'truncated', loaded: 2000, total: 2001 })
     expect(read).toHaveBeenCalledTimes(4)
   })
+
+  it('stops paging immediately when the request signal aborts mid-scan', async () => {
+    const controller = new AbortController()
+    const read = vi.fn(async () => {
+      controller.abort(new DOMException('cancelled', 'AbortError'))
+      return {
+        urls: Array.from({ length: 500 }, (_, i) => row(`/docs/v5/${i}`)),
+        pagination: { total: 1500, hasMore: true },
+      }
+    })
+
+    await expect(readIndexingCohortUrls(read, { cohort, limit: 25, offset: 0 }, 'example.com', { signal: controller.signal }))
+      .rejects
+      .toMatchObject({ name: 'AbortError' })
+    expect(read).toHaveBeenCalledTimes(1)
+  })
 })

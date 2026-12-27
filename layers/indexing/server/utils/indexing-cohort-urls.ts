@@ -7,8 +7,9 @@ export async function readIndexingCohortUrls<Url extends IndexCohortSource['urls
   read: IndexingUrlPageReader<Url>,
   query: { cohort: IndexCohortFilter, limit: number, offset: number, search?: string },
   fallbackSiteUrl: string,
+  options?: { signal?: AbortSignal },
 ) {
-  const scan = await readIndexingUrlPages(read, { maxUrls: 2000 })
+  const scan = await readIndexingUrlPages(read, { maxUrls: 2000, signal: options?.signal })
   if (scan._tag === 'truncated')
     return scan
   const siteUrl = scan.siteUrl ?? fallbackSiteUrl
