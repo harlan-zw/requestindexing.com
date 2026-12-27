@@ -89,14 +89,14 @@ export default defineProApiHandler({ body: bodySchema, site: { ability: 'write-d
       canTransferFromTeam: sourceTeamId => caller.isAdmin || callerCan(caller, sourceTeamId, 'manage-sites'),
       ...(gscdumpTeamId
         ? {
-            async bindSite(upstreamSiteId: string) {
+            async bindSite(upstreamSiteId: string, targetTeamId: string | null) {
               const result = await useGscdumpTeamsClient(event).bindSiteToTeam(
                 gscdumpUserId,
                 upstreamSiteId,
-                { teamId: gscdumpTeamId },
+                { teamId: targetTeamId },
                 { actorUserId: caller.user.id, proTeamId: access.teamId },
               )
-              return result?.teamId === gscdumpTeamId
+              return result?.teamId === targetTeamId
             },
           }
         : {}),

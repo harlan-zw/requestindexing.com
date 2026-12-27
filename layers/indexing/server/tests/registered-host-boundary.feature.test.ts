@@ -473,11 +473,13 @@ describe('explicitly linking Search Console to an owning Personal Team', () => {
     expect(sqlite.prepare('SELECT gscdump_site_id FROM sites WHERE id = ?').get('local')).toMatchObject({ gscdump_site_id: 's_engine' })
   })
 
-  it('rebinds an existing registration when caller has manage-sites on the source Team', async () => {
+  it('refuses with 409 instead of stranding another Team Site even when caller has manage-sites there', async () => {
     sqlite.exec(`
       UPDATE teams SET personal_team = 0, gscdump_team_id = 't_dest' WHERE team_id = 1;
       INSERT INTO teams (team_id, public_id, name, personal_team, owner_id, gscdump_team_id, created_at, updated_at)
         VALUES (2, 't_source', 'Source', 0, 2, 't_source', 0, 0);
+      INSERT INTO sites (id, public_id, team_id, owner_id, property, domain, active, gscdump_site_id, created_at, updated_at)
+        VALUES ('source_site', 's_source', 2, 2, 'sc-domain:example.com', 'example.com', 1, 's_other_team', 0, 0);
     `)
     external.caller.memberships = [
       { teamId: 1, teamName: 'Dest', role: 'owner', isOwner: true, isPersonal: false, firstVisitDismissedAt: null },
@@ -489,14 +491,31 @@ describe('explicitly linking Search Console to an owning Personal Team', () => {
         return { identity: { siteId: 's_other_team', requestedUrl: 'https://example.com', userId: 'u_owner', teamId: 't_source' } }
       throw new GscdumpV1Error({ code: 'site_not_found', status: 404, message: 'absent', retryable: false })
     })
-    external.updateSiteTeam.mockImplementationOnce(async () => {
-      expect(sqlite.prepare('SELECT gscdump_site_id FROM sites WHERE id = ?').get('local')).toMatchObject({ gscdump_site_id: 's_engine' })
-      return { data: { ok: true, teamId: 't_dest' } }
-    })
 
-    await expect(relink()).resolves.toMatchObject({ success: true, gscdumpSiteId: 's_other_team' })
-    expect(external.updateSiteTeam).toHaveBeenCalledWith({ params: { siteId: 's_other_team' }, body: { teamId: 't_dest' } })
-    expect(sqlite.prepare('SELECT gscdump_site_id FROM sites WHERE id = ?').get('local')).toMatchObject({ gscdump_site_id: 's_other_team' })
+    await expect(relink()).rejects.toMatchObject({ statusCode: 409, statusMessage: 'gsc_site_linked_to_another_team' })
+    expect(external.updateSiteTeam).not.toHaveBeenCalled()
+    expect(sqlite.prepare('SELECT gscdump_site_id FROM sites WHERE id = ?').get('local')).toMatchObject({ gscdump_site_id: 's_engine' })
+    expect(sqlite.prepare('SELECT gscdump_site_id FROM sites WHERE id = ?').get('source_site')).toMatchObject({ gscdump_site_id: 's_other_team' })
+  })
+
+  it('rolls back an upstream rebind if the destination Site changes concurrently before local save', async () => {
+    external.identity.mockImplementation(async (siteId: string) => {
+      if (siteId === 's_exact')
+        return { identity: { siteId: 's_exact', requestedUrl: 'https://example.com', userId: 'u_owner', teamId: 't_stale' } }
+      throw new GscdumpV1Error({ code: 'site_not_found', status: 404, message: 'absent', retryable: false })
+    })
+    external.register.mockResolvedValue({ _tag: 'Registered', registration: { siteId: 's_exact', existing: true } })
+    external.updateSiteTeam
+      .mockImplementationOnce(async () => {
+        sqlite.prepare('UPDATE sites SET gscdump_site_id = ? WHERE id = ?').run('s_raced', 'local')
+        return { data: { ok: true, teamId: 't_owner' } }
+      })
+      .mockResolvedValueOnce({ data: { ok: true, teamId: 't_stale' } })
+
+    await expect(relink()).rejects.toMatchObject({ statusCode: 503 })
+    expect(external.updateSiteTeam).toHaveBeenNthCalledWith(1, { params: { siteId: 's_exact' }, body: { teamId: 't_owner' } })
+    expect(external.updateSiteTeam).toHaveBeenNthCalledWith(2, { params: { siteId: 's_exact' }, body: { teamId: 't_stale' } })
+    expect(sqlite.prepare('SELECT gscdump_site_id FROM sites WHERE id = ?').get('local')).toMatchObject({ gscdump_site_id: 's_raced' })
   })
 
   it('refuses to update or bind when the Site transfers to another Team during relink', async () => {
