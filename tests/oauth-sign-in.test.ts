@@ -35,9 +35,11 @@ function callbackEvent(provider: string, query: string): H3Event {
 }
 
 // The route reads Nitro auto-imports at module load, so it loads after the stubs.
-async function completeSignIn(provider: string, query = 'code=abc&state=xyz') {
+async function completeSignIn(provider: string, query = 'code=abc&state=xyz', redirect?: string) {
   const { default: handler } = await import('../layers/pro-saas-auth/server/routes/auth/[provider].get')
   const event = callbackEvent(provider, query)
+  if (redirect)
+    event.req.headers.append('cookie', `auth-redirect=${encodeURIComponent(redirect)}`)
   await handler(event)
   return { location: event.res.headers.get('location') }
 }
@@ -46,6 +48,30 @@ beforeEach(() => {
   vi.clearAllMocks()
   h.githubUser = { id: 42, login: 'octo', email: 'octo@example.test' }
   h.googleUser = { sub: 'g-1', email: 'ada@example.test', email_verified: true }
+})
+
+describe.each([
+  { provider: 'github', error: 'email_lookup_failed' },
+  { provider: 'google', error: 'email_not_verified' },
+])('retry after $error', ({ provider, error }) => {
+  it.each([
+    ['/pro/dashboard/integrations?tab=account&view=all#google', '/pro/dashboard/integrations?tab=account&view=all#google'],
+    ['/team-invitations/test_invite', '/team-invitations/test_invite'],
+    ['//other.example', null],
+    ['/login', null],
+    [undefined, null],
+  ])('returns to login with only an allowed saved destination (%s)', async (saved, expected) => {
+    h.githubEmails.mockRejectedValue(new Error('Lookup failed'))
+    h.googleUser.email_verified = false
+
+    const { location } = await completeSignIn(provider, 'code=abc&state=xyz&redirect=/pro/dashboard', saved)
+    const retry = new URL(location!, 'https://requestindexing.com')
+
+    expect(retry.pathname).toBe('/login')
+    expect(retry.searchParams.get('error')).toBe(error)
+    expect(retry.searchParams.get('provider')).toBe(provider)
+    expect(retry.searchParams.get('redirect')).toBe(expected)
+  })
 })
 
 describe('gET /auth/github', () => {

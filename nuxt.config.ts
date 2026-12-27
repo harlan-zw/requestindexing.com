@@ -151,7 +151,7 @@ export default defineNuxtConfig({
     ],
   },
 
-  compatibilityDate: '2026-09-26',
+  compatibilityDate: '2026-09-30',
 
   // `@nuxtseo/design-system` turns auto-imports off so every file in it imports
   // explicitly, the way nuxtseo.com writes them. Nuxt merges layer config into
