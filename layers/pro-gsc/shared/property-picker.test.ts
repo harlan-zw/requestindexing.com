@@ -1,7 +1,7 @@
 import type { PropertyPickerInput } from './property-picker'
 import { describe, expect, it } from 'vitest'
 import { connectedSiteDomain } from '#layers/pro-saas/shared/site-url'
-import { apexWwwNotice, apexWwwPairs, filterPickerProperties, isPathScopedProperty, isPreviewMirrorHost, pathScopedPropertyNote, projectPropertyPicker, propertyKindLabel, propertyPickerBlocksConnect, recommendedPairRow, resolveConnectRedirectGuard, settlePairProbe, singleConnectableProperty } from './property-picker'
+import { apexWwwNotice, apexWwwPairs, filterPickerProperties, isPathScopedProperty, isPreviewMirrorHost, projectPropertyPicker, propertyKindLabel, propertyPickerBlocksConnect, recommendedPairRow, resolveConnectRedirectGuard, settlePairProbe, singleConnectableProperty } from './property-picker'
 
 function loaded(data: PropertyPickerInput['data'], connectedDomains: string[] = []): PropertyPickerInput {
   return { queryStatus: 'success', data, sitesLoaded: true, connectedDomains: new Set(connectedDomains) }
@@ -514,15 +514,155 @@ describe('path-scoped URL-prefix properties', () => {
     expect(isPathScopedProperty(siteUrl)).toBe(expected)
   })
 
-  it('says the property covers only its own path', () => {
-    expect(pathScopedPropertyNote('https://studio-example.de/blog/')).toBe('This property covers only the URLs that start with https://studio-example.de/blog/.')
-  })
-
   it.each([
     ['root first', ['https://studio-example.de/', 'https://studio-example.de/blog/']],
     ['path first', ['https://studio-example.de/blog/', 'https://studio-example.de/']],
   ])('keeps the root URL-prefix property over a path-scoped one for the same host (%s)', (_order, siteUrls) => {
     const state = projectPropertyPicker(loaded({ connected: true, properties: siteUrls.map(siteUrl => ({ siteUrl, permissionLevel: 'siteOwner' })) }))
     expect(state).toMatchObject({ _tag: 'Properties', properties: [{ siteUrl: 'https://studio-example.de/' }] })
+  })
+
+  it('keeps an unverified whole-host property over a verified folder property for the same host', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [
+        { siteUrl: 'https://studio-example.de/blog/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://studio-example.de/', permissionLevel: 'siteUnverifiedUser' },
+      ],
+    }))
+    expect(state).toMatchObject({ _tag: 'Properties', properties: [{ siteUrl: 'https://studio-example.de/', verified: false }] })
+  })
+
+  it('blocks connecting and leads with nothing when only folder properties exist', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [{ siteUrl: 'https://studio-example.de/blog/', permissionLevel: 'siteOwner' }],
+    }))
+    expect(state._tag).toBe('Properties')
+    expect(propertyPickerBlocksConnect(state)).toBe(true)
+    expect(state._tag === 'Properties' && singleConnectableProperty(state.properties)).toBeNull()
+  })
+
+  it('leads with the lone whole-host property when a folder property sits beside it', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [
+        { siteUrl: 'https://studio-example.de/blog/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'sc-domain:agency-example.com', permissionLevel: 'siteOwner' },
+      ],
+    }))
+    expect(state._tag === 'Properties' && state.properties.map(p => p.domain)).toEqual(['agency-example.com', 'studio-example.de'])
+    expect(state._tag === 'Properties' && singleConnectableProperty(state.properties)?.domain).toBe('agency-example.com')
+  })
+
+  it('does not pair or recommend a folder property as an apex/www sibling', () => {
+    const folderApex = { siteUrl: 'https://studio-example.de/blog/', domain: 'studio-example.de', verified: true, preview: false, folderOnly: true as const }
+    const wwwRoot = { siteUrl: 'https://www.studio-example.de/', domain: 'www.studio-example.de', verified: true, preview: false }
+    expect(apexWwwPairs([folderApex, wwwRoot])).toEqual([])
+    expect(recommendedPairRow({ apex: folderApex, www: wwwRoot }, { _tag: 'Settled', redirects: new Map([['www.studio-example.de', 'studio-example.de']]) })).toBeNull()
+  })
+
+  it('keeps a subdomain folder row connectable when a verified Domain property covers its host', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [
+        { siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://blog.example.com/docs/', permissionLevel: 'siteOwner' },
+      ],
+    }))
+    expect(state).toEqual({
+      _tag: 'Properties',
+      properties: [
+        { siteUrl: 'https://blog.example.com/docs/', domain: 'blog.example.com', verified: true, preview: false },
+        { siteUrl: 'sc-domain:example.com', domain: 'example.com', verified: true, preview: false },
+      ],
+    })
+    expect(propertyPickerBlocksConnect(state)).toBe(false)
+  })
+
+  it('marks a subdomain folder row unverified when its covering Domain property is unverified', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [
+        { siteUrl: 'sc-domain:example.com', permissionLevel: 'siteUnverifiedUser' },
+        { siteUrl: 'https://blog.example.com/docs/', permissionLevel: 'siteOwner' },
+      ],
+    }))
+    expect(state).toEqual({
+      _tag: 'Properties',
+      properties: [
+        { siteUrl: 'https://blog.example.com/docs/', domain: 'blog.example.com', verified: false, preview: false },
+        { siteUrl: 'sc-domain:example.com', domain: 'example.com', verified: false, preview: false },
+      ],
+    })
+    expect(propertyPickerBlocksConnect(state)).toBe(true)
+  })
+
+  it('keeps a subdomain connectable when a verified Domain property covers an unverified root row', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [
+        { siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://blog.example.com/', permissionLevel: 'siteUnverifiedUser' },
+        { siteUrl: 'https://blog.example.com/docs/', permissionLevel: 'siteOwner' },
+      ],
+    }))
+    expect(state).toEqual({
+      _tag: 'Properties',
+      properties: [
+        { siteUrl: 'https://blog.example.com/', domain: 'blog.example.com', verified: true, preview: false },
+        { siteUrl: 'sc-domain:example.com', domain: 'example.com', verified: true, preview: false },
+      ],
+    })
+    expect(propertyPickerBlocksConnect(state)).toBe(false)
+  })
+
+  it('does not treat an apex URL-prefix property as covering an unverified www sibling', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [
+        { siteUrl: 'https://studio-example.de/', permissionLevel: 'siteOwner' },
+        { siteUrl: 'https://www.studio-example.de/', permissionLevel: 'siteUnverifiedUser' },
+      ],
+    }))
+    expect(state).toEqual({
+      _tag: 'Properties',
+      properties: [
+        { siteUrl: 'https://studio-example.de/', domain: 'studio-example.de', verified: true, preview: false },
+        { siteUrl: 'https://www.studio-example.de/', domain: 'www.studio-example.de', verified: false, preview: false },
+      ],
+    })
+  })
+
+  it('keeps a verified URL-prefix property over an unverified Domain property for the same host', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [
+        { siteUrl: 'sc-domain:example.com', permissionLevel: 'siteUnverifiedUser' },
+        { siteUrl: 'https://example.com/', permissionLevel: 'siteOwner' },
+      ],
+    }))
+    expect(state).toEqual({
+      _tag: 'Properties',
+      properties: [
+        { siteUrl: 'https://example.com/', domain: 'example.com', verified: true, preview: false },
+      ],
+    })
+  })
+
+  it('keeps a verified http property over an unverified https property for the same host', () => {
+    const state = projectPropertyPicker(loaded({
+      connected: true,
+      properties: [
+        { siteUrl: 'https://example.com/', permissionLevel: 'siteUnverifiedUser' },
+        { siteUrl: 'http://example.com/', permissionLevel: 'siteOwner' },
+      ],
+    }))
+    expect(state).toEqual({
+      _tag: 'Properties',
+      properties: [
+        { siteUrl: 'http://example.com/', domain: 'example.com', verified: true, preview: false },
+      ],
+    })
   })
 })

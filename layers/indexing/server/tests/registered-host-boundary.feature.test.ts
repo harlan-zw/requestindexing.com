@@ -314,7 +314,11 @@ describe('explicitly linking Search Console to an owning Personal Team', () => {
 
   it('leaves the Site pointer intact if an existing registration cannot bind', async () => {
     sqlite.prepare('UPDATE teams SET gscdump_team_id = ? WHERE team_id = 1').run('t_stale')
-    external.lifecycle.mockResolvedValue({ sites: [] })
+    external.identity.mockImplementation(async (siteId: string) => {
+      if (siteId === 's_exact')
+        return { identity: { siteId: 's_exact', requestedUrl: 'https://example.com', userId: 'u_owner', teamId: 't_stale' } }
+      throw new GscdumpV1Error({ code: 'site_not_found', status: 404, message: 'absent', retryable: false })
+    })
     external.register.mockResolvedValue({ _tag: 'Registered', registration: { siteId: 's_exact', existing: true } })
     external.updateSiteTeam.mockRejectedValue(new Error('Team migration is required'))
 
@@ -343,7 +347,11 @@ describe('explicitly linking Search Console to an owning Personal Team', () => {
   })
 
   it('binds a reusable engine registration before replacing the pointer', async () => {
-    external.lifecycle.mockResolvedValue({ sites: [] })
+    external.identity.mockImplementation(async (siteId: string) => {
+      if (siteId === 's_exact')
+        return { identity: { siteId: 's_exact', requestedUrl: 'https://example.com', userId: 'u_owner', teamId: 't_stale' } }
+      throw new GscdumpV1Error({ code: 'site_not_found', status: 404, message: 'absent', retryable: false })
+    })
     external.register.mockResolvedValue({ _tag: 'Registered', registration: { siteId: 's_exact', existing: true } })
     external.updateSiteTeam.mockImplementationOnce(async () => {
       expect(sqlite.prepare('SELECT gscdump_site_id FROM sites WHERE id = ?').get('local')).toMatchObject({ gscdump_site_id: 's_engine' })
@@ -380,6 +388,187 @@ describe('explicitly linking Search Console to an owning Personal Team', () => {
 
     await expect(relink()).resolves.toMatchObject({ success: true, gscdumpSiteId: 's_engine' })
     expect(external.createTeam).not.toHaveBeenCalled()
+  })
+
+  it('refuses an unrelated host property on a Shared Team', async () => {
+    sqlite.exec('UPDATE teams SET personal_team = 0 WHERE team_id = 1')
+    external.caller.memberships[0]!.isPersonal = false
+    external.available.mockResolvedValue({ sites: [{ siteUrl: 'sc-domain:other.test', permissionLevel: 'siteOwner', registered: false }] })
+
+    await expect(request({ route: link, method: 'POST', query: '' }, { gscSiteUrl: 'sc-domain:other.test' })).rejects.toMatchObject({
+      statusCode: 403,
+      statusMessage: 'gsc_site_host_mismatch',
+    })
+    expect(external.register).not.toHaveBeenCalled()
+    expect(sqlite.prepare('SELECT gscdump_site_id FROM sites WHERE id = ?').get('local')).toMatchObject({ gscdump_site_id: 's_engine' })
+  })
+
+  it('registers the saved host on a Shared Team under a covering Domain property', async () => {
+    sqlite.exec('UPDATE teams SET personal_team = 0 WHERE team_id = 1')
+    sqlite.prepare('UPDATE sites SET domain = ? WHERE id = ?').run('www.example.com', 'local')
+    external.caller.memberships[0]!.isPersonal = false
+    external.lifecycle.mockResolvedValue({ sites: [] })
+
+    await expect(relink()).resolves.toMatchObject({ success: true, gscdumpSiteId: 's_exact', gscdumpSiteUrl: 'www.example.com' })
+    expect(external.register).toHaveBeenCalledWith(expect.objectContaining({ requestedUrl: 'www.example.com', gscPropertyUrl: 'sc-domain:example.com' }))
+    expect(external.createTeam).not.toHaveBeenCalled()
+  })
+
+  it.each(['www.example.com', 'staging.example.com', 'other.test'])('refuses reads and relinking when a domainless Site cached host diverges from its saved property: %s', async (cachedHost) => {
+    sqlite.exec('UPDATE teams SET personal_team = 0 WHERE team_id = 1')
+    sqlite.prepare('UPDATE sites SET domain = NULL, property = ?, gscdump_site_url = ? WHERE id = ?')
+      .run('sc-domain:example.com', cachedHost, 'local')
+    external.caller.memberships[0]!.isPersonal = false
+    external.lifecycle.mockResolvedValue({ sites: [{ siteId: 's_engine', requestedUrl: `https://${cachedHost}` }] })
+    external.available.mockResolvedValue({ sites: [{ siteUrl: 'sc-domain:example.com', permissionLevel: 'siteOwner', registered: false }, { siteUrl: `sc-domain:${cachedHost}`, permissionLevel: 'siteOwner', registered: false }] })
+
+    await expect(request(cases[0])).rejects.toMatchObject({ statusCode: 403 })
+    expect(external.urls).not.toHaveBeenCalled()
+
+    await expect(relink()).rejects.toMatchObject({
+      statusCode: 403,
+      statusMessage: 'gsc_site_host_mismatch',
+    })
+    expect(external.register).not.toHaveBeenCalled()
+    expect(sqlite.prepare('SELECT gscdump_site_id, gscdump_site_url FROM sites WHERE id = ?').get('local')).toMatchObject({
+      gscdump_site_id: 's_engine',
+      gscdump_site_url: cachedHost,
+    })
+  })
+
+  it('allows relinking a domainless URL-prefix Site when its cached gscdumpSiteUrl is stale', async () => {
+    sqlite.exec('UPDATE teams SET personal_team = 0 WHERE team_id = 1')
+    sqlite.prepare('UPDATE sites SET domain = NULL, property = ?, gscdump_site_url = ? WHERE id = ?')
+      .run('https://www.example.com/', 'example.com', 'local')
+    external.caller.memberships[0]!.isPersonal = false
+    external.lifecycle.mockResolvedValue({ sites: [{ siteId: 's_engine', requestedUrl: 'https://www.example.com' }] })
+
+    await expect(relink()).resolves.toMatchObject({
+      success: true,
+      gscdumpSiteId: 's_engine',
+      gscdumpSiteUrl: 'www.example.com',
+    })
+    expect(external.register).not.toHaveBeenCalled()
+  })
+
+  it.each(['none', 'viewer'] as const)('refuses to move another Team registration when caller has %s access on the source Team', async (sourceRole) => {
+    sqlite.exec(`
+      UPDATE teams SET personal_team = 0, gscdump_team_id = 't_dest' WHERE team_id = 1;
+      INSERT INTO teams (team_id, public_id, name, personal_team, owner_id, gscdump_team_id, created_at, updated_at)
+        VALUES (2, 't_source', 'Source', 0, 2, 't_source', 0, 0);
+    `)
+    external.caller.memberships = [
+      { teamId: 1, teamName: 'Dest', role: 'owner', isOwner: true, isPersonal: false, firstVisitDismissedAt: null },
+      ...(sourceRole === 'viewer' ? [{ teamId: 2, teamName: 'Source', role: 'viewer' as const, isOwner: false, isPersonal: false, firstVisitDismissedAt: null }] : []),
+    ]
+    external.register.mockResolvedValue({ _tag: 'Registered', registration: { siteId: 's_other_team', existing: true } })
+    external.identity.mockImplementation(async (siteId: string) => {
+      if (siteId === 's_other_team')
+        return { identity: { siteId: 's_other_team', requestedUrl: 'https://example.com', userId: 'u_owner', teamId: 't_source' } }
+      throw new GscdumpV1Error({ code: 'site_not_found', status: 404, message: 'absent', retryable: false })
+    })
+
+    await expect(relink()).rejects.toMatchObject({ statusCode: 403 })
+    expect(external.updateSiteTeam).not.toHaveBeenCalled()
+    expect(sqlite.prepare('SELECT gscdump_site_id FROM sites WHERE id = ?').get('local')).toMatchObject({ gscdump_site_id: 's_engine' })
+  })
+
+  it('refuses with 409 instead of stranding another Team Site even when caller has manage-sites there', async () => {
+    sqlite.exec(`
+      UPDATE teams SET personal_team = 0, gscdump_team_id = 't_dest' WHERE team_id = 1;
+      INSERT INTO teams (team_id, public_id, name, personal_team, owner_id, gscdump_team_id, created_at, updated_at)
+        VALUES (2, 't_source', 'Source', 0, 2, 't_source', 0, 0);
+      INSERT INTO sites (id, public_id, team_id, owner_id, property, domain, active, gscdump_site_id, created_at, updated_at)
+        VALUES ('source_site', 's_source', 2, 2, 'sc-domain:example.com', 'example.com', 1, 's_other_team', 0, 0);
+    `)
+    external.caller.memberships = [
+      { teamId: 1, teamName: 'Dest', role: 'owner', isOwner: true, isPersonal: false, firstVisitDismissedAt: null },
+      { teamId: 2, teamName: 'Source', role: 'editor', isOwner: false, isPersonal: false, firstVisitDismissedAt: null },
+    ]
+    external.register.mockResolvedValue({ _tag: 'Registered', registration: { siteId: 's_other_team', existing: true } })
+    external.identity.mockImplementation(async (siteId: string) => {
+      if (siteId === 's_other_team')
+        return { identity: { siteId: 's_other_team', requestedUrl: 'https://example.com', userId: 'u_owner', teamId: 't_source' } }
+      throw new GscdumpV1Error({ code: 'site_not_found', status: 404, message: 'absent', retryable: false })
+    })
+
+    await expect(relink()).rejects.toMatchObject({ statusCode: 409, statusMessage: 'gsc_site_linked_to_another_team' })
+    expect(external.updateSiteTeam).not.toHaveBeenCalled()
+    expect(sqlite.prepare('SELECT gscdump_site_id FROM sites WHERE id = ?').get('local')).toMatchObject({ gscdump_site_id: 's_engine' })
+    expect(sqlite.prepare('SELECT gscdump_site_id FROM sites WHERE id = ?').get('source_site')).toMatchObject({ gscdump_site_id: 's_other_team' })
+  })
+
+  it('rolls back an upstream rebind if the destination Site changes concurrently before local save', async () => {
+    external.identity.mockImplementation(async (siteId: string) => {
+      if (siteId === 's_exact')
+        return { identity: { siteId: 's_exact', requestedUrl: 'https://example.com', userId: 'u_owner', teamId: 't_stale' } }
+      throw new GscdumpV1Error({ code: 'site_not_found', status: 404, message: 'absent', retryable: false })
+    })
+    external.register.mockResolvedValue({ _tag: 'Registered', registration: { siteId: 's_exact', existing: true } })
+    external.updateSiteTeam
+      .mockImplementationOnce(async () => {
+        sqlite.prepare('UPDATE sites SET gscdump_site_id = ? WHERE id = ?').run('s_raced', 'local')
+        return { data: { ok: true, teamId: 't_owner' } }
+      })
+      .mockResolvedValueOnce({ data: { ok: true, teamId: 't_stale' } })
+
+    await expect(relink()).rejects.toMatchObject({ statusCode: 503 })
+    expect(external.updateSiteTeam).toHaveBeenNthCalledWith(1, { params: { siteId: 's_exact' }, body: { teamId: 't_owner' } })
+    expect(external.updateSiteTeam).toHaveBeenNthCalledWith(2, { params: { siteId: 's_exact' }, body: { teamId: 't_stale' } })
+    expect(sqlite.prepare('SELECT gscdump_site_id FROM sites WHERE id = ?').get('local')).toMatchObject({ gscdump_site_id: 's_raced' })
+  })
+
+  it('refuses to update or bind when the Site transfers to another Team during relink', async () => {
+    sqlite.exec(`
+      UPDATE teams SET personal_team = 0, gscdump_team_id = 't_team_1' WHERE team_id = 1;
+      INSERT INTO teams (team_id, public_id, name, personal_team, owner_id, gscdump_team_id, created_at, updated_at)
+        VALUES (2, 't_team_2', 'Team 2', 0, 2, 't_team_2', 0, 0);
+    `)
+    external.caller.memberships[0]!.isPersonal = false
+    external.lifecycle.mockResolvedValue({ sites: [] })
+    external.register.mockImplementationOnce(async () => {
+      sqlite.prepare('UPDATE sites SET team_id = 2 WHERE id = ?').run('local')
+      return { _tag: 'Registered', registration: { siteId: 's_exact' } }
+    })
+
+    await expect(relink()).rejects.toMatchObject({ statusCode: 503 })
+    expect(external.updateSiteTeam).not.toHaveBeenCalled()
+    expect(sqlite.prepare('SELECT gscdump_site_id FROM sites WHERE id = ?').get('local')).toMatchObject({ gscdump_site_id: 's_engine' })
+  })
+
+  it('rebinds an unlinked Personal Team registration into a Shared Team owned by the caller', async () => {
+    sqlite.exec(`
+      UPDATE teams SET personal_team = 0, gscdump_team_id = 't_shared' WHERE team_id = 1;
+      INSERT INTO teams (team_id, public_id, name, personal_team, owner_id, gscdump_team_id, created_at, updated_at)
+        VALUES (2, 't_personal', 'Personal', 1, 1, 't_personal', 0, 0);
+    `)
+    external.caller.memberships = [
+      { teamId: 1, teamName: 'Shared', role: 'owner', isOwner: true, isPersonal: false, firstVisitDismissedAt: null },
+      { teamId: 2, teamName: 'Personal', role: 'owner', isOwner: true, isPersonal: true, firstVisitDismissedAt: null },
+    ]
+    external.register.mockResolvedValue({ _tag: 'Registered', registration: { siteId: 's_existing', existing: true } })
+    external.identity.mockImplementation(async (siteId: string) => {
+      if (siteId === 's_existing')
+        return { identity: { siteId: 's_existing', requestedUrl: 'https://example.com', userId: 'u_owner', teamId: 't_personal' } }
+      throw new GscdumpV1Error({ code: 'site_not_found', status: 404, message: 'absent', retryable: false })
+    })
+    external.updateSiteTeam.mockResolvedValueOnce({ data: { ok: true, teamId: 't_shared' } })
+
+    await expect(relink()).resolves.toMatchObject({ success: true, gscdumpSiteId: 's_existing' })
+    expect(external.updateSiteTeam).toHaveBeenCalledWith({ params: { siteId: 's_existing' }, body: { teamId: 't_shared' } })
+    expect(sqlite.prepare('SELECT gscdump_site_id FROM sites WHERE id = ?').get('local')).toMatchObject({ gscdump_site_id: 's_existing' })
+  })
+
+  it('leaves the Site pointer intact if binding a fresh Shared Team registration fails', async () => {
+    sqlite.exec('UPDATE teams SET personal_team = 0, gscdump_team_id = \'t_shared\' WHERE team_id = 1')
+    external.caller.memberships[0]!.isPersonal = false
+    external.lifecycle.mockResolvedValue({ sites: [] })
+    external.register.mockResolvedValue({ _tag: 'Registered', registration: { siteId: 's_fresh' } })
+    external.updateSiteTeam.mockRejectedValueOnce(new Error('Upstream team bind failed'))
+
+    await expect(relink()).rejects.toMatchObject({ statusCode: 503 })
+    expect(external.updateSiteTeam).toHaveBeenCalledWith({ params: { siteId: 's_fresh' }, body: { teamId: 't_shared' } })
+    expect(sqlite.prepare('SELECT gscdump_site_id FROM sites WHERE id = ?').get('local')).toMatchObject({ gscdump_site_id: 's_engine' })
   })
 })
 

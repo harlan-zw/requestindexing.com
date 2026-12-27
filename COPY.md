@@ -882,9 +882,8 @@ These surfaces show the no-property state, each with the same title and the same
 | Unverified property, action | Verify |
 | Apex and www pair, badge | Recommended. On the row the other host permanently redirects to. With no redirect, on the Domain property, else on the www row. On no row while the redirect check runs, or when it fails, is skipped, or ends on a redirect it does not follow. Such a check runs again after the property list is read again |
 | Apex and www pair, notice | Search Console lists {host} and {sibling}. Request Indexing inspects only the host you connect. Then one of: Connect the host your site redirects to. / Connect {recommended}, the host your site redirects to. / Request Indexing found no permanent redirect between them. Connect {recommended}. · Once per pair, on the Recommended row. It names a redirect only when the check found one |
-| Single property, detail | One verified Search Console property is ready to connect. Above its action, when the list has exactly one verified row and it is no preview mirror. The list leaves out connected Sites, so never count the Google account's properties. Every other row stays below |
+| Single property, detail | One verified Search Console property is ready to connect. Above its action, when the list has exactly one verified whole-host row and it is no preview mirror. The list leaves out connected Sites, so never count the Google account's properties. Every other row stays below |
 | Single property, action | Connect {domain} |
-| Path-scoped property | This property covers only the URLs that start with {siteUrl}. Under a URL-prefix property with a path |
 | Address field help | For a subdomain of one of your properties, type its address. |
 | Refused, not connected | Connect Google Search Console before you connect a Site. Request Indexing reads each Site from its Search Console property. |
 | Refused, no property | This Google account has no Search Console property, so {domain} is not connected. Add the site in Search Console, or connect a different Google account. |

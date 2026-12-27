@@ -7,7 +7,7 @@
 // wizard's skip and the template read one answer.
 
 import { detectPreviewSiteSignals, isFreeProductionHost } from '@nuxtseo/pro-shell/shared/preview-site'
-import { isVerifiedGscPermission } from 'gscdump'
+import { isVerifiedGscPermission, pickBestGscProperty } from 'gscdump'
 import { pagePropertyCoversUrl } from '#layers/pro-saas/shared/page-task'
 import { parseSiteUrlInput } from '#layers/pro-saas/shared/site-url'
 
@@ -27,6 +27,8 @@ export interface PickerProperty {
   verified: boolean
   /** Ephemeral preview or staging mirror demoted below real production hosts. */
   preview: boolean
+  /** Folder URL-prefix property with no covering whole-host property. */
+  folderOnly?: true
 }
 
 export type PropertyPickerState
@@ -86,9 +88,8 @@ export function isPathScopedProperty(siteUrl: string): boolean {
   return url !== null && url.pathname !== '/'
 }
 
-/** COPY.md, Connect a Site assets: under a path-scoped property. */
-export function pathScopedPropertyNote(siteUrl: string): string {
-  return `This property covers only the URLs that start with ${siteUrl}.`
+function isConnectableProperty(property: PickerProperty): boolean {
+  return property.verified && !property.folderOnly
 }
 
 // AI builder previews. A site there is a draft even with no custom domain.
@@ -131,30 +132,52 @@ function bareHost(domain: string): string {
   return domain.startsWith('www.') ? domain.slice(4) : domain
 }
 
+function wholeHostPropertyCoversDomain(siteUrl: string, domain: string): boolean {
+  if (isPathScopedProperty(siteUrl))
+    return false
+  const parsed = parseSiteUrlInput(siteUrl)
+  if (parsed._tag !== 'Ok')
+    return false
+  if (siteUrl.startsWith('sc-domain:'))
+    return domain === parsed.domain || domain.endsWith(`.${parsed.domain}`)
+  return domain === parsed.domain
+}
+
 function pickerProperties(response: PropertyPickerResponse, connectedDomains: ReadonlySet<string>): PickerProperty[] {
   const parsedProperties = response.properties.map(property => ({ property, parsed: parseSiteUrlInput(property.siteUrl) }))
   const listedHosts = parsedProperties.flatMap(({ parsed }) => parsed._tag === 'Ok' ? [parsed.domain] : [])
-  const byDomain = new Map<string, PickerProperty>()
+  const hostProperties = response.properties.filter(property => !isPathScopedProperty(property.siteUrl))
+  const byDomain = new Map<string, { row: PickerProperty, ownVerified: boolean }>()
   for (const { property, parsed } of parsedProperties) {
     if (parsed._tag === 'Err' || connectedDomains.has(parsed.domain))
       continue
+    const pathScoped = isPathScopedProperty(property.siteUrl)
+    const coveringHosts = hostProperties.filter(candidate => wholeHostPropertyCoversDomain(candidate.siteUrl, parsed.domain))
+    const coveringHost = pickBestGscProperty(parsed.origin, coveringHosts)
+    const ownVerified = isVerifiedGscPermission(property.permissionLevel)
     const candidate: PickerProperty = {
       siteUrl: property.siteUrl,
       domain: parsed.domain,
-      verified: isVerifiedGscPermission(property.permissionLevel),
+      verified: coveringHost ? isVerifiedGscPermission(coveringHost.permissionLevel) : ownVerified,
       preview: isPreviewMirrorHost(parsed.domain, listedHosts),
+      ...(pathScoped && !coveringHost ? { folderOnly: true as const } : {}),
     }
     const current = byDomain.get(parsed.domain)
-    // A verified row beats an unverified one, then the wider property wins.
+    const currentPathScoped = current ? isPathScopedProperty(current.row.siteUrl) : false
+    // Whole-host properties beat folder properties, then own verification beats unverified, then wider property wins.
     if (!current
-      || (candidate.verified && !current.verified)
-      || (candidate.verified === current.verified && rank(candidate.siteUrl) < rank(current.siteUrl))) {
-      byDomain.set(parsed.domain, candidate)
+      || (!pathScoped && currentPathScoped)
+      || (pathScoped === currentPathScoped && (
+        (ownVerified && !current.ownVerified)
+        || (ownVerified === current.ownVerified && rank(candidate.siteUrl) < rank(current.row.siteUrl))
+      ))) {
+      byDomain.set(parsed.domain, { row: candidate, ownVerified })
     }
   }
-  // An apex and its www sibling sort together, the apex first.
-  return [...byDomain.values()].sort((a, b) =>
-    Number(b.verified) - Number(a.verified)
+  // Connectable whole-host rows sort first; an apex and its www sibling stay together.
+  return [...byDomain.values()].map(entry => entry.row).sort((a, b) =>
+    Number(isConnectableProperty(b)) - Number(isConnectableProperty(a))
+    || Number(b.verified) - Number(a.verified)
     || Number(a.preview) - Number(b.preview)
     || bareHost(a.domain).localeCompare(bareHost(b.domain))
     || a.domain.localeCompare(b.domain),
@@ -173,8 +196,9 @@ export interface ApexWwwPair {
  * from gscdump.com `detectApexWwwSiblingWarning`, shown before the choice.
  */
 export function apexWwwPairs(properties: readonly PickerProperty[]): ApexWwwPair[] {
-  const byDomain = new Map(properties.map(property => [property.domain, property]))
-  return properties.flatMap((apex) => {
+  const hostRows = properties.filter(property => !property.folderOnly)
+  const byDomain = new Map(hostRows.map(property => [property.domain, property]))
+  return hostRows.flatMap((apex) => {
     const www = apex.domain.startsWith('www.') ? undefined : byDomain.get(`www.${apex.domain}`)
     return www ? [{ apex, www }] : []
   })
@@ -233,20 +257,21 @@ export function recommendedPairRow(pair: ApexWwwPair, probe: CanonicalHostProbe)
     : probe.redirects.get(pair.www.domain) === pair.apex.domain
       ? { row: pair.apex, reason: 'Redirect' }
       : { row: [pair.apex, pair.www].find(row => row.siteUrl.startsWith('sc-domain:')) ?? pair.www, reason: 'Fallback' }
-  return recommendation.row.verified ? recommendation : null
+  return isConnectableProperty(recommendation.row) ? recommendation : null
 }
 
 export const RECOMMENDED_PROPERTY_LABEL = 'Recommended'
 
 /**
  * The property to lead with, as gscdump.com's single-property fast lane does
- * (#1681): the only verified row in the list. An apex and www pair is two rows,
- * so the Recommended badge decides there. A preview mirror is never the lead,
- * and a verified one next to a production host makes two rows to choose from.
+ * (#1681): the only verified whole-host row in the list. An apex and www pair
+ * is two rows, so the Recommended badge decides there. A preview mirror is
+ * never the lead, and a verified one next to a production host makes two rows
+ * to choose from.
  */
 export function singleConnectableProperty(properties: readonly PickerProperty[]): PickerProperty | null {
-  const verified = properties.filter(property => property.verified)
-  const only = verified.length === 1 ? verified[0]! : null
+  const connectable = properties.filter(isConnectableProperty)
+  const only = connectable.length === 1 ? connectable[0]! : null
   return only && !only.preview ? only : null
 }
 
@@ -367,6 +392,6 @@ export function propertyPickerBlocksConnect(state: PropertyPickerState): boolean
   if (state._tag === 'Loading' || state._tag === 'Provisioning')
     return false
   if (state._tag === 'Properties')
-    return !state.properties.some(property => property.verified)
+    return !state.properties.some(isConnectableProperty)
   return true
 }
