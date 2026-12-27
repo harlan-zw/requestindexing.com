@@ -10,7 +10,9 @@ import type {
 } from '../../../shared/gscdump-api'
 import type { GscdumpQueryOptions } from './_internal'
 import { isGscdumpV1Error } from '@gscdump/sdk/v1'
+import { computed, onScopeDispose, ref, toValue, watch } from 'vue'
 import { inspectFailureOf } from '../../../shared/entitlement-refusal'
+import { validateInspectUrls } from '../../../shared/inspect-url'
 import { useGscdumpQuery } from './_internal'
 import { useProGscdump } from './useProGscdump'
 
@@ -38,20 +40,73 @@ export function indexingUrlsQueryKey(siteId: string, params: IndexingUrlsParams)
   return `gscdump:indexing-urls:${siteId}:${JSON.stringify(params)}`
 }
 
+export const INDEXING_URLS_SEARCH_DEBOUNCE_MS = 300
+
+export interface IndexingUrlsQueryOptions extends GscdumpQueryOptions {
+  /**
+   * Debounce window for `params.search` changes in milliseconds. Defaults to
+   * 300ms, while clearing the search resets immediately. Callers whose table
+   * shell already debounces input pass `0` to avoid stacking two delays.
+   */
+  searchDebounceMs?: number
+}
+
 /**
- * Fetch indexing URLs with useAsyncData caching
+ * Fetch indexing URLs with useAsyncData caching. Debounces `params.search`
+ * changes and aborts superseded in-flight requests so typing a filter never
+ * queues one partner API scan per keystroke.
  */
 export function useProGscdumpIndexingUrls(
   siteId: MaybeRefOrGetter<string>,
   params?: MaybeRefOrGetter<IndexingUrlsParams>,
-  options?: GscdumpQueryOptions,
+  options?: IndexingUrlsQueryOptions,
 ) {
-  const _params = computed(() => toValue(params) ?? {})
+  const debounceMs = options?.searchDebounceMs ?? INDEXING_URLS_SEARCH_DEBOUNCE_MS
+  const rawParams = computed(() => toValue(params) ?? {})
+  const rawSearch = computed(() => rawParams.value.search?.trim() || undefined)
+  const debouncedSearch = ref<string | undefined>(rawSearch.value)
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  const clearTimer = () => {
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      timer = undefined
+    }
+  }
+
+  if (debounceMs > 0) {
+    watch(rawSearch, (next) => {
+      clearTimer()
+      // Reset immediately and synchronously when cleared so a simultaneous
+      // offset/page reset never triggers a phantom fetch for the previous term.
+      if (!next) {
+        debouncedSearch.value = undefined
+        return
+      }
+      timer = setTimeout(() => {
+        timer = undefined
+        debouncedSearch.value = next
+      }, debounceMs)
+    }, { flush: 'sync' })
+  }
+
+  onScopeDispose(clearTimer)
+
+  const activeSearch = computed(() => debounceMs <= 0 ? rawSearch.value : debouncedSearch.value)
+  const _params = computed<IndexingUrlsParams>(() => {
+    const { search: _ignored, ...rest } = rawParams.value
+    return activeSearch.value ? { ...rest, search: activeSearch.value } : rest
+  })
+  // Watch the serialized query string rather than `_params` object identity so
+  // parent getters that recreate the params object while `search` is debouncing
+  // never trigger redundant refetches for unchanged parameters.
+  const serializedParams = computed(() => JSON.stringify(_params.value))
+
   return useGscdumpQuery<GscdumpIndexingUrlsResponse>(
     computed(() => indexingUrlsQueryKey(toValue(siteId), _params.value)),
     siteId,
-    (id, gscdump) => gscdump.listSiteIndexingUrls({ params: { siteId: id }, query: _params.value }),
-    [_params],
+    (id, gscdump, signal) => gscdump.listSiteIndexingUrls({ params: { siteId: id }, query: _params.value }, false, { signal }),
+    [serializedParams],
     options,
   )
 }
@@ -111,7 +166,10 @@ export interface GscdumpInspectRefused {
 export function useProGscdumpInspectUrls() {
   const gscdump = useProGscdump()
   return async (siteId: string, urls: string[]): Promise<GscdumpInspectResponse | GscdumpInspectRateLimited | GscdumpInspectRefused> => {
-    return gscdump.inspectSiteUrls({ params: { siteId }, body: { urls } }, true).catch((error) => {
+    const validated = validateInspectUrls(urls)
+    if (validated._tag === 'Err')
+      throw new Error(validated.message)
+    return gscdump.inspectSiteUrls({ params: { siteId }, body: { urls: validated.urls } }, true).catch((error) => {
       const failure = inspectFailureOf(error)
       if (failure?._tag === 'Refused')
         return { error: 'refused', refusal: failure.refusal, message: failure.message } satisfies GscdumpInspectRefused

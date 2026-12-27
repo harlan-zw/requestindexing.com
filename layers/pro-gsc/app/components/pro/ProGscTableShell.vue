@@ -1,8 +1,7 @@
 <script setup lang="ts" generic="T extends object">
 import type { UiTableColumn, UiTableRowId, UiTableSize } from '@nuxtseo/design-system/app/shared/table'
 import { countryData } from '@nuxtseo/design-system/app/utils/countries'
-import { refDebounced } from '@vueuse/core'
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { UiAlert, UiButton, UiFilterMenu, UiIcon, UiInput, UiSkeleton, UiTable, UPagination } from '#components'
 import { useProHumanFriendlyNumber } from '#imports'
 import { isMoversFilter } from '../../../shared/utils/gsc-facets'
@@ -118,9 +117,20 @@ const emit = defineEmits<{
 // what its rows are ("countries") gets that as the name rather than nothing.
 const accessibleTableLabel = computed(() => tableLabel || itemLabel || 'Data table')
 
+const SEARCH_DEBOUNCE_MS = 300
 const localQ = ref(q)
-const debouncedQ = refDebounced(localQ, 300)
-const isDebouncing = computed(() => localQ.value !== q)
+const isDebouncing = ref(false)
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+
+function cancelSearchTimer() {
+  if (searchTimer !== undefined) {
+    clearTimeout(searchTimer)
+    searchTimer = undefined
+  }
+  isDebouncing.value = false
+}
+
+onScopeDispose(cancelSearchTimer)
 
 const localPage = computed({
   get: () => page,
@@ -147,21 +157,45 @@ const paginationUi = {
 } as const
 
 watch(() => q, (value) => {
-  if (value !== localQ.value)
+  if (value !== localQ.value) {
+    cancelSearchTimer()
     localQ.value = value
+  }
 })
 
-watch(debouncedQ, (value) => {
-  if (value === q)
+function emitSearch(value: string) {
+  const normalized = value.trim()
+  if (normalized !== q) {
+    emit('update:q', normalized)
+    emit('update:page', 1)
+  }
+}
+
+function onSearchInput(value: string | number | null | undefined) {
+  const next = String(value ?? '')
+  localQ.value = next
+  cancelSearchTimer()
+  // Reset immediately when the user clears the input.
+  if (next.trim() === '') {
+    emitSearch('')
     return
-  emit('update:q', value)
-  emit('update:page', 1)
-})
+  }
+  if (next.trim() === q)
+    return
+  isDebouncing.value = true
+  searchTimer = setTimeout(() => {
+    searchTimer = undefined
+    isDebouncing.value = false
+    emitSearch(localQ.value)
+  }, SEARCH_DEBOUNCE_MS)
+}
 
 function commitQ(value = localQ.value) {
+  cancelSearchTimer()
   localQ.value = value
-  if (value !== q)
-    emit('update:q', value)
+  const normalized = value.trim()
+  if (normalized !== q)
+    emit('update:q', normalized)
   emit('update:page', 1)
 }
 
@@ -278,7 +312,7 @@ function onApplySaved(id: string) {
           size="sm"
           :ui="{ base: 'min-h-11 sm:min-h-0 sm:h-8' }"
           data-inp-target="gsc-table-search"
-          @update:model-value="localQ = $event ?? ''"
+          @update:model-value="onSearchInput($event)"
           @keydown.enter="commitQ()"
           @keydown.escape="onSearchEscape"
         >

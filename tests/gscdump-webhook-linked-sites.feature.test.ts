@@ -22,11 +22,12 @@ vi.hoisted(() => {
 
 const emailMock = vi.hoisted(() => ({
   sendEmail: vi.fn(async () => ({ _tag: 'Sent' as const })),
+  scheduleReconcile: vi.fn(),
 }))
 
 vi.mock('~~/layers/core/server/utils/email', () => ({ sendEmail: emailMock.sendEmail }))
 vi.mock('#domain-events/server', () => ({ dispatchEvent: vi.fn(async () => undefined) }))
-vi.mock('#layers/pro-gsc/server/utils/reconcile-gscdump-onboarding', () => ({ scheduleGscdumpOnboardingReconcile: vi.fn() }))
+vi.mock('#layers/pro-gsc/server/utils/reconcile-gscdump-onboarding', () => ({ scheduleGscdumpOnboardingReconcile: emailMock.scheduleReconcile }))
 
 const SECRET = 'whsec_test_secret'
 const GSCDUMP_SITE_ID = 's_shared'
@@ -105,6 +106,7 @@ beforeEach(() => {
   sqlite = migratedDatabase()
   db = proDatabase(sqlite) as unknown as ProDatabase
   emailMock.sendEmail.mockReset().mockResolvedValue({ _tag: 'Sent' as const })
+  emailMock.scheduleReconcile.mockReset()
   const storage = memoryStorage()
   vi.stubGlobal('useDrizzle', () => db)
   vi.stubGlobal('useStorage', () => storage)
@@ -186,5 +188,50 @@ describe('pOST /api/webhooks/gscdump', () => {
     }))
     expect((emailMock.sendEmail.mock.calls[0]![0] as { textBody: string }).textBody)
       .toContain('https://requestindexing.com/pro/dashboard/integrations')
+    expect(emailMock.scheduleReconcile).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      gscdumpUserId: 'u_ada',
+    }))
+  })
+
+  it('schedules onboarding reconcile with public userId on user.lifecycle.changed and ignores leaked internal ids', async () => {
+    await teamOf('Ada', 'u_ada')
+
+    const publicDelivery = await deliver({
+      contractVersion: '2026-05-11',
+      deliveryId: 'whd_77777777-7777-4777-8777-777777777777',
+      event: 'user.lifecycle.changed',
+      partnerId: 'p_pQ08s6DcmQomMD',
+      userId: 'u_ada',
+      externalUserId: null,
+      externalSiteId: null,
+      lifecycleRevision: 2,
+      occurredAt: '2026-10-06T00:00:00.000Z',
+      data: { transition: 'account.reauth_required', accountStatus: 'reauth_required' },
+    })
+
+    expect(publicDelivery.status).toBe(200)
+    expect(emailMock.scheduleReconcile).toHaveBeenCalledTimes(1)
+    expect(emailMock.scheduleReconcile).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      gscdumpUserId: 'u_ada',
+    }))
+
+    emailMock.scheduleReconcile.mockClear()
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const internalIdDelivery = await deliver({
+      contractVersion: '2026-05-11',
+      deliveryId: 'whd_88888888-8888-4888-8888-888888888888',
+      event: 'user.lifecycle.changed',
+      partnerId: 'p_pQ08s6DcmQomMD',
+      userId: '42',
+      externalUserId: null,
+      externalSiteId: null,
+      lifecycleRevision: 3,
+      occurredAt: '2026-10-06T00:01:00.000Z',
+      data: { transition: 'account.reauth_required', accountStatus: 'reauth_required' },
+    })
+
+    expect(internalIdDelivery.status).toBe(200)
+    expect(internalIdDelivery.body).toMatchObject({ ok: true, unknownUser: true })
+    expect(emailMock.scheduleReconcile).not.toHaveBeenCalled()
   })
 })

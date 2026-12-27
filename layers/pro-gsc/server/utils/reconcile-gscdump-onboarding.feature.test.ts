@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { migratedDatabase, proDatabase } from '~~/tests/support/migrated-d1'
 import { createUserWithPersonalTeam } from '#layers/pro-saas/server/utils/create-user-with-personal-team'
-import { reconcileGscdumpOnboardingForUser } from './reconcile-gscdump-onboarding'
+import { reconcileGscdumpOnboardingForUser, scheduleGscdumpOnboardingReconcile } from './reconcile-gscdump-onboarding'
 import { releaseRefusedSites } from './site-registration-refusal'
 
 // gscdump is the one boundary this file fakes. The lifecycle is ready, every
@@ -263,5 +263,22 @@ describe('reconcileGscdumpOnboardingForUser and refused Sites', () => {
 
     expect(gscdump.sendEmail).toHaveBeenCalledTimes(1)
     expect(authEpisodeState().notifiedAt).toBeNull()
+  })
+
+  it('registers webhook-triggered reconcile work with Nitro 3 event.waitUntil', async () => {
+    gscdump.accountStatus = 'reauth_required'
+    const pending: Promise<unknown>[] = []
+    const event = {
+      context: {},
+      waitUntil: (promise: Promise<unknown>) => {
+        pending.push(promise)
+      },
+    }
+
+    scheduleGscdumpOnboardingReconcile(event as never, { userId, gscdumpUserId: 'u_ada' })
+
+    expect(pending).toHaveLength(1)
+    await Promise.all(pending)
+    expect(authEpisodeState().failingSince).not.toBeNull()
   })
 })

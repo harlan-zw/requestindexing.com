@@ -11,6 +11,19 @@ describe('a page carried through setup', () => {
     })
   })
 
+  it('trims outer whitespace and rejects URLs containing raw interior whitespace', () => {
+    expect(createPageTask('  https://clinic-example.org/discussion-topic  ', null, now, 'task-a')).toMatchObject({
+      _tag: 'Ok',
+      task: { url: 'https://clinic-example.org/discussion-topic', ownerId: null },
+    })
+    expect(createPageTask('https://clinic-example.org/discussion topic', null, now, 'task-a')).toMatchObject({
+      _tag: 'Err',
+    })
+    expect(createPageTask('https://clinic-example.org/discussion\ttopic', null, now, 'task-a')).toMatchObject({
+      _tag: 'Err',
+    })
+  })
+
   it.each(['javascript:alert(1)', '//evil.test/path', 'https://user:secret@example.com/', ['https://example.com/'], `https://example.com/${'é'.repeat(500)}`])('rejects unsafe or oversized saved input %s', (url) => {
     expect(createPageTask(url, null, now, 'task-a')._tag).toBe('Err')
   })

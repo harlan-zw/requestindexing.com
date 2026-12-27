@@ -3,6 +3,7 @@ import { checkUrlIndexed, dataForSeoCallContext } from '~~/layers/core/server/ap
 import { checkDataForSeoBudget } from '~~/layers/core/server/app/services/dataforseo-spend'
 import {
   CHECK_INDEX_CACHE_TTL_SECONDS,
+  normalizeCheckedToolUrl,
   normalizeToolUrlCacheKey,
   readToolResultCache,
   writeToolResultCache,
@@ -16,17 +17,11 @@ export default defineEventHandler(async (event) => {
 
     const body = await readBody<{ url: string }>(event)
 
-    if (!body?.url?.trim())
-      throw createError({ statusCode: 400, message: 'URL is required' })
+    const validated = normalizeCheckedToolUrl(body?.url)
+    if (validated._tag === 'Err')
+      throw createError({ statusCode: 400, message: validated.message })
 
-    const url = body.url.trim()
-
-    let normalizedUrl = url
-    if (!normalizedUrl.startsWith('http://') && !normalizedUrl.startsWith('https://'))
-      normalizedUrl = `https://${url}`
-
-    if (!URL.canParse(normalizedUrl))
-      throw createError({ statusCode: 400, message: 'Invalid URL format' })
+    const normalizedUrl = validated.url
 
     const storage = useStorage('cache')
     const cacheKey = normalizeToolUrlCacheKey(normalizedUrl)
@@ -40,6 +35,7 @@ export default defineEventHandler(async (event) => {
       })
       return {
         ...cached,
+        url: normalizedUrl,
         cached: true,
       }
     }
@@ -53,6 +49,7 @@ export default defineEventHandler(async (event) => {
     const result = await checkUrlIndexed(normalizedUrl, ctx)
     const payload = {
       ...result,
+      url: normalizedUrl,
       checkedAt: new Date().toISOString(),
     }
 

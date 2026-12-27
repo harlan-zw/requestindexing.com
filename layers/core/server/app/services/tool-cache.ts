@@ -13,6 +13,36 @@ export interface ToolResultCacheStorage {
 export const CHECK_INDEX_CACHE_TTL_SECONDS = 1800 // 30 minutes
 export const SITE_REPORT_CACHE_TTL_SECONDS = 7200 // 2 hours
 
+export type CheckedToolUrlResult
+  = | { _tag: 'Ok', url: string }
+    | { _tag: 'Err', message: string }
+
+/**
+ * Validate and normalize a URL submitted to the free index checkers before
+ * calling upstream providers or touching the shared result cache. Rejects
+ * raw interior whitespace, non-http(s) schemes, and embedded credentials, and
+ * strips fragments so cached entries never leak sensitive URL parts across callers.
+ */
+export function normalizeCheckedToolUrl(raw: unknown): CheckedToolUrlResult {
+  if (typeof raw !== 'string' || !raw.trim())
+    return { _tag: 'Err', message: 'URL is required' }
+
+  const trimmed = raw.trim()
+  if (/\s/.test(trimmed))
+    return { _tag: 'Err', message: 'Remove spaces from the URL before checking it.' }
+
+  const candidate = /^[a-z][a-z\d+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`
+  if (!/^https?:\/\//i.test(candidate) || !URL.canParse(candidate))
+    return { _tag: 'Err', message: 'Invalid URL format' }
+
+  const parsed = new URL(candidate)
+  if (!parsed.hostname || parsed.username || parsed.password)
+    return { _tag: 'Err', message: 'Enter an http or https URL without a username or password.' }
+
+  parsed.hash = ''
+  return { _tag: 'Ok', url: parsed.href }
+}
+
 /**
  * Normalize and hash a checked URL into a bounded, deterministic cache key.
  * Preserves path case and query params (which can change indexing), while

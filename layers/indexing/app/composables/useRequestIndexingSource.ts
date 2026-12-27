@@ -119,21 +119,23 @@ function useUrls(site: SiteInput, params: MaybeRefOrGetter<IndexingUrlsReadParam
   })
   // The URLs page seeds the clean first page into the SSR payload under this
   // query's key (`useIndexingUrlsFirstPageSeed`). Hydration reuses it. An
-  // empty Site id reads nothing.
+  // empty Site id reads nothing. Both table shells already debounce search
+  // input, so skip a second debounce layer here.
   const gscdumpRead = useProGscdumpIndexingUrls(
     computed(() => cohort.value ? '' : dataId(site)),
     gscdumpParams,
-    { seedFromSsrPayload: true },
+    { seedFromSsrPayload: true, searchDebounceMs: 0 },
   )
   const cohortRead = useAsyncData<GscdumpIndexingUrlsResponse | null>(
     computed(() => `indexing-cohort-urls:${toValue(site)?.id ?? ''}:${cohort.value ? indexCohortFilterValue(cohort.value) : ''}:${JSON.stringify(gscdumpParams.value)}`),
-    async () => {
+    async (_nuxtApp, context) => {
       const current = toValue(site)
       if (!current?.dataId || !cohort.value)
         return null
       const { limit, offset, search } = gscdumpParams.value
       return proFetch<GscdumpIndexingUrlsResponse>(`/api/pro/sites/${current.id}/indexing/cohorts/urls`, {
         query: { cohort: indexCohortFilterValue(cohort.value), limit, offset, search },
+        ...(context?.signal ? { signal: context.signal } : {}),
       })
     },
     { server: false },

@@ -119,11 +119,18 @@ export function useGscdumpClient(options: GscdumpClientOptions = {}) {
     attempts: options.attempts ?? 1,
   })
   // A fresh signal per call, so a client reused across calls never shares a
-  // spent deadline. The SDK stops retrying once the signal aborts.
-  const deadline = () => ({ signal: AbortSignal.timeout(timeoutMs) })
+  // spent deadline. When a caller passes a request signal, abort on whichever
+  // fires first. The SDK stops retrying once the signal aborts.
+  const deadline = (signal?: AbortSignal) => ({
+    signal: signal
+      ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal])
+      : AbortSignal.timeout(timeoutMs),
+  })
   const proofDeadline = () => ({ signal: AbortSignal.timeout(proofTimeoutMs) })
 
-  function rethrowV1AsH3(err: unknown): never {
+  function rethrowV1AsH3(err: unknown, callerSignal?: AbortSignal): never {
+    if (callerSignal?.aborted)
+      throw callerSignal.reason ?? new DOMException('Request aborted', 'AbortError')
     if (isGscdumpV1Error(err)) {
       // gscdump's own message for an entitlement refusal points the reader to
       // Local mode. Render the refusal in this app's copy; the tag stays in
@@ -320,8 +327,10 @@ export function useGscdumpClient(options: GscdumpClientOptions = {}) {
     // Indexing
     getIndexing: (siteId: string, days = 28) =>
       client.getSiteIndexing({ params: { siteId }, query: { days } }, deadline()).then(response => response.data).catch(rethrowV1AsH3),
-    getIndexingUrls: (siteId: string, query: IndexingUrlsParams = {}) =>
-      client.listSiteIndexingUrls({ params: { siteId }, query }, deadline()).then(response => response.data).catch(rethrowV1AsH3),
+    getIndexingUrls: (siteId: string, query: IndexingUrlsParams = {}, options?: { signal?: AbortSignal }) =>
+      client.listSiteIndexingUrls({ params: { siteId }, query }, deadline(options?.signal))
+        .then(response => response.data)
+        .catch(err => rethrowV1AsH3(err, options?.signal)),
     getIndexingDiagnostics: (siteId: string, query: IndexingDiagnosticsParams = {}) =>
       client.getSiteIndexingDiagnostics({ params: { siteId }, query }, deadline()).then(response => response.data).catch(rethrowV1AsH3),
   }

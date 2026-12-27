@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { createApp, defineComponent, h, ref } from 'vue'
+import { createApp, defineComponent, h, nextTick, ref } from 'vue'
 
 const { comparisonMode } = vi.hoisted(() => ({ comparisonMode: { value: 'previous' } }))
 const googleSlice = ref<Record<string, unknown> | null>(null)
@@ -13,10 +13,27 @@ function passthrough(name: string) {
 
 vi.mock('#components', () => ({
   UiAlert: passthrough('UiAlert'),
-  UiButton: passthrough('UiButton'),
+  UiButton: defineComponent({
+    name: 'UiButton',
+    setup: (_props, { attrs, slots }) => () => h('button', attrs, slots.default?.()),
+  }),
   UiFilterMenu: defineComponent({ props: ['presetFilters'], setup: props => () => h('div', { 'data-presets': JSON.stringify(props.presetFilters) }) }),
   UiIcon: passthrough('UiIcon'),
-  UiInput: passthrough('UiInput'),
+  UiInput: defineComponent({
+    name: 'UiInput',
+    props: ['modelValue'],
+    emits: ['update:modelValue'],
+    setup(props, { emit, slots }) {
+      return () => h('div', [
+        h('input', {
+          'data-testid': 'search-input',
+          'value': props.modelValue,
+          'onInput': (event: Event) => emit('update:modelValue', (event.target as HTMLInputElement).value),
+        }),
+        slots.trailing?.(),
+      ])
+    },
+  }),
   UiSkeleton: passthrough('UiSkeleton'),
   UiTable: passthrough('UiTable'),
   UPagination: passthrough('UPagination'),
@@ -95,4 +112,106 @@ it('explains unavailable live table comparisons and removes mover actions', () =
   })
   expect(host.textContent).toContain('Clear Google filters to compare table rows.')
   expect(host.querySelector('[data-presets]')?.getAttribute('data-presets')).toBe('[]')
+})
+
+it('debounces typing by 300ms, resets immediately on clear, and re-emits when re-typing the same query', async () => {
+  vi.useFakeTimers()
+  try {
+    const q = ref('')
+    const emitted: string[] = []
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const app = createApp(defineComponent({
+      setup: () => () => h(ProGscTableShell as any, {
+        'q': q.value,
+        'filter': undefined,
+        'isLoading': false,
+        'error': null,
+        'rows': [{ url: 'https://clinic-example.org/a' }],
+        'tableData': [{ url: 'https://clinic-example.org/a' }],
+        'total': 1,
+        'page': 1,
+        'columns': [],
+        'onUpdate:q': (value: string) => {
+          emitted.push(value)
+          q.value = value
+        },
+      }),
+    }))
+    app.mount(host)
+    apps.push(app)
+
+    const input = host.querySelector('[data-testid="search-input"]') as HTMLInputElement
+    const type = async (value: string) => {
+      input.value = value
+      input.dispatchEvent(new Event('input'))
+      await nextTick()
+    }
+
+    await type('d')
+    await vi.advanceTimersByTimeAsync(100)
+    await type('di')
+    await vi.advanceTimersByTimeAsync(100)
+    await type('disc')
+    expect(emitted).toEqual([])
+
+    await vi.advanceTimersByTimeAsync(300)
+    expect(emitted).toEqual(['disc'])
+
+    // Clearing the input resets immediately without waiting for the debounce window.
+    await type('')
+    expect(emitted).toEqual(['disc', ''])
+
+    // Re-typing the same query right after clear still emits after 300ms.
+    await type('disc')
+    await vi.advanceTimersByTimeAsync(300)
+    expect(emitted).toEqual(['disc', '', 'disc'])
+  }
+  finally {
+    vi.clearAllTimers()
+    vi.useRealTimers()
+  }
+})
+
+it('clears a whitespace-only parent query via both input clear and clear button', async () => {
+  for (const mode of ['input', 'button'] as const) {
+    const q = ref('   ')
+    const emitted: string[] = []
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const app = createApp(defineComponent({
+      setup: () => () => h(ProGscTableShell as any, {
+        'q': q.value,
+        'filter': undefined,
+        'isLoading': false,
+        'error': null,
+        'rows': [],
+        'tableData': [],
+        'total': 0,
+        'page': 1,
+        'columns': [],
+        'onUpdate:q': (value: string) => {
+          emitted.push(value)
+          q.value = value
+        },
+      }),
+    }))
+    app.mount(host)
+    apps.push(app)
+
+    if (mode === 'input') {
+      const input = host.querySelector('[data-testid="search-input"]') as HTMLInputElement
+      input.value = ''
+      input.dispatchEvent(new Event('input'))
+    }
+    else {
+      const clearButton = host.querySelector('button[aria-label="Clear search"]') as HTMLButtonElement
+      expect(clearButton).not.toBeNull()
+      clearButton.click()
+    }
+    await nextTick()
+
+    expect(emitted).toEqual([''])
+    expect(q.value).toBe('')
+  }
 })

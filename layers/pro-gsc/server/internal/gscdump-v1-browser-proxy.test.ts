@@ -238,6 +238,16 @@ describe('selectGscdumpV1ProxyBody', () => {
     expect(selectGscdumpV1ProxyBody(operation, { origin: 'https://attacker.example' }, context)).toEqual({ _tag: 'Err' })
   })
 
+  it('trims outer whitespace and rejects interior whitespace on live inspectSiteUrls requests', () => {
+    const operation = resolveGscdumpV1ProxyOperation('POST', 'partner', 'sites/s_site-1/indexing/inspect')!
+    expect(selectGscdumpV1ProxyBody(operation, { urls: ['  https://clinic-example.org/discussion-topic  '] }, context))
+      .toEqual({ _tag: 'Ok', body: { urls: ['https://clinic-example.org/discussion-topic'] } })
+    expect(selectGscdumpV1ProxyBody(operation, { urls: ['https://clinic-example.org/discussion topic'] }, context))
+      .toEqual({ _tag: 'Err' })
+    expect(selectGscdumpV1ProxyBody(operation, { urls: ['https://clinic-example.org/discussion\ttopic'] }, context))
+      .toEqual({ _tag: 'Err' })
+  })
+
   it('passes any other body through for the schema to parse', () => {
     const operation = resolveGscdumpV1ProxyOperation('POST', 'partner', 'sites/s_site-1/indexing/bing/sitemaps', flags)!
     expect(selectGscdumpV1ProxyBody(operation, { url: 'https://example.com/sitemap.xml' }, context))

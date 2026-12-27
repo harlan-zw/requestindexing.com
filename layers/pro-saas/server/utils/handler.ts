@@ -14,7 +14,7 @@ import { ProError } from '../../shared/errors'
 import { getCaller, requireCaller } from './get-caller'
 import { requireCurrentTeam } from './require-current-team'
 import { requireSiteAccess } from './require-site-access'
-import { attachCapturedCause } from './sentry-captured'
+import { attachCapturedCause, suppressSentryCapture } from './sentry-captured'
 
 declare module 'h3' {
   interface H3EventContext {
@@ -75,6 +75,23 @@ interface H3StyleError {
 
 function isH3StyleError(error: unknown): error is H3StyleError {
   return typeof error === 'object' && error !== null && 'statusCode' in error && typeof error.statusCode === 'number'
+}
+
+function isAbortLikeError(error: unknown, seen = new Set<unknown>()): boolean {
+  if (!error || typeof error !== 'object' || seen.has(error))
+    return false
+  seen.add(error)
+  const record = error as { name?: unknown, code?: unknown, type?: unknown, cause?: unknown }
+  if (record.name === 'AbortError' || record.code === 'aborted' || record.type === 'aborted')
+    return true
+  return record.cause !== undefined && isAbortLikeError(record.cause, seen)
+}
+
+function isClientAbort(event: H3Event, error: unknown): boolean {
+  const signal = event.req?.signal
+  if (!signal?.aborted)
+    return false
+  return error === signal.reason || isAbortLikeError(error)
 }
 
 function asRecord(value: unknown): Record<string, unknown> {
@@ -177,6 +194,18 @@ function createProHandler<O extends ProHandlerOptions, T>(mode: HandlerMode<O, T
       return await mode.handler(event)
     }
     catch (e) {
+      if (isClientAbort(event, e)) {
+        const responseError = createError({
+          statusCode: 499,
+          statusMessage: 'client_closed_request',
+          data: {
+            code: 'client_closed_request',
+            message: 'Request cancelled by client',
+            requestId,
+          },
+        })
+        throw suppressSentryCapture(responseError, e)
+      }
       if (e instanceof ProError) {
         const envelope: ProErrorEnvelope = {
           code: e.code,

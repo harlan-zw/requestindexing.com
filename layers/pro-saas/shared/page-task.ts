@@ -10,6 +10,7 @@ export const PAGE_SETUP_COPY = {
   expired: 'Your saved page has expired. Check the page again to continue.',
   missing: 'Check a page to start, or connect a Site from your dashboard.',
   invalid: 'Enter an http or https page URL without a username or password.',
+  whitespace: 'Remove spaces from the page URL before checking it.',
   tooLong: 'Use a page URL with at most 1024 characters.',
   unavailable: 'Your saved page could not load. Select Retry to load it again.',
   evidenceUnavailable: 'Your saved URL Inspection result could not load. Select Retry to try again.',
@@ -82,9 +83,14 @@ function parsePageTask(value: unknown): PageTask | null {
 }
 
 export function createPageTask(input: unknown, ownerId: number | null, now: number, id: string): { _tag: 'Ok', task: PageTask } | { _tag: 'Err', message: string } {
-  if (typeof input !== 'string' || !/^https?:\/\//i.test(input.trim()) || !URL.canParse(input.trim()))
+  if (typeof input !== 'string')
     return { _tag: 'Err', message: PAGE_SETUP_COPY.invalid }
-  const url = new URL(input.trim())
+  const trimmed = input.trim()
+  if (/\s/.test(trimmed))
+    return { _tag: 'Err', message: PAGE_SETUP_COPY.whitespace }
+  if (!/^https?:\/\//i.test(trimmed) || !URL.canParse(trimmed))
+    return { _tag: 'Err', message: PAGE_SETUP_COPY.invalid }
+  const url = new URL(trimmed)
   if (!url.hostname || url.username || url.password)
     return { _tag: 'Err', message: PAGE_SETUP_COPY.invalid }
   url.hash = ''

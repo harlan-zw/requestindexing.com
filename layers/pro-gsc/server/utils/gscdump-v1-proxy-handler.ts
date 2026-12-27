@@ -245,10 +245,14 @@ export async function handleGscdumpV1BrowserProxy(input: {
     : undefined
   const body = await proxyBody(event, operation, descriptor, bingConsent)
 
+  const requestSignal = event.req?.signal
+  requestSignal?.throwIfAborted()
+
   const requestId = String(event.context.requestId ?? crypto.randomUUID())
   const response = await fetch(upstream, {
     method: descriptor.method,
     body,
+    ...(requestSignal ? { signal: requestSignal } : {}),
     headers: {
       // Node-backed Nitro dev fetch decodes gzip/Brotli but retains the
       // upstream Content-Encoding header. Request identity locally so the

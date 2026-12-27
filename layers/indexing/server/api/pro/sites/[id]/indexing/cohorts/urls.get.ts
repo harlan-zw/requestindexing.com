@@ -23,12 +23,15 @@ export default defineProApiHandler({ site: true }, async ({ db, event, site: acc
   const gscdumpSiteId = access.site.gscdumpSiteId
   if (!gscdumpSiteId)
     throw createError({ statusCode: 404 })
+  const signal = event.req?.signal
+  signal?.throwIfAborted()
   const client = useGscdumpClient()
   await assertLocalRegisteredGscSiteScope(db, access.site.id, gscdumpSiteId, id => client.getRegisteredHostIdentity(id))
   const result = await readIndexingCohortUrls(
-    page => client.getIndexingUrls(gscdumpSiteId, page),
+    page => client.getIndexingUrls(gscdumpSiteId, page, { signal }),
     query,
     access.site.property,
+    { signal },
   )
   // A partial snapshot cannot establish the group's total or page boundaries.
   if (result._tag === 'truncated')
