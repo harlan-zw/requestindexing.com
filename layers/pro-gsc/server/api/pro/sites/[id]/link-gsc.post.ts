@@ -4,7 +4,9 @@ import { z } from 'zod'
 import { useGscdumpTeamsClient } from '#layers/pro-gsc/server/utils/gscdump-teams-client'
 import { repairOwnedGscdumpPersonalTeam } from '#layers/pro-gsc/server/utils/sync-user-gscdump-teams'
 import { refusalError } from '#layers/pro-gsc/server/utils/user-entitlements'
+import { isPathScopedProperty } from '#layers/pro-gsc/shared/property-picker'
 import { normalizeGscPropertyUrl } from '#layers/pro-gsc/shared/registered-site-host'
+import { sitePropertyRefusalMessage } from '#layers/pro-gsc/shared/site-property'
 import { sites, teams, users } from '#layers/pro-saas/server/database'
 import { defineProApiHandler } from '#layers/pro-saas/server/utils/handler'
 
@@ -20,6 +22,13 @@ export default defineProApiHandler({ body: bodySchema, site: { ability: 'write-d
   const requestedTarget = normalizeRegistrationTarget(gscSiteUrl)
   if (!requestedTarget)
     throw createError({ statusCode: 400, message: 'Invalid Search Console property' })
+  if (isPathScopedProperty(gscSiteUrl)) {
+    throw createError({
+      statusCode: 400,
+      message: sitePropertyRefusalMessage('folder_property', requestedTarget),
+      data: { code: 'validation_failed', details: { reason: 'folder_property' } },
+    })
+  }
 
   const ownsPersonalTeam = access.isOwner && caller.memberships.some(team => team.teamId === access.teamId && team.isPersonal)
   const origin = ownsPersonalTeam ? access.site.domain || access.site.property : requestedTarget

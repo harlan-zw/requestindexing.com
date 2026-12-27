@@ -16,6 +16,7 @@
 
 import type { GscdumpAvailableSite } from '@gscdump/contracts'
 import { isVerifiedGscPermission, pickBestGscProperty } from 'gscdump'
+import { isPathScopedProperty } from './property-picker'
 
 /** One read of the Search Console properties gscdump holds for the caller. */
 export type SearchConsolePropertyRead
@@ -28,6 +29,7 @@ export type SitePropertyRefusalReason
     | 'no_properties'
     | 'not_owned'
     | 'unverified'
+    | 'folder_property'
     | 'unavailable'
 
 export interface SitePropertyRefusal {
@@ -51,7 +53,7 @@ export interface SiteAddress {
  * it. An empty list is always read live, so `no_properties` is not here.
  */
 export function isStalePropertyRefusal(reason: SitePropertyRefusalReason): boolean {
-  return reason === 'not_owned' || reason === 'unverified'
+  return reason === 'not_owned' || reason === 'unverified' || reason === 'folder_property'
 }
 
 export function sitePropertyRefusalMessage(reason: SitePropertyRefusalReason, domain: string): string {
@@ -64,6 +66,8 @@ export function sitePropertyRefusalMessage(reason: SitePropertyRefusalReason, do
       return `No Search Console property in this Google account covers ${domain}. Add and verify it, or connect the Google account that owns it.`
     case 'unverified':
       return `The Search Console property for ${domain} is not verified for this Google account. Verify it, then try again.`
+    case 'folder_property':
+      return `The Search Console property for ${domain} covers one folder, and Request Indexing syncs whole hosts only. Add and verify a Domain property or a root URL-prefix property, then try again.`
     case 'unavailable':
       return `Request Indexing could not read your Search Console properties, so ${domain} is not connected. Try again in a minute.`
   }
@@ -77,7 +81,8 @@ function refuse(reason: SitePropertyRefusalReason, address: SiteAddress): SitePr
  * The verified property a Site reads from, or why there is none. Ranking is
  * gscdump's `pickBestGscProperty`, the rule the link step and gscdump's own
  * registration apply: a verified Domain property first, then a verified
- * URL-prefix property.
+ * root URL-prefix property. Folder properties are excluded because gscdump
+ * refuses them at registration (gscdump.com #2041).
  */
 export function matchSiteProperty(address: SiteAddress, read: SearchConsolePropertyRead): SitePropertyMatch {
   switch (read._tag) {
@@ -88,9 +93,10 @@ export function matchSiteProperty(address: SiteAddress, read: SearchConsolePrope
     case 'Loaded': {
       if (!read.properties.length)
         return refuse('no_properties', address)
-      const best = pickBestGscProperty(address.origin, read.properties)
+      const hostProperties = read.properties.filter(property => !isPathScopedProperty(property.siteUrl))
+      const best = pickBestGscProperty(address.origin, hostProperties)
       if (!best)
-        return refuse('not_owned', address)
+        return refuse(pickBestGscProperty(address.origin, read.properties) ? 'folder_property' : 'not_owned', address)
       if (!isVerifiedGscPermission(best.permissionLevel))
         return refuse('unverified', address)
       return { _tag: 'Matched', property: best }

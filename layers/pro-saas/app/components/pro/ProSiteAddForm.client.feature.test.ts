@@ -132,13 +132,21 @@ describe('connect a Site', () => {
     expect(post).toHaveBeenCalledWith('/api/pro/sites', { method: 'POST', body: { url: 'https://www.example.com', propertyUrl: 'sc-domain:example.com' } })
   })
 
-  it('names the property selector and excludes wrong protocol, www and path prefixes', async () => {
-    reads.properties.value = { connected: true, properties: ['sc-domain:example.com', 'https://www.example.com/shop/', 'http://www.example.com/shop/', 'https://example.com/shop/', 'https://www.example.com/blog/'].map(siteUrl => ({ siteUrl, permissionLevel: 'siteOwner' })) }
+  it('names the property selector and excludes folder, wrong protocol, www and path prefixes', async () => {
+    reads.properties.value = { connected: true, properties: ['sc-domain:example.com', 'https://www.example.com/', 'https://www.example.com/shop/', 'http://www.example.com/shop/', 'https://example.com/shop/', 'https://www.example.com/blog/'].map(siteUrl => ({ siteUrl, permissionLevel: 'siteOwner' })) }
     const host = mount(vi.fn(), { targetUrl: 'https://www.example.com/shop/item' })
     await flush()
     const select = host.querySelector('select')!
     expect(select.getAttribute('aria-label')).toBe('Matching property')
-    expect([...select.options].map(option => option.value)).toEqual(['', 'sc-domain:example.com', 'https://www.example.com/shop/'])
+    expect([...select.options].map(option => option.value)).toEqual(['', 'sc-domain:example.com', 'https://www.example.com/'])
+  })
+
+  it('refuses a saved page covered only by a folder property', async () => {
+    reads.properties.value = { connected: true, properties: [{ siteUrl: 'https://www.example.com/shop/', permissionLevel: 'siteOwner' }] }
+    const host = mount(vi.fn(), { targetUrl: 'https://www.example.com/shop/item' })
+    await flush()
+    expect(host.textContent).toContain('covers one folder')
+    expect(host.querySelector('select')).toBeNull()
   })
 
   it('keeps account repair read-only when the saved-page account has no property', async () => {

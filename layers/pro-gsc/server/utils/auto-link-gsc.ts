@@ -5,6 +5,7 @@ import { isVerifiedGscPermission, matchGscSite, normalizeRegistrationTarget, pic
 import { createError, isError } from 'h3'
 import { logWarn } from '~~/shared/logging'
 import { sites, teams, users } from '#layers/pro-saas/server/database'
+import { isPathScopedProperty } from '../../shared/property-picker'
 import { useGscdumpClient } from './gscdump-client'
 import { getGscdumpWebhookUrl } from './gscdump-origin'
 import { updateOnboardingState } from './onboarding'
@@ -144,9 +145,11 @@ export async function autoLinkGsc(opts: {
   // most accounts, so a naive `.find()` picks `sc-domain:X` even when the user
   // has no access to it — leaving the site auto-linked to a property that can
   // never sync. pickBestGscProperty ranks verified > unverified first.
+  // Exclude folder properties because gscdump syncs whole hosts only (gscdump.com #2041).
+  const hostSites = availableSites.filter(property => !isPathScopedProperty(property.siteUrl))
   const matchingGsc = opts.preferredSiteUrl
-    ? availableSites.find(p => p.siteUrl === opts.preferredSiteUrl && matchGscSite(origin, p.siteUrl))
-    : pickBestGscProperty(origin, availableSites)
+    ? hostSites.find(p => p.siteUrl === opts.preferredSiteUrl && matchGscSite(origin, p.siteUrl))
+    : pickBestGscProperty(origin, hostSites)
   if (!matchingGsc)
     return { _tag: 'NotLinked' }
 
@@ -171,7 +174,10 @@ export async function autoLinkGsc(opts: {
       requestedUrl: simpleDomain,
       gscPropertyUrl: matchingGsc.siteUrl,
       webhookUrl: getGscdumpWebhookUrl(),
-    }).catch((err) => {
+    }).catch((err: unknown) => {
+      const details = (err as { data?: { details?: { reason?: unknown } } } | null)?.data?.details
+      if (isError(err) && err.statusCode === 400 && details?.reason === 'folder_property')
+        return null
       logWarn('gscdump.teams.client_failed', err, { stage: 'registerSite' })
       return null
     })
