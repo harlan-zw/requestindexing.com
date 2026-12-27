@@ -7,7 +7,7 @@ import { logger } from '~~/shared/server/logger'
 import { sites, teamMemberships, teams, users } from '#layers/pro-saas/server/database'
 import { attachCapturedCause, suppressSentryCapture } from '#layers/pro-saas/server/utils/sentry-captured'
 import { refusalFromError } from '../../shared/entitlement-refusal'
-import { registeredHost } from '../../shared/registered-site-host'
+import { registeredHost, savedRegisteredSiteHost } from '../../shared/registered-site-host'
 
 interface Registration { identity: { siteId: string, requestedUrl: string, userId: string, teamId: string } }
 interface LinkedSite { localSiteId: string, domain: string | null, gscdumpSiteUrl?: string | null, property: string, principalIds: readonly string[], upstreamTeamId: string | null }
@@ -103,7 +103,7 @@ export async function assertLocalRegisteredGscSiteScope(
   const linked = row?.upstreamSiteId === upstreamSiteId
     ? [{ ...row, principalIds: [...await registeredSiteTeamPrincipals(db, row.teamId), ...[row.teamPrincipalId, row.sitePrincipalId].filter((id): id is string => !!id)] }]
     : []
-  const localRowHost = row ? registeredHost(row.domain || row.gscdumpSiteUrl || row.property) : null
+  const localRowHost = row ? savedRegisteredSiteHost(row) : null
   const expectedHost = expectedSiteUrl ? registeredHost(expectedSiteUrl) : null
   if (expectedSiteUrl && row && expectedHost !== localRowHost) {
     throw createError({
@@ -126,7 +126,7 @@ export async function assertRegisteredGscSiteScope(
   readIdentity: (siteId: string) => Promise<Registration>,
   operation: RegisteredSiteOperation = 'read',
 ): Promise<RegisteredSiteAdmission> {
-  const localHosts = linkedSites.map(site => registeredHost(site.domain || site.gscdumpSiteUrl || site.property))
+  const localHosts = linkedSites.map(site => savedRegisteredSiteHost(site))
   if (!localHosts.length || localHosts.some(host => !host))
     throw createError({ statusCode: 503, statusMessage: 'gsc_site_scope_unavailable' })
   const registration = await readIdentity(siteId).catch((error: unknown) => {

@@ -420,6 +420,24 @@ describe('explicitly linking Search Console to an owning Personal Team', () => {
     await expect(relink()).resolves.toMatchObject({ success: true, gscdumpSiteId: 's_exact', gscdumpSiteUrl: 'www.example.com' })
     expect(external.register).toHaveBeenCalledWith(expect.objectContaining({ requestedUrl: 'www.example.com', gscPropertyUrl: 'sc-domain:example.com' }))
   })
+
+  it('ignores an out-of-scope cached gscdumpSiteUrl on an imported Site for reads and relinking', async () => {
+    sqlite.exec('UPDATE teams SET personal_team = 0 WHERE team_id = 1')
+    sqlite.prepare('UPDATE sites SET domain = NULL, property = ?, gscdump_site_url = ? WHERE id = ?')
+      .run('sc-domain:example.com', 'other.test', 'local')
+    external.caller.memberships[0]!.isPersonal = false
+    external.lifecycle.mockResolvedValue({ sites: [{ siteId: 's_engine', requestedUrl: 'https://other.test' }] })
+    external.available.mockResolvedValue({ sites: [{ siteUrl: 'sc-domain:other.test', permissionLevel: 'siteOwner', registered: false }] })
+
+    await expect(request(cases[0])).rejects.toMatchObject({ statusCode: 403 })
+    expect(external.urls).not.toHaveBeenCalled()
+
+    await expect(request({ route: link, method: 'POST', query: '' }, { gscSiteUrl: 'sc-domain:other.test' })).rejects.toMatchObject({
+      statusCode: 403,
+      statusMessage: 'gsc_site_host_mismatch',
+    })
+    expect(external.register).not.toHaveBeenCalled()
+  })
 })
 
 describe('property association uses the local registered host', () => {

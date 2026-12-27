@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeGscPropertyUrl, registeredHost, registeredSiteHostMatches } from './registered-site-host'
+import { normalizeGscPropertyUrl, registeredHost, registeredSiteHostMatches, savedRegisteredSiteHost } from './registered-site-host'
 
 describe('registeredHost', () => {
   it('normalizes punycode and Unicode IDN equivalents to the same ASCII hostname', () => {
@@ -38,5 +38,20 @@ describe('normalizeGscPropertyUrl', () => {
     expect(normalizeGscPropertyUrl('SC-DOMAIN:xn--bckerei-test-gcb.example.')).toBe('sc-domain:xn--bckerei-test-gcb.example')
     expect(normalizeGscPropertyUrl('https://bäckerei-test.example/blog/')).toBe('https://xn--bckerei-test-gcb.example/blog/')
     expect(normalizeGscPropertyUrl('bäckerei-test.example')).toBe('https://xn--bckerei-test-gcb.example/')
+  })
+})
+
+describe('savedRegisteredSiteHost', () => {
+  it('prefers domain over cached gscdumpSiteUrl and property', () => {
+    expect(savedRegisteredSiteHost({ domain: 'www.example.com', property: 'sc-domain:example.com', gscdumpSiteUrl: 'other.test' })).toBe('www.example.com')
+  })
+
+  it('uses cached gscdumpSiteUrl for an imported Site only when it stays within property scope', () => {
+    expect(savedRegisteredSiteHost({ domain: null, property: 'sc-domain:example.com', gscdumpSiteUrl: 'www.example.com' })).toBe('www.example.com')
+    expect(savedRegisteredSiteHost({ domain: null, property: 'sc-domain:bäckerei-test.example', gscdumpSiteUrl: 'www.xn--bckerei-test-gcb.example' })).toBe('www.xn--bckerei-test-gcb.example')
+    expect(savedRegisteredSiteHost({ domain: null, property: 'sc-domain:example.com', gscdumpSiteUrl: 'notexample.com' })).toBe('example.com')
+    expect(savedRegisteredSiteHost({ domain: null, property: 'sc-domain:example.com', gscdumpSiteUrl: 'other.test' })).toBe('example.com')
+    expect(savedRegisteredSiteHost({ domain: null, property: 'https://example.com/', gscdumpSiteUrl: 'www.example.com' })).toBe('example.com')
+    expect(savedRegisteredSiteHost({ domain: null, property: '', gscdumpSiteUrl: 'other.test' })).toBeNull()
   })
 })

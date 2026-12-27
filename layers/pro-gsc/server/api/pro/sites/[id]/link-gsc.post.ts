@@ -5,7 +5,7 @@ import { useGscdumpTeamsClient } from '#layers/pro-gsc/server/utils/gscdump-team
 import { repairOwnedGscdumpPersonalTeam } from '#layers/pro-gsc/server/utils/sync-user-gscdump-teams'
 import { refusalError } from '#layers/pro-gsc/server/utils/user-entitlements'
 import { isPathScopedProperty } from '#layers/pro-gsc/shared/property-picker'
-import { normalizeGscPropertyUrl } from '#layers/pro-gsc/shared/registered-site-host'
+import { normalizeGscPropertyUrl, savedRegisteredSiteHost } from '#layers/pro-gsc/shared/registered-site-host'
 import { sitePropertyRefusalMessage } from '#layers/pro-gsc/shared/site-property'
 import { sites, teams, users } from '#layers/pro-saas/server/database'
 import { defineProApiHandler } from '#layers/pro-saas/server/utils/handler'
@@ -30,7 +30,7 @@ export default defineProApiHandler({ body: bodySchema, site: { ability: 'write-d
     })
   }
 
-  const origin = access.site.domain || access.site.gscdumpSiteUrl || access.site.property
+  const origin = savedRegisteredSiteHost(access.site)
   const registrationTarget = origin ? normalizeRegistrationTarget(origin) : null
   if (!origin || !registrationTarget || !matchGscSite(normalizeGscPropertyUrl(origin), normalizeGscPropertyUrl(gscSiteUrl)))
     throw createError({ statusCode: 403, statusMessage: 'gsc_site_host_mismatch', data: { code: 'gsc_site_host_mismatch' } })
