@@ -30,6 +30,14 @@ function retryGoogleSignIn(event: RequestEvent) {
   return sendRedirect(event, `/login?${params}`)
 }
 
+function retryEmailCheck(event: RequestEvent, provider: string, error: 'email_lookup_failed' | 'email_not_verified') {
+  const params = new URLSearchParams({ error, provider })
+  const redirect = safeAuthRedirect(getCookie(event, 'auth-redirect'))
+  if (redirect)
+    params.set('redirect', redirect)
+  return sendRedirect(event, `/login?${params}`)
+}
+
 function buildHandler(providerId: string) {
   const provider = getAuthProvider(providerId)
   if (!provider)
@@ -49,19 +57,18 @@ function buildHandler(providerId: string) {
     if (!isEvent(event))
       throw createError({ status: 500, message: 'The OAuth callback needs an H3 request.' })
     const identity = await provider.resolveIdentity(context)
-    const refusal = `&provider=${encodeURIComponent(providerId)}`
     // The provider was unreachable, so verification is unknown. That is a
     // retryable failure, not an unverified email.
     if (identity.emailLookupFailed) {
       logger.error(`[auth/${providerId}] refusing sign-in: email lookup failed`)
-      return sendRedirect(event, `/login?error=email_lookup_failed${refusal}`)
+      return retryEmailCheck(event, providerId, 'email_lookup_failed')
     }
     // Every provider needs a verified email, as on nuxtseo.com. Invitations
     // and the admin gate trust the email, so an unverified one would let any
     // account claim someone else's address.
     if (!identity.emailVerified) {
       logger.warn(`[auth/${providerId}] refusing unverified email`)
-      return sendRedirect(event, `/login?error=email_not_verified${refusal}`)
+      return retryEmailCheck(event, providerId, 'email_not_verified')
     }
     const intent = getAuthIntent(event)
     if (intent === 'link')
