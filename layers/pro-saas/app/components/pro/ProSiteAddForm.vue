@@ -228,7 +228,7 @@ const gscConnectUrl = computed(() => `/auth/integrations/gsc/connect?scope=read&
 const anotherAccountConnectUrl = computed(() => `/auth/integrations/gsc/connect?scope=read&account=choose&returnTo=${encodeURIComponent(gscReturnTo)}`)
 const target = computed(() => targetUrl ? parseSiteUrlInput(targetUrl) : null)
 const matchingProperties = computed(() => target.value?._tag === 'Ok'
-  ? (gsc.value?.properties ?? []).filter(property => pagePropertyCoversUrl(targetUrl!, property.siteUrl) && isVerifiedGscPermission(property.permissionLevel))
+  ? (gsc.value?.properties ?? []).filter(property => !isPathScopedProperty(property.siteUrl) && pagePropertyCoversUrl(targetUrl!, property.siteUrl) && isVerifiedGscPermission(property.permissionLevel))
   : [])
 const chosenProperty = ref('')
 const recommendedProperty = computed(() => target.value?._tag === 'Ok' ? pickBestGscProperty(target.value.origin, matchingProperties.value)?.siteUrl : undefined)
@@ -238,7 +238,14 @@ const targetRefusal = computed(() => {
     return null
   if (selectedProperty.value)
     return null
-  const reason = !gsc.value.properties.length ? 'no_properties' : gsc.value.properties.some(property => pagePropertyCoversUrl(targetUrl!, property.siteUrl)) ? 'unverified' : 'not_owned'
+  const covering = gsc.value.properties.filter(property => pagePropertyCoversUrl(targetUrl!, property.siteUrl))
+  const reason = !gsc.value.properties.length
+    ? 'no_properties'
+    : covering.some(property => !isPathScopedProperty(property.siteUrl))
+      ? 'unverified'
+      : covering.length
+        ? 'folder_property'
+        : 'not_owned'
   return sitePropertyRefusalMessage(reason, target.value.domain)
 })
 
@@ -250,7 +257,7 @@ const pendingRedirect = ref<{ guard: ConnectRedirectGuard, source: 'field' | 'li
 // fix the refusal: no property covers the address, or its property is not
 // verified for this Google account.
 const connectError = ref<{ source: 'field' | 'list', message: string, domain: string | null } | null>(null)
-const ADD_VERIFY_REASONS: ReadonlySet<unknown> = new Set(['not_owned', 'unverified'])
+const ADD_VERIFY_REASONS: ReadonlySet<unknown> = new Set(['not_owned', 'unverified', 'folder_property'])
 const addVerifyDomain = computed(() => connectError.value?.source === 'field' ? connectError.value.domain : null)
 
 const typedError = computed(() => {

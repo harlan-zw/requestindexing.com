@@ -51,9 +51,9 @@ async function unlink() {
   return handler(siteEvent())
 }
 
-async function link() {
+async function link(gscSiteUrl = 'sc-domain:a.example') {
   const { default: handler } = await import('../layers/pro-gsc/server/api/pro/sites/[id]/link-gsc.post')
-  return handler(siteEvent({ gscSiteUrl: 'sc-domain:a.example' }))
+  return handler(siteEvent({ gscSiteUrl }))
 }
 
 beforeEach(() => {
@@ -101,5 +101,16 @@ describe('pOST /api/pro/sites/:id/link-gsc', () => {
     h.requireCaller.mockResolvedValue(memberOf(2, 1, 'editor'))
 
     await expect(link()).resolves.toMatchObject({ success: true, gscdumpSiteId: 'gsd_new' })
+  })
+
+  it('refuses a folder URL-prefix property before calling autoLinkGsc', async () => {
+    seedMembership(sqlite, 1, 2, 'editor')
+    h.requireCaller.mockResolvedValue(memberOf(2, 1, 'editor'))
+
+    await expect(link('https://a.example/blog/')).rejects.toMatchObject({
+      statusCode: 400,
+      data: { details: { reason: 'folder_property' } },
+    })
+    expect(h.autoLinkGsc).not.toHaveBeenCalled()
   })
 })

@@ -1,5 +1,6 @@
 import { pickBestGscProperty } from 'gscdump'
 import { logWarn } from '~~/shared/logging'
+import { isPathScopedProperty } from '../../shared/property-picker'
 import { useGscdumpClient } from './gscdump-client'
 
 /**
@@ -19,5 +20,6 @@ export async function findMatchingGscProperty(
     logWarn('gscdump.proxy.failed', error, { stage: 'available-sites.match', gscdumpUserId })
     return null
   })
-  return available ? pickBestGscProperty(origin, available.sites)?.siteUrl : undefined
+  const hostSites = available?.sites.filter(property => !isPathScopedProperty(property.siteUrl))
+  return hostSites ? pickBestGscProperty(origin, hostSites)?.siteUrl : undefined
 }

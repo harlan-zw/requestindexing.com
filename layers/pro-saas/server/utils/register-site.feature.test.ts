@@ -251,14 +251,39 @@ describe('registerSite and Search Console ownership', () => {
     expect(dispatchEvent).not.toHaveBeenCalled()
   })
 
-  it('retains the explicitly selected covering prefix among overlapping properties', async () => {
-    const propertyUrl = 'https://www.example.com/shop/'
+  it('refuses a host whose only property covers one folder after a live refresh, and writes no row', async () => {
+    const read = vi.fn(async (): Promise<SearchConsolePropertyRead> => ({
+      _tag: 'Loaded',
+      properties: [property('https://example.com/blog/')],
+    }))
+
+    const result = await connect('example.com', read)
+
+    expect(result).toMatchObject({ _tag: 'PropertyRefused', refusal: { reason: 'folder_property' } })
+    expect(read).toHaveBeenCalledWith({ refresh: true })
+    expect(siteCount(sqlite)).toBe(0)
+    expect(dispatchEvent).not.toHaveBeenCalled()
+  })
+
+  it('retains an explicitly selected root URL-prefix property among overlapping whole-host properties', async () => {
+    const propertyUrl = 'https://www.example.com/'
     const result = await registerSite({} as H3Event, ctx, { url: 'https://www.example.com', propertyUrl, pageUrl: 'https://www.example.com/shop/Item' }, {
       readSiteAllowance: async () => ({ _tag: 'Uncapped' }),
       readSearchConsoleProperties: owns(property('sc-domain:example.com'), property(propertyUrl)),
     })
     expect(result._tag).toBe('Ok')
     expect(dispatchEvent).toHaveBeenCalledWith('pro:site:added', expect.objectContaining({ gscProperty: expect.objectContaining({ siteUrl: propertyUrl }) }))
+  })
+
+  it('refuses an explicitly selected folder property even when the saved page sits inside that folder', async () => {
+    const propertyUrl = 'https://www.example.com/shop/'
+    const result = await registerSite({} as H3Event, ctx, { url: 'https://www.example.com', propertyUrl, pageUrl: 'https://www.example.com/shop/Item' }, {
+      readSiteAllowance: async () => ({ _tag: 'Uncapped' }),
+      readSearchConsoleProperties: owns(property('sc-domain:example.com'), property(propertyUrl)),
+    })
+    expect(result).toMatchObject({ _tag: 'PropertyRefused', refusal: { reason: 'folder_property' } })
+    expect(siteCount(sqlite)).toBe(0)
+    expect(dispatchEvent).not.toHaveBeenCalled()
   })
 
   it('promotes a sc-domain apex registration to www when the canonical host redirects to www', async () => {

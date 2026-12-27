@@ -31,10 +31,17 @@ describe('matchSiteProperty', () => {
     expect(match).toMatchObject({ _tag: 'Matched', property: { siteUrl: 'https://example.com/' } })
   })
 
+  it('picks a whole-host property even when a folder property appears earlier', () => {
+    const match = matchSiteProperty(EXAMPLE, owns(['https://example.com/blog/'], ['https://example.com/']))
+
+    expect(match).toMatchObject({ _tag: 'Matched', property: { siteUrl: 'https://example.com/' } })
+  })
+
   it.each([
     ['no property at all', owns(), 'no_properties'],
     ['another site only', owns(['sc-domain:mysite.dev']), 'not_owned'],
     ['a parent of a different host', owns(['https://shop.example.com/']), 'not_owned'],
+    ['a folder URL-prefix property only', owns(['https://example.com/blog/']), 'folder_property'],
     ['an unverified property only', owns(['sc-domain:example.com', 'siteUnverifiedUser']), 'unverified'],
     ['no gscdump connection', { _tag: 'NotConnected' } as const, 'not_connected'],
     ['a failed read', { _tag: 'Unavailable', reason: 'timeout' } as const, 'unavailable'],

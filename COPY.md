@@ -890,6 +890,7 @@ These surfaces show the no-property state, each with the same title and the same
 | Refused, no property | This Google account has no Search Console property, so {domain} is not connected. Add the site in Search Console, or connect a different Google account. |
 | Refused, not owned | No Search Console property in this Google account covers {domain}. Add and verify it, or connect the Google account that owns it. |
 | Refused, unverified | The Search Console property for {domain} is not verified for this Google account. Verify it, then try again. |
+| Refused, folder property | The Search Console property for {domain} covers one folder, and Request Indexing syncs whole hosts only. Add and verify a Domain property or a root URL-prefix property, then try again. |
 | Refused, read failed | Request Indexing could not read your Search Console properties, so {domain} is not connected. Try again in a minute. |
 | Integrations, no property | Connected. This Google account has no Search Console property. |
 

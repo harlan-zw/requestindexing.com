@@ -253,6 +253,35 @@ describe('automatic links bind the requested host', () => {
     expect(sqlite.prepare('SELECT gscdump_site_id FROM sites WHERE id = \'local\'').get()).toMatchObject({ gscdump_site_id: 's_engine' })
     expect(external.register).not.toHaveBeenCalled()
   })
+
+  it('skips folder properties without calling registerSite', async () => {
+    sqlite.exec('UPDATE sites SET gscdump_site_id = NULL WHERE id = \'local\'')
+    const result = await autoLinkGsc({
+      db: proDatabase(sqlite) as never,
+      user: { _tag: 'ReadyGscdumpUser', gscdumpUserId: 'u_owner' },
+      siteId: 'local',
+      origin: 'https://example.com',
+      availableSites: [{ siteUrl: 'https://example.com/blog/', permissionLevel: 'siteOwner', registered: false }] as never,
+    })
+    expect(result).toEqual({ _tag: 'NotLinked' })
+    expect(external.register).not.toHaveBeenCalled()
+  })
+
+  it('ignores an earlier folder property when a whole-host property also covers the host', async () => {
+    sqlite.exec('UPDATE sites SET gscdump_site_id = NULL WHERE id = \'local\'')
+    const result = await autoLinkGsc({
+      db: proDatabase(sqlite) as never,
+      user: { _tag: 'ReadyGscdumpUser', gscdumpUserId: 'u_owner' },
+      siteId: 'local',
+      origin: 'https://example.com',
+      availableSites: [
+        { siteUrl: 'https://example.com/blog/', permissionLevel: 'siteOwner', registered: false },
+        { siteUrl: 'https://example.com/', permissionLevel: 'siteOwner', registered: false },
+      ] as never,
+    })
+    expect(result).toEqual({ _tag: 'Linked', gscdumpSiteId: 's_exact' })
+    expect(external.register).toHaveBeenCalledWith(expect.objectContaining({ gscPropertyUrl: 'https://example.com/' }))
+  })
 })
 
 describe('explicitly linking Search Console to an owning Personal Team', () => {
