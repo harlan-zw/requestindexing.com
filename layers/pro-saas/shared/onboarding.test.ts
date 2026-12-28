@@ -265,6 +265,19 @@ describe('resolveOnboardingGate', () => {
     expect(resolveOnboardingGate({ ...halfway, path: '/account/billing' })).toEqual({ _tag: 'Allow' })
   })
 
+  it.each([RECONNECT_REQUIRED, SCOPE_MISSING, CONNECTED])('keeps Integrations reachable during Google recovery with a Site ($_tag)', (gsc) => {
+    const path = '/pro/dashboard/integrations'
+    expect(resolveOnboardingGate({ ...halfway, hasSites: true, gsc, path })).toEqual({ _tag: 'Allow' })
+  })
+
+  it('keeps a first connection without a Site in setup', () => {
+    expect(resolveOnboardingGate({ ...halfway, gsc: NOT_CONNECTED, path: '/pro/dashboard/integrations' })).toEqual({
+      _tag: 'Redirect',
+      path: ONBOARDING_ROUTE,
+      query: { step: 'connect' },
+    })
+  })
+
   it('never redirects the wizard onto itself', () => {
     expect(resolveOnboardingGate({ ...halfway, path: ONBOARDING_ROUTE })).toEqual({ _tag: 'Allow' })
   })

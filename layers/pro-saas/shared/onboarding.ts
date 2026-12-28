@@ -18,6 +18,7 @@ import type { ProShellOnboardingStep } from '@nuxtseo/pro-shell/shared/onboardin
 import type { AgentSetupRoute } from '#layers/pro-gsc/shared/agent-setup'
 import type { GscCallbackError } from '#layers/pro-gsc/shared/gsc-grant'
 import { evaluateOnboardingSteps, resolveOnboarding, STEP_COMPLETE, STEP_OPTIONAL, STEP_PENDING } from '@nuxtseo/pro-shell/shared/onboarding'
+import { INTEGRATIONS_ROUTE } from '#layers/pro-features/app/utils/integrations-pending'
 import { isGscScopeMissingError } from '#layers/pro-gsc/shared/gsc-grant'
 import { PAGE_TASK_ROUTE } from './page-task'
 
@@ -355,6 +356,11 @@ export function resolveOnboardingGate(input: OnboardingGateInput): OnboardingGat
   }
 
   if (ONBOARDING_EXEMPT_PREFIXES.some(prefix => isUnder(input.path, prefix)))
+    return { _tag: 'Allow' }
+
+  // A Site can lose Google access before setup finishes. Keep the recovery
+  // link and Google's return on Integrations, even after access is restored.
+  if (input.hasSites && input.path === INTEGRATIONS_ROUTE)
     return { _tag: 'Allow' }
 
   // The sites skip keeps setup open. Until a Site exists, the dashboard shows
