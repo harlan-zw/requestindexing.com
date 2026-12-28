@@ -4,6 +4,7 @@
 // the mailer.
 import type { CanonicalWebhookEnvelope, UserAllowanceNoticeData } from '@gscdump/contracts'
 import type { EmailSendResult } from '~~/layers/core/server/utils/email'
+import type { SiteAccessLoss } from '../../shared/site-access'
 import { parseWebhookPayload, verifyWebhookSignature } from '@gscdump/sdk/webhook'
 import { allowanceNoticeEmail } from '../../shared/entitlement-copy'
 import { resolveSiteAuthFailedLabel, siteAuthFailedDedupeKey, siteAuthFailedEmail } from '../../shared/utils/gsc-connection-lost'
@@ -100,6 +101,15 @@ export type SiteAuthFailedNoticeOutcome
     | { _tag: 'MissingSiteId' }
     | { _tag: 'Deduped' }
 
+// Both causes share the same permission_denied reason. Older deliveries omit the cause.
+function siteAuthFailedLoss(cause: unknown): SiteAccessLoss | null {
+  if (cause === 'unverified_property')
+    return 'property_unverified'
+  if (cause === 'access_revoked')
+    return 'permission_lost'
+  return null
+}
+
 /**
  * Send one deduped email when a property loses Search Console access
  * (`site.auth.failed`). Records the dedupe key only when the mailer confirms
@@ -127,7 +137,11 @@ export async function deliverSiteAuthFailedNotice(
     domain: storedLabel,
     eventSiteUrl: input.data.siteUrl,
   })
-  const email = siteAuthFailedEmail({ siteLabel, integrationsUrl: deps.integrationsUrl })
+  const email = siteAuthFailedEmail({
+    siteLabel,
+    loss: siteAuthFailedLoss(input.data.cause),
+    integrationsUrl: deps.integrationsUrl,
+  })
   const result = await deps.send({ to: recipient.email, subject: email.subject, textBody: email.textBody })
   if (result._tag === 'Sent')
     await deps.dedupe.markSent(key, (deps.now ?? new Date()).toISOString())

@@ -148,9 +148,10 @@ describe('gscConnectionLostEmail', () => {
 })
 
 describe('siteAuthFailedEmail and helpers', () => {
-  it('builds a property-specific permission-lost email', () => {
+  it('keeps the generic property notice when the cause is unknown', () => {
     const email = siteAuthFailedEmail({
       siteLabel: 'alpha.example',
+      loss: null,
       integrationsUrl: 'https://requestindexing.com/pro/dashboard/integrations',
     })
 
