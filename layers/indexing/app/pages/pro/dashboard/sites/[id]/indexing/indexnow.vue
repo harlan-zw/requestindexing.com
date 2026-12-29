@@ -285,6 +285,11 @@ const verificationFailure = computed(() => {
     setup.value.diagnostic ?? null,
   )
 })
+const automaticSendingPaused = computed(() =>
+  setup.value?._tag === 'verification-required'
+  && setup.value.automaticSending._tag === 'on'
+  && Boolean(setup.value.reason),
+)
 
 const verificationAgentPrompt = computed(() => {
   if (!setup.value || !storedAddress.value)
@@ -1216,14 +1221,14 @@ function formatDate(value: string) {
                 </p>
                 <UiStatusBadge
                   :status="setup._tag === 'verification-required' ? 'warning' : 'neutral'"
-                  :label="setup._tag === 'verification-required' ? 'Unverified' : 'Not set up'"
+                  :label="automaticSendingPaused ? 'Paused' : setup._tag === 'verification-required' ? 'Unverified' : 'Not set up'"
                 />
               </div>
               <p class="mt-2 truncate font-mono text-xs text-default" :title="railKeyLocation.title" data-testid="indexnow-rail-key-location">
                 {{ railKeyLocation.label }}
               </p>
               <p class="mt-1.5 text-sm text-muted">
-                {{ pluginPublishesKey ? INDEXNOW_WORDPRESS_COPY.rail : 'Once your key file verifies, Request Indexing turns on automatic sending for sitemap updates.' }}
+                {{ automaticSendingPaused ? AUTOMATIC_SENDING_COPY.pausedUnverified : pluginPublishesKey ? INDEXNOW_WORDPRESS_COPY.rail : 'Once your key file verifies, Request Indexing turns on automatic sending for sitemap updates.' }}
               </p>
             </div>
 

@@ -3,6 +3,7 @@ import {
   buildIndexNowAgentPrompt,
   buildIndexNowChatBuilderPrompt,
   describeIndexNowKeyFilePlacement,
+  describeIndexNowVerificationFailure,
   describeWordPressIndexNowNotice,
   detectUnsupportedIndexNowHost,
   detectWordPressSitemaps,
@@ -48,6 +49,26 @@ describe('detectUnsupportedIndexNowHost', () => {
     expect(unsupportedHostNoticeForPlatform('canva').guidance).toContain('Bing Webmaster Tools')
   })
 
+  it('detects Squarespace and Shopify subdomains with platform-specific notices', () => {
+    const squarespace = detectUnsupportedIndexNowHost('site-example.squarespace.com')
+    expect(squarespace).toMatchObject({
+      platform: 'squarespace',
+      title: 'Squarespace hosts cannot serve root key files',
+    })
+    expect(squarespace?.guidance).toContain('Bing Webmaster Tools')
+    expect(detectUnsupportedIndexNowHost('SITE-EXAMPLE.SQUARESPACE.COM.')?.platform).toBe('squarespace')
+    expect(unsupportedHostNoticeForPlatform('squarespace').title).toContain('Squarespace')
+
+    const shopify = detectUnsupportedIndexNowHost('shop-example.myshopify.com')
+    expect(shopify).toMatchObject({
+      platform: 'shopify',
+      title: 'Shopify hosts cannot serve root key files',
+    })
+    expect(shopify?.guidance).toContain('Bing Webmaster Tools')
+    expect(detectUnsupportedIndexNowHost('SHOP-EXAMPLE.MYSHOPIFY.COM.')?.platform).toBe('shopify')
+    expect(unsupportedHostNoticeForPlatform('shopify').title).toContain('Shopify')
+  })
+
   it('does not flag custom domains or bare platform apexes', () => {
     expect(detectUnsupportedIndexNowHost('alpha.example')).toBeNull()
     expect(detectUnsupportedIndexNowHost('wordpress.com')).toBeNull()
@@ -55,6 +76,26 @@ describe('detectUnsupportedIndexNowHost', () => {
     expect(detectUnsupportedIndexNowHost('blogspot.com')).toBeNull()
     expect(detectUnsupportedIndexNowHost('canva.site')).toBeNull()
     expect(detectUnsupportedIndexNowHost('wixsite.com')).toBeNull()
+    expect(detectUnsupportedIndexNowHost('squarespace.com')).toBeNull()
+    expect(detectUnsupportedIndexNowHost('my-squarespace.com')).toBeNull()
+    expect(detectUnsupportedIndexNowHost('myshopify.com')).toBeNull()
+    expect(detectUnsupportedIndexNowHost('my-shopify.com')).toBeNull()
+  })
+})
+
+describe('describeIndexNowVerificationFailure', () => {
+  it('explains key-file-blocked failures with firewall/WAF guidance and observed HTTP status', () => {
+    const failure = describeIndexNowVerificationFailure(
+      'key-file-blocked',
+      'studio-example.com',
+      { httpStatus: 403, redirectTo: null, contentType: 'text/html' },
+    )
+    expect(failure).toEqual({
+      title: 'Verification request blocked',
+      detail: 'Your firewall or host (such as Cloudflare WAF) blocked verification. Allow public GET requests to this key file URL, then verify again.',
+      observed: 'HTTP 403 (text/html)',
+      suggestedHost: null,
+    })
   })
 })
 

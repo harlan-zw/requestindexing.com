@@ -52,6 +52,8 @@ export const AUTOMATIC_SENDING_COPY = {
   description: 'Send new and changed sitemap URLs to IndexNow after each sitemap update. Only changes found after it turns on are sent.',
   off: 'Automatic sending is off.',
   waitingForKey: 'Automatic sending is on. It starts after your key is verified.',
+  pausedUnverified: 'Automatic sending is paused until your key file passes verification again.',
+  pausedBlocked: 'Automatic sending is paused until your key file passes verification again. Check firewall or WAF rules that may be blocking the key file, then verify again.',
   noCheck: 'Automatic sending is on. No sitemap update has been checked yet.',
   dailyLimit: 'Some changed URLs were not sent, because this Site reached its daily limit for automatic sending. They do not wait for the next check.',
   scanLimit: 'Some changed URLs were not sent, because the check reached its scan limit. They do not wait for the next check.',
@@ -75,6 +77,8 @@ export function describeAutomaticSending(view: AutomaticSendingView): string[] {
       return [AUTOMATIC_SENDING_COPY.off]
     case 'waiting-for-key':
       return [AUTOMATIC_SENDING_COPY.waitingForKey]
+    case 'paused-verification-failed':
+      return [view.reason === 'key-file-blocked' ? AUTOMATIC_SENDING_COPY.pausedBlocked : AUTOMATIC_SENDING_COPY.pausedUnverified]
     case 'on': {
       if (!view.lastCheck)
         return [AUTOMATIC_SENDING_COPY.noCheck]

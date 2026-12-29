@@ -387,6 +387,7 @@ export type AutomaticSendingView
   = | { _tag: 'needs-key' }
     | { _tag: 'off' }
     | { _tag: 'waiting-for-key' }
+    | { _tag: 'paused-verification-failed', reason: string }
     | { _tag: 'on', lastCheck: AutomaticSendingCheck | null }
 
 export type AutomaticSendingCheck = NonNullable<Extract<IndexNowAutomaticSendingV1, { _tag: 'on' }>['lastCheck']>
@@ -398,7 +399,7 @@ export function viewAutomaticSending(connection: IndexNowConnectionV1): Automati
   if (sending._tag === 'off')
     return { _tag: 'off' }
   if (connection._tag === 'verification-required')
-    return { _tag: 'waiting-for-key' }
+    return connection.reason ? { _tag: 'paused-verification-failed', reason: connection.reason } : { _tag: 'waiting-for-key' }
   return { _tag: 'on', lastCheck: sending.lastCheck }
 }
 

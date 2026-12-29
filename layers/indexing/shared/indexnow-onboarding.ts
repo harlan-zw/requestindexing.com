@@ -4,7 +4,7 @@ import { decodeDisplayPath } from './url-display'
 
 export type IndexNowVerificationDiagnostic = IndexNowVerificationDiagnosticV1
 
-export type IndexNowUnsupportedPlatform = 'blogger' | 'canva' | 'wix' | 'wordpress-com'
+export type IndexNowUnsupportedPlatform = 'blogger' | 'canva' | 'shopify' | 'squarespace' | 'wix' | 'wordpress-com'
 
 export interface IndexNowUnsupportedHostNotice {
   readonly platform: IndexNowUnsupportedPlatform
@@ -16,7 +16,7 @@ export interface IndexNowUnsupportedHostNotice {
 export type IndexNowWordPressPlugin = 'aioseo' | 'rank-math' | 'yoast' | 'indexnow'
 
 export type IndexNowHostHint
-  = | { readonly _tag: 'unsupported', readonly platform: 'wix' | 'canva' | 'blogger' }
+  = | { readonly _tag: 'unsupported', readonly platform: 'wix' | 'canva' | 'blogger' | 'shopify' | 'squarespace' }
     | { readonly _tag: 'wordpress', readonly plugin: IndexNowWordPressPlugin, readonly existingKeyLocation: string | null }
     /** WordPress core with no known SEO plugin, so no existing key either. */
     | { readonly _tag: 'wordpress', readonly plugin: null, readonly existingKeyLocation: null }
@@ -36,6 +36,8 @@ export interface IndexNowVerificationFailure {
 
 const BLOGGER_HOST_RE = /\.blogspot\.[a-z.]{2,}$/i
 const CANVA_HOST_RE = /\.canva\.site$/i
+const SHOPIFY_HOST_RE = /\.myshopify\.com$/i
+const SQUARESPACE_HOST_RE = /\.squarespace\.com$/i
 const WIX_HOST_RE = /\.(?:wixsite\.com|wixstudio\.(?:com|io))$/i
 const WORDPRESS_COM_HOST_RE = /\.wordpress\.com$/i
 const CHAT_BUILDER_HOST_RE = /\.(?:lovable\.app|bolt\.host|v0\.dev)$/i
@@ -54,6 +56,20 @@ export function unsupportedHostNoticeForPlatform(platform: IndexNowUnsupportedPl
         platform: 'canva',
         title: 'Canva Websites cannot serve root key files',
         detail: 'Canva Websites (canva.site) block plain-text files at the site root, so IndexNow verification cannot pass on this host.',
+        guidance: 'Import your site into Bing Webmaster Tools from Search Console to notify Bing, or move to a custom host that serves root static files.',
+      }
+    case 'shopify':
+      return {
+        platform: 'shopify',
+        title: 'Shopify hosts cannot serve root key files',
+        detail: 'Shopify does not allow hosting arbitrary plain-text files at the site root, so IndexNow verification cannot pass on this host.',
+        guidance: 'Import your site into Bing Webmaster Tools from Search Console to notify Bing, or serve the root key file through a custom proxy.',
+      }
+    case 'squarespace':
+      return {
+        platform: 'squarespace',
+        title: 'Squarespace hosts cannot serve root key files',
+        detail: 'Squarespace does not allow hosting arbitrary plain-text files at the site root, so IndexNow verification cannot pass on this host.',
         guidance: 'Import your site into Bing Webmaster Tools from Search Console to notify Bing, or move to a custom host that serves root static files.',
       }
     case 'wix':
@@ -80,6 +96,10 @@ export function detectUnsupportedIndexNowHost(host: string): IndexNowUnsupported
     return unsupportedHostNoticeForPlatform('blogger')
   if (CANVA_HOST_RE.test(normalized))
     return unsupportedHostNoticeForPlatform('canva')
+  if (SHOPIFY_HOST_RE.test(normalized))
+    return unsupportedHostNoticeForPlatform('shopify')
+  if (SQUARESPACE_HOST_RE.test(normalized))
+    return unsupportedHostNoticeForPlatform('squarespace')
   if (WIX_HOST_RE.test(normalized))
     return unsupportedHostNoticeForPlatform('wix')
   if (WORDPRESS_COM_HOST_RE.test(normalized))
@@ -96,7 +116,7 @@ export function isChatBuilderHost(host: string): boolean {
 /**
  * Where the reader builds the Site, and so how they publish the key file.
  * gscdump.com asks for the platform first (harlan-zw/gscdump.com#1763). Hosts
- * that cannot serve a root key file (Blogger, Canva, Wix, WordPress.com) get
+ * that cannot serve a root key file (Blogger, Canva, Shopify, Squarespace, Wix, WordPress.com) get
  * their own notice instead of a platform, because no platform choice helps them.
  */
 const WORDPRESS_CORE_SITEMAP_RE = /^wp-sitemap(?:-[\w-]+)?\.xml$/i

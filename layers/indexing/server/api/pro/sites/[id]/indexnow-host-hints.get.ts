@@ -6,7 +6,7 @@ import { defineProApiHandler } from '#layers/pro-saas/server/utils/handler'
 import { connectedSiteDomain } from '#layers/pro-saas/shared/site-url'
 
 /**
- * Advisory platform hint for IndexNow setup (custom-domain Wix/Canva/Blogger
+ * Advisory platform hint for IndexNow setup (custom-domain Wix/Canva/Blogger/Shopify/Squarespace
  * or WordPress, with any SEO plugin that may already manage an IndexNow key).
  * When the homepage gives no answer, the Site's sitemap URLs can still show
  * WordPress.

@@ -18,6 +18,8 @@ const WIX_META_REV_RE = /<meta[^>]+content=["'][^"']*wix\.com[^>]+name=["']gener
 const BLOGGER_META_RE = /<meta[^>]+(?:name=["']generator["'][^>]+content=["']blogger["']|content=["']blogger["'][^>]+name=["']generator["'])/i
 const CANVA_META_RE = /<meta[^>]+(?:name=["']generator["'][^>]+content=["'][^"']*canva|content=["'][^"']*canva[^>]+name=["']generator["'])/i
 const CANVA_STATIC_RE = /static\.canva\.com/i
+const SQUARESPACE_META_RE = /<meta[^>]+(?:name=["']generator["'][^>]+content=["']Squarespace|content=["']Squarespace[^>]+name=["']generator["'])/i
+const SQUARESPACE_CONTEXT_RE = /\bStatic\.SQUARESPACE_CONTEXT\b/
 
 // WordPress core with no known SEO plugin: its generator tag, or theme and core
 // assets in an href or src. Prose that names WordPress does not match.
@@ -97,7 +99,7 @@ async function readHeadSample(response: Response): Promise<string> {
 
 /**
  * Advisory single-request probe for custom-domain host platforms that change
- * IndexNow setup (Wix, Canva Websites, Blogger, or WordPress). A WordPress SEO
+ * IndexNow setup (Wix, Canva Websites, Blogger, Shopify, Squarespace, or WordPress). A WordPress SEO
  * plugin match names the plugin, because it may already manage an IndexNow key.
  */
 export async function probeIndexNowHostHints(
@@ -145,6 +147,12 @@ export async function probeIndexNowHostHints(
       })
       return { _tag: 'unsupported', platform: 'wix' }
     }
+    if (res.headers.has('x-shopid') || res.headers.has('x-shopify-stage')) {
+      await res.body?.cancel().catch(() => {
+        // Header detection finished without needing the body.
+      })
+      return { _tag: 'unsupported', platform: 'shopify' }
+    }
 
     const html = await readHeadSample(res)
     if (WIX_META_RE.test(html) || WIX_META_REV_RE.test(html))
@@ -153,6 +161,8 @@ export async function probeIndexNowHostHints(
       return { _tag: 'unsupported', platform: 'blogger' }
     if (CANVA_META_RE.test(html) && CANVA_STATIC_RE.test(html))
       return { _tag: 'unsupported', platform: 'canva' }
+    if (SQUARESPACE_CONTEXT_RE.test(html) || SQUARESPACE_META_RE.test(html))
+      return { _tag: 'unsupported', platform: 'squarespace' }
 
     for (const signature of WORDPRESS_PLUGIN_SIGNATURES) {
       if (signature.pattern.test(html)) {
