@@ -262,7 +262,7 @@ describe('indexNow page', () => {
     expect(host.textContent).toContain('IndexNow setup could not load')
   })
 
-  it('auto-generates a valid key on initial setup with coding agent prompt, manual mode, and How it works sample', async () => {
+  it('auto-generates a valid key on initial setup with manual mode first, coding agent prompt selectable, and How it works sample', async () => {
     connectionData.value = { _tag: 'disconnected', host: 'example.com' }
     sitemapChangesData.value = {
       added: [{ url: 'https://example.com/blog/new-post', firstSeenAt: 2000 }],
@@ -273,14 +273,15 @@ describe('indexNow page', () => {
     await nextTick()
     const key = host.querySelector('input')!.value
     expect(indexNowKeyV1Schema.safeParse(key).success).toBe(true)
-    expect(host.querySelector('[data-testid="indexnow-agent-prompt"]')?.textContent).toContain(key)
+    expect(host.textContent).toContain(`public/${key}.txt`)
+    expect(host.textContent).toContain(`curl -fsSL https://example.com/${key}.txt`)
+    expect(host.querySelector('[data-testid="indexnow-agent-prompt"]')).toBeNull()
     expect(host.querySelector('[data-testid="indexnow-flow-preview"]')?.textContent).toContain('/blog/new-post')
     expect(host.querySelector('[data-testid="indexnow-flow-preview"]')?.textContent).toContain('Bing')
 
-    button(host, 'Add file yourself').click()
+    button(host, 'Coding agent').click()
     await nextTick()
-    expect(host.textContent).toContain(`public/${key}.txt`)
-    expect(host.textContent).toContain(`curl -fsSL https://example.com/${key}.txt`)
+    expect(host.querySelector('[data-testid="indexnow-agent-prompt"]')?.textContent).toContain(key)
   })
 
   it('decodes percent-encoded UTF-8 paths in the right-rail sitemap changes sample while keeping raw URL titles', async () => {
@@ -1092,6 +1093,8 @@ describe('indexNow page', () => {
     it('gives the coding agent the subdirectory path in Change key', async () => {
       const { host, key, locationInput } = await openEditor('Change key')
       await fill(locationInput, `https://studio-example.de/keys/${key}.txt`)
+      button(host, 'Coding agent').click()
+      await nextTick()
       expect(host.querySelector('[data-testid="indexnow-agent-prompt"]')?.textContent).toContain(`save it at public/keys/${key}.txt`)
     })
   })
@@ -1129,15 +1132,21 @@ describe('indexNow page', () => {
       expect(button(host, 'Save key').disabled).toBe(true)
     })
 
-    it('preselects the default platform for a Site that is not on WordPress', async () => {
+    it('preselects Add file yourself for a Site that is not on WordPress, with Coding agent selectable', async () => {
       connectionData.value = { ...verified }
       const host = mount()
       await flush()
       button(host, 'Change key').click()
       await flush()
-      expect(checked(host)).toBe('Coding agent')
+      expect(checked(host)).toBe('Add file yourself')
       const key = host.querySelector('input')!.value
       expect(indexNowKeyV1Schema.safeParse(key).success).toBe(true)
+      expect(host.querySelector('[data-testid="indexnow-agent-prompt"]')).toBeNull()
+      expect(host.textContent).toContain(`public/${key}.txt`)
+
+      button(host, 'Coding agent').click()
+      await nextTick()
+      expect(checked(host)).toBe('Coding agent')
       expect(host.querySelector('[data-testid="indexnow-agent-prompt"]')?.textContent).toContain(key)
     })
 
@@ -1176,13 +1185,13 @@ describe('indexNow page', () => {
       button(host, 'Change key').click()
       await flush()
       const radios = () => [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')]
-      expect(radios().map(radio => radio.tabIndex)).toEqual([0, -1, -1, -1])
-      radios()[0]!.focus()
-      radios()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }))
-      await nextTick()
-      expect(checked(host)).toBe('Add file yourself')
-      expect(document.activeElement).toBe(radios()[3])
       expect(radios().map(radio => radio.tabIndex)).toEqual([-1, -1, -1, 0])
+      radios()[3]!.focus()
+      radios()[3]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))
+      await nextTick()
+      expect(checked(host)).toBe('Coding agent')
+      expect(document.activeElement).toBe(radios()[0])
+      expect(radios().map(radio => radio.tabIndex)).toEqual([0, -1, -1, -1])
     })
   })
 
@@ -1307,8 +1316,8 @@ describe('indexNow page', () => {
       (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
       await nextTick()
     }
-    expect(radios().map(radio => radio.tabIndex)).toEqual([0, -1, -1, -1])
-    radios()[0]!.focus()
+    expect(radios().map(radio => radio.tabIndex)).toEqual([-1, -1, -1, 0])
+    radios()[3]!.focus()
 
     const visited: string[] = []
     for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'ArrowUp', 'ArrowRight', 'End', 'Home']) {
@@ -1316,7 +1325,7 @@ describe('indexNow page', () => {
       expect(document.activeElement).toBe(checked())
       visited.push(checked().querySelector('.text-sm')!.textContent!.trim())
     }
-    expect(visited).toEqual(['Lovable / Bolt / v0', 'WordPress', 'Lovable / Bolt / v0', 'Coding agent', 'Add file yourself', 'Coding agent', 'Add file yourself', 'Coding agent'])
+    expect(visited).toEqual(['Coding agent', 'Lovable / Bolt / v0', 'Coding agent', 'Add file yourself', 'WordPress', 'Add file yourself', 'Add file yourself', 'Coding agent'])
     expect(radios().map(radio => radio.tabIndex)).toEqual([0, -1, -1, -1])
     await press('ArrowRight')
     expect(radios().map(radio => radio.tabIndex)).toEqual([-1, 0, -1, -1])
@@ -1338,14 +1347,17 @@ describe('indexNow page', () => {
       expect(mark.getAttribute('aria-hidden')).toBe('true')
   })
 
-  it('offers the WordPress platform for any host and keeps the coding agent as the default', async () => {
+  it('offers WordPress and Coding agent for any host and keeps Add file yourself as the default', async () => {
     connectionData.value = { _tag: 'disconnected', host: 'studio-example.de' }
     const host = mount()
     await flush()
-    expect(host.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toContain('Coding agent')
+    expect(host.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toContain('Add file yourself')
     button(host, 'WordPress').click()
     await nextTick()
     expect(host.querySelector('[data-testid="indexnow-wordpress-recipe"]')?.textContent).toContain('official IndexNow plugin')
+    button(host, 'Coding agent').click()
+    await nextTick()
+    expect(host.querySelector('[data-testid="indexnow-agent-prompt"]')).not.toBeNull()
   })
 
   it('keeps the platform the reader chose when the host probe answers later', async () => {

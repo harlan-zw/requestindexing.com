@@ -3,10 +3,10 @@
 // instead of three copies that drift.
 //
 // The flow is nuxtseo.com's URL-driven wizard cut to what this product does.
-// Agent setup leads, as in nuxtseo.com (decided 2026-11-24, COPY.md Agent
-// setup assets). Google Search Console is the only integration, there is no
-// billing and there are no invites, so `plan` and `invite` are gone and `integrations` folds into
-// `connect`. About you follows Agent setup and can be skipped.
+// Connect Google leads first-run setup (reversed from Agent-first on
+// 2026-12-29, MARKETING.md Boundary with gscdump). Google Search Console is
+// the only integration, there is no billing and there are no invites, so
+// `plan` and `invite` are gone and `integrations` folds into `connect`.
 //
 // The steps register on `@nuxtseo/pro-shell`'s Step registry
 // (`app/plugins/onboarding-steps.ts`), and its pure resolver picks the current
@@ -31,12 +31,6 @@ export const ONBOARDING_ENTRY_ROUTE = '/pro/onboarding'
  */
 export const ONBOARDING_ROUTE = '/pro/dashboard/onboarding'
 
-/**
- * Where a new signup lands: Agent setup. A saved page outranks it
- * (`finalize.ts`), and Skip agent setup moves on to About you.
- */
-export const ONBOARDING_AGENT_SETUP_PATH = `${ONBOARDING_ROUTE}?step=agent`
-
 /** Where a finished user lands. */
 export const DASHBOARD_ROUTE = '/pro/dashboard'
 
@@ -57,7 +51,7 @@ export const ONBOARDING_EXEMPT_PREFIXES = [
   ONBOARDING_ROUTE,
 ] as const
 
-export const ONBOARDING_STEPS = ['agent', 'help', 'connect', 'sites', 'sync'] as const
+export const ONBOARDING_STEPS = ['connect', 'sites', 'sync'] as const
 
 export type OnboardingStep = typeof ONBOARDING_STEPS[number]
 
@@ -170,12 +164,8 @@ export const DASHBOARD_CARD_FLOW = 'dashboard-card'
  * on 2026-11-19, after 16 of the 34 signups who never connected left through
  * it onto an empty dashboard and none signed in again.
  *
- * - `agent` (Agent setup) is `Optional`, so resume never lands there. A new
- *   signup opens it by URL (`ONBOARDING_AGENT_SETUP_PATH`). Skip agent setup
- *   goes to About you and keeps progress. Every agent route still passes
- *   Connect Google.
- * - `connect` is `Optional` once a Site exists, so a member of a Team that
- *   already has one is never sent back to it. Before any Site it is
+ * - `connect` is Step 1. It is `Optional` once a Site exists, so a member of a
+ *   Team that already has one is never sent back to it. Before any Site it is
  *   `Pending`, so a fresh account starts on it. It has no skip: its only way
  *   forward is Connect Google Search Console, then Continue.
  * - `sites` needs a Site. Its skip ("Skip and connect it later") shows only
@@ -189,24 +179,6 @@ export const DASHBOARD_CARD_FLOW = 'dashboard-card'
  *   without one is refused.
  */
 export const FIRST_RUN_STEPS: readonly ProShellOnboardingStep[] = [
-  {
-    id: 'agent',
-    flow: FIRST_RUN_FLOW,
-    order: 5,
-    titleKey: 'agent',
-    nav: 'step',
-    state: () => STEP_OPTIONAL,
-    skip: () => true,
-  },
-  {
-    id: 'help',
-    flow: FIRST_RUN_FLOW,
-    order: 7,
-    titleKey: 'help',
-    nav: 'step',
-    state: () => STEP_OPTIONAL,
-    skip: () => true,
-  },
   {
     id: 'connect',
     flow: FIRST_RUN_FLOW,
@@ -304,10 +276,9 @@ export function gscCallbackErrorRedirect(returnTo: string | null | undefined, er
 }
 
 /**
- * Where Connect Google returns after a grant: the step after it. The chosen
- * agent rides along in `?agent=`, so Back from a later step reopens Agent
- * setup with the same choice. An error return keeps it too
- * (`gscCallbackErrorRedirect` rewrites only `step` and `error`).
+ * Where Connect Google returns after a grant: the step after it. If a link or
+ * bookmark carried `?agent=`, preserve it across the Google round trip and any
+ * error return (`gscCallbackErrorRedirect` rewrites only `step` and `error`).
  */
 export function onboardingConnectReturnTo(agent: AgentSetupRoute | null): string {
   const query = new URLSearchParams({ step: 'sites' })

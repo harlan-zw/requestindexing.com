@@ -1,7 +1,7 @@
 ---
 scope: how Request Indexing earns attention and trust: who arrives, who we serve, the change we make, positioning, entry points, permission, channels, the metric, and the review gate
 owns: the marketing strategy. VISION.md owns what may be claimed at all. COPY.md owns the words. GLOSSARY.md owns the names. DESIGN.md owns the look.
-evidence: docs/audits/2026-11-17-customer-evidence.md, docs/audits/2026-11-28-customer-evidence.md
+evidence: docs/audits/2026-11-17-customer-evidence.md, docs/audits/2026-11-28-customer-evidence.md, docs/audits/2026-12-29-customer-evidence.md
 materials: docs/marketing/ (home page plan, channel kit, graded research)
 method: Seth Godin, *This Is Marketing* and *This Is Strategy*, tested against marketing science. Grades: A peer-reviewed or large dataset, B practitioner data, C expert opinion. Sources in docs/marketing/research.md.
 hard-cap: ~230 lines. This file rejects marketing ideas; a section that rejects nothing gets cut.
@@ -63,8 +63,7 @@ A freelancer or small agency can give a client the reason, with its date.
 gscdump owns the engine: sync, the archive, and the MCP server. Request Indexing owns the job, its screens, and its onboarding.
 Site count fails as a boundary. A one-Site owner may ask Claude; an agency may want a screen.
 Request Indexing is the largest source of gscdump accounts. Outside onboarding, a person who asks for an agent goes to gscdump.com.
-**Onboarding leads with Agent setup, decided 2026-11-24.** The evidence in "Who arrives today" stands. The bet: many site owners already use an agent, and finish setup there. Each agent connects to gscdump's MCP server. Claude and ChatGPT reach it through gscdump's own listing and app. Request Indexing gets no listing. Connect Google stays required on every route, with no Skip.
-**Reversal.** If most new accounts in a 30-day window select Skip agent setup, reverse it. If, in the same window, under half of the accounts that choose an agent finish Connect Google, reverse it too. Both readings need the agent choice recorded per signup.
+**Onboarding leads with Connect Google, reversed 2026-12-29.** The 2026-11-24 bet to lead with Agent setup triggered its 30-day reversal gate ([2026-12-29 evidence](docs/audits/2026-12-29-customer-evidence.md)): 58.8% of explicit Step 1 choosers skipped (10 of 17 in 30 days; 70%, 7 of 10, since Dec 10), and downstream MCP and CLI usage stayed at 0 across 178 linked accounts (0 `cli_sessions`, 0 `mcp_grant_generations`, 0 `partner_issued_user_api_keys`). Onboarding starts at Connect Google, then Connect Sites and the First Site report. Agent setup stays on the Developers page inside the dashboard, connecting to gscdump's shared MCP server. Request Indexing gets no listing. Connect Google stays required, with no Skip.
 
 ## The change we seek to make
 
@@ -232,7 +231,6 @@ Product surfaces follow the registers in COPY.md. Every claim names its number o
 
 Resolve one, fold it in above, then delete it here.
 
-1. **Agent-first onboarding reversal gate.** `agent_setup_selected` and `agent_setup_skipped` now record in `pro_events` and `/admin/funnel`. Evaluate after 30 days against the reversal rule above.
-2. **IndexNow verification drop.** 6 of 7 Request Indexing accounts that started IndexNow never verified (4 failed with `key-file-unavailable`), and 0 enabled automatic sending. Inspect where key-file setup stalls.
-3. **The paid tier for operators.** What it costs, and when. Marketing quotes no price until one exists.
-4. **About you role labels.** Add `Site or business owner` alongside `Solo developer` across `@nuxtseo/design-system`, `gscdump.com`, `requestindexing.com`, and `nuxtseo.com` together.
+1. **IndexNow verification drop.** 6 of 7 Request Indexing accounts that started IndexNow never verified (4 failed with `key-file-unavailable`), and 0 enabled automatic sending. Inspect where key-file setup stalls.
+2. **The paid tier for operators.** What it costs, and when. Marketing quotes no price until one exists.
+3. **About you role labels.** Add `Site or business owner` alongside `Solo developer` across `@nuxtseo/design-system`, `gscdump.com`, `requestindexing.com`, and `nuxtseo.com` together.

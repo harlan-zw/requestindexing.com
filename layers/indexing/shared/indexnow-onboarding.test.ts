@@ -221,12 +221,13 @@ describe('resolveIndexNowSetupMethod', () => {
   it('preselects the chat builder for Lovable, Bolt, and v0 hosts', () => {
     expect(resolveIndexNowSetupMethod({ host: 'studio-example.lovable.app', hint: null })).toBe('chat-builder')
     expect(resolveIndexNowSetupMethod({ host: 'studio-example.bolt.host', hint: null })).toBe('chat-builder')
+    expect(resolveIndexNowSetupMethod({ host: 'studio-example.v0.dev', hint: null })).toBe('chat-builder')
   })
 
-  it('falls back to the coding agent for any other host, or no host yet', () => {
-    expect(resolveIndexNowSetupMethod({ host: 'studio-example.de', hint: null })).toBe('agent')
-    expect(resolveIndexNowSetupMethod({ host: 'studio-example.de', hint: { _tag: 'unsupported', platform: 'wix' } })).toBe('agent')
-    expect(resolveIndexNowSetupMethod({ host: null, hint: null })).toBe('agent')
+  it('falls back to manual file setup for any other host, or no host yet', () => {
+    expect(resolveIndexNowSetupMethod({ host: 'studio-example.de', hint: null })).toBe('manual')
+    expect(resolveIndexNowSetupMethod({ host: 'studio-example.de', hint: { _tag: 'unsupported', platform: 'wix' } })).toBe('manual')
+    expect(resolveIndexNowSetupMethod({ host: null, hint: null })).toBe('manual')
   })
 })
 

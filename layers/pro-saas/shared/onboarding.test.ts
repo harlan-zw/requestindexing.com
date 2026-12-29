@@ -159,23 +159,24 @@ describe('first-run steps', () => {
     expect(resolution.back).toBe('sites')
   })
 
-  it('goes from Agent setup through optional About you to Connect Google', () => {
-    const resolution = current({ gsc: NOT_CONNECTED, hasSites: false }, 'agent')
-    expect(resolution.index).toBe(0)
-    expect(resolution.back).toBeNull()
-    expect(resolution.skip).toEqual({ _tag: 'Go', step: 'help' })
-    expect(resolution.next).toEqual({ _tag: 'Go', step: 'help' })
-    expect(current({ gsc: NOT_CONNECTED, hasSites: false }, 'help').skip).toEqual({ _tag: 'Go', step: 'connect' })
+  it('starts at Connect Google with no prior step, then moves through Sites to Finish setup', () => {
+    const connect = current({ gsc: NOT_CONNECTED, hasSites: false })
+    expect(connect.current.id).toBe('connect')
+    expect(connect.index).toBe(0)
+    expect(connect.back).toBeNull()
+    expect(connect.next).toEqual({ _tag: 'Go', step: 'sites' })
+
+    const sites = current({ gsc: CONNECTED, hasSites: false })
+    expect(sites.current.id).toBe('sites')
+    expect(sites.index).toBe(1)
+    expect(sites.back).toBe('connect')
+    expect(sites.next).toEqual({ _tag: 'Go', step: 'sync' })
   })
 
-  it('never resumes at Agent setup', () => {
-    // Agent setup is an offer. A bare URL resumes at the first owed step.
-    expect(current({ gsc: NOT_CONNECTED, hasSites: false }).current.id).toBe('connect')
-    expect(current({ gsc: CONNECTED, hasSites: false }).current.id).toBe('sites')
-  })
-
-  it('goes back to About you from Connect Google', () => {
-    expect(current({ gsc: NOT_CONNECTED, hasSites: false }, 'connect').back).toBe('help')
+  it.each(['agent', 'help'] as const)('falls back cleanly to the active step when a bookmark requests removed %s step', (removedStep) => {
+    expect(current({ gsc: NOT_CONNECTED, hasSites: false }, removedStep).current.id).toBe('connect')
+    expect(current({ gsc: CONNECTED, hasSites: false }, removedStep).current.id).toBe('sites')
+    expect(current({ gsc: CONNECTED, hasSites: true }, removedStep).current.id).toBe('sync')
   })
 
   it('shows a requested step as asked, even one the user already finished', () => {
@@ -204,13 +205,14 @@ describe('dashboard card steps', () => {
 
 describe('parseOnboardingStep', () => {
   it('accepts every declared step', () => {
-    expect(parseOnboardingStep('agent')).toBe('agent')
     expect(parseOnboardingStep('connect')).toBe('connect')
     expect(parseOnboardingStep('sites')).toBe('sites')
     expect(parseOnboardingStep('sync')).toBe('sync')
   })
 
-  it('rejects anything else', () => {
+  it('rejects removed and unknown steps', () => {
+    expect(parseOnboardingStep('agent')).toBeNull()
+    expect(parseOnboardingStep('help')).toBeNull()
     expect(parseOnboardingStep('plan')).toBeNull()
     expect(parseOnboardingStep('')).toBeNull()
     expect(parseOnboardingStep(undefined)).toBeNull()

@@ -8,7 +8,7 @@ export const GSC_CONNECT_COPY = {
   signupHeading: 'Create your Request Indexing account',
   signupExampleHeading: 'What you can check',
   signupOpening: 'Opening Request Indexing…',
-  signupAccess: 'After About you, connect Search Console with read-only access.',
+  signupAccess: 'After sign-in, connect Search Console with read-only access.',
   signupDescription: 'See which pages Google indexed and why others are missing. Start free.',
   /** COPY.md "Search Console read access". The saved-page setup uses it too. */
   readAccess: 'Setup asks for read-only Search Console access. If an action needs more access, we ask then.',

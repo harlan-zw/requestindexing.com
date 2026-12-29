@@ -26,14 +26,15 @@ import {
 import { ONBOARDING_STEP_GUIDES } from '#layers/pro-saas/shared/onboarding-step-guide'
 import { PAGE_TASK_ROUTE } from '#layers/pro-saas/shared/page-task'
 
-// First-run setup keeps the step in the URL. Agent setup leads, then About you.
+// First-run setup keeps the step in the URL: Connect Google, Connect Sites,
+// then Finish setup (First Site report).
 //
 // The steps are registered on `@nuxtseo/pro-shell`'s Step registry
 // (`shared/onboarding.ts`), and the shell's flow resolves the current one. The
 // step lives in `?step=` so a Google round trip comes back where it left off,
 // and so does a reload. Nothing is stored: a bare URL resumes from what the
 // user has actually done, which is the only state that survives an abandoned
-// tab. `agent`, `connect` and `sites` draw their own nav from the frame's `controls`;
+// tab. `connect` and `sites` draw their own nav from the frame's `controls`;
 // `sync` uses the frame's, which waits for a Site because finishing without
 // one is refused.
 definePageMeta({
@@ -117,13 +118,10 @@ const flow = useProShellOnboardingFlow({
 const currentStep = computed(() => parseOnboardingStep(flow.current.value?.id) ?? 'connect')
 const guideDismissed = ref(false)
 const activeGuide = computed(() => {
-  if (guideDismissed.value || currentStep.value === 'help' || (currentStep.value === 'sync' && !hasSites.value))
+  if (guideDismissed.value || (currentStep.value === 'sync' && !hasSites.value))
     return null
   return { name: currentStep.value, guide: ONBOARDING_STEP_GUIDES[currentStep.value] }
 })
-// Agent setup has its own exit, Skip agent setup, so the exit question
-// shows on the web steps only.
-const feedbackStep = computed(() => currentStep.value === 'agent' || currentStep.value === 'help' ? null : currentStep.value)
 
 // The About you answers shape the last step's handoff. About you saves each
 // answer by POST and leaves this read as it was, so arriving on the last step
@@ -135,42 +133,10 @@ watch(currentStep, (step) => {
     void answersRead.refresh()
 })
 
-// Agent setup keeps the chosen agent in `?agent=`. Step moves keep every
-// other query key, and the Google return carries it, so Back reopens Agent
-// setup with the same choice.
-const agent = ref(parseAgentSetupRoute(route.query.agent))
+// Preserve a bookmarked `?agent=` query across Connect Google so the final
+// step can still hand off to `/pro/dashboard/developers?agent=...`.
+const agent = computed(() => parseAgentSetupRoute(route.query.agent))
 const chosenAgent = computed(() => AGENT_SETUP_OPTIONS.find(option => option.route === agent.value))
-watch(agent, (value) => {
-  if (value && route.query.agent !== value)
-    void navigateTo({ query: { ...route.query, agent: value } }, { replace: true })
-})
-watch(() => route.query.agent, (value) => {
-  const parsed = parseAgentSetupRoute(value)
-  if (parsed)
-    agent.value = parsed
-})
-
-function recordAgentObservation(body: { type: 'agent_setup_skipped' } | { type: 'agent_setup_selected', agent: AgentSetupRoute }) {
-  // Best-effort onboarding choice telemetry; must never block wizard navigation.
-  void getAppFetch()('/api/pro/onboarding/observation', { method: 'POST', body }).catch(() => {})
-}
-
-async function handleAgentSkip(skip: () => void) {
-  recordAgentObservation({ type: 'agent_setup_skipped' })
-  if (route.query.agent) {
-    const query = { ...route.query }
-    delete query.agent
-    agent.value = null
-    await navigateTo({ query }, { replace: true })
-  }
-  skip()
-}
-
-function handleAgentNext(next: () => void) {
-  if (agent.value)
-    recordAgentObservation({ type: 'agent_setup_selected', agent: agent.value })
-  next()
-}
 
 const returnToSites = computed(() => onboardingConnectReturnTo(agent.value))
 // Read-only, as nuxtseo.com's setup asks: every setup step works with it, and
@@ -193,20 +159,6 @@ useSeoMeta({ title: 'Set up Request Indexing' })
     :next-disabled="currentStep === 'sync' && !hasSites"
     :next-loading="finishing"
   >
-    <template #step-agent="{ step, controls }">
-      <ProOnboardingAgentStep
-        v-model:agent="agent"
-        :title="step.copy.title"
-        :description="step.copy.description"
-        @skip="handleAgentSkip(controls.skip)"
-        @next="handleAgentNext(controls.next)"
-      />
-    </template>
-
-    <template #step-help="{ controls }">
-      <ProOnboardingAnswers @back="controls.back()" @continue="controls.next()" />
-    </template>
-
     <template #step-connect="{ step, controls }">
       <div class="space-y-5">
         <UiAuthHeading size="md" :title="step.copy.title" :description="step.copy.description" />
@@ -264,14 +216,11 @@ useSeoMeta({ title: 'Set up Request Indexing' })
       <!-- One way forward: before a grant the Connect button drives the
            advance, so the footer is empty; after, it offers Continue. There
            is no skip (COPY.md, Connect Google assets). A member of a Team
-           that already has a Site may continue without a grant. Back
-           reopens About you. -->
+           that already has a Site may continue without a grant. -->
       <UiWizardNav
-        can-back
         :divider="false"
         :show-next="gscConnected || hasSites"
         :next-label="frameCopy.next"
-        @back="controls.back()"
         @next="controls.next()"
       />
     </template>
@@ -336,7 +285,7 @@ useSeoMeta({ title: 'Set up Request Indexing' })
     </template>
 
     <template #after>
-      <ProSetupExitFeedback v-if="feedbackStep" :step="feedbackStep" />
+      <ProSetupExitFeedback :step="currentStep" />
     </template>
 
     <!-- Native 2-column grid from `lg` (1024px) via ProShellOnboardingFrame's `#aside`
