@@ -26,6 +26,7 @@ import { detectCrossHostSitemapTarget, formatSitemapError } from '#layers/indexi
 import { formatSitemapChangePath } from '#layers/indexing/shared/url-display'
 import ProDateRangePicker from '#layers/pro-gsc/app/components/pro/ProDateRangePicker.vue'
 import ProGscdumpEjectMenu from '#layers/pro-gsc/app/components/pro/ProGscdumpEjectMenu.vue'
+import ProSiteSourceHealthBanner from '#layers/pro-gsc/app/components/pro/ProSiteSourceHealthBanner.vue'
 import { parseGscdumpError } from '#layers/pro-gsc/app/composables/_gscdump-error'
 import { periodToDateRange } from '#layers/pro-gsc/app/composables/useGscPeriod'
 import {
@@ -43,7 +44,7 @@ definePageMeta({
   icon: 'i-lucide-map',
 })
 
-const { siteId, gscdumpSiteId, site, refreshSite, isRefused: siteIsRefused, isAwaitingLink: siteIsAwaitingLink, isLifecycleSettled, gscData, gscError, gscStatusError, refreshGscStatus } = useSite('Sitemaps')
+const { siteId, gscdumpSiteId, site, refreshSite, isRefused: siteIsRefused, isAwaitingLink: siteIsAwaitingLink, isLifecycleSettled, hold, gscData, gscError, gscStatusError, refreshGscStatus } = useSite('Sitemaps')
 const isRefused = computed(() => Boolean(siteIsRefused?.value || (!gscdumpSiteId.value && site.value?.syncStatus === 'refused')))
 const isAwaitingLink = computed(() => Boolean(siteIsAwaitingLink?.value && !isRefused.value && !gscdumpSiteId.value))
 const route = useRoute()
@@ -579,6 +580,22 @@ const isConnected = computed(() => Boolean(gscdumpSiteId.value))
       the page opens blank. This wrapper gives the route a real single root.
     -->
     <ProPageZone tier="primary" first>
+      <ProSiteSourceHealthBanner
+        source="sitemaps"
+        :site-id="siteId"
+        :site="site"
+        :gscdump-site-id="gscdumpSiteId ?? null"
+        :gsc-data="gscData"
+        :gsc-status-error="Boolean(gscStatusError)"
+        :is-lifecycle-settled="Boolean(isLifecycleSettled)"
+        :hold="hold ?? null"
+        :return-to="route.path"
+        :cross-host-sitemaps="crossHostTarget ? { siteHost: registeredSiteHost ?? '', targetHost: crossHostTarget.targetHost } : null"
+        :suppress="['unlinked', 'sync_failed', 'cross_host', 'empty', 'waiting', 'read_failed']"
+        :pending="retryingSitemaps"
+        class="mb-6"
+        @refresh="retrySitemaps"
+      />
       <UiAlert
         v-if="publicationNotice"
         :status="publicationNotice.status"

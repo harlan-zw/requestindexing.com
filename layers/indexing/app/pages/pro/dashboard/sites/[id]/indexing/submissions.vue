@@ -8,6 +8,7 @@ import { resolveSitemapEmptyState } from '#layers/indexing/app/utils/sitemap-emp
 import { assessSubmissionPreviewRisk } from '#layers/indexing/shared/submission-preview-risk'
 import { SUBMISSIONS_COPY } from '#layers/indexing/shared/submissions-copy'
 import { expandProSiteRoute, proSiteFeatureManifest } from '#layers/pro-features/shared/manifest'
+import ProSiteSourceHealthBanner from '#layers/pro-gsc/app/components/pro/ProSiteSourceHealthBanner.vue'
 import { useProGscdumpSitemapSubmission } from '#layers/pro-gsc/app/composables/useProGscdump'
 
 definePageMeta({
@@ -20,7 +21,7 @@ definePageMeta({
 // what each engine's receipt says, and what Google reported afterwards. The
 // two channel pages below hold the actions. Each URL's own timeline is on the
 // URLs page, in the URL's detail.
-const { siteId, siteName, gscdumpSiteId, site } = useSite('Submissions')
+const { siteId, siteName, gscdumpSiteId, site, hold, gscData, gscStatusError, isLifecycleSettled, refreshGscStatus } = useSite('Submissions')
 const teamSiteUrls = useTeamSiteUrls(() => site.value?.teamId)
 const engineId = computed(() => gscdumpSiteId.value ?? undefined)
 const { isAdmin } = useCaller()
@@ -63,6 +64,30 @@ async function onAutomaticChanged(connection: GscdumpV1OperationResponse<'partne
   await refreshSubmissionWindow()
 }
 
+const indexNowHealth = computed(() => {
+  if (indexNowConnection.error.value)
+    return { status: 'error' as const }
+  const connection = indexNowConnection.data.value
+  if (!connection)
+    return { status: 'loading' as const }
+  return {
+    status: 'loaded' as const,
+    connectionTag: connection._tag,
+    verifiedAt: connection._tag === 'connected' ? connection.verifiedAt : null,
+    keyLocation: connection._tag === 'disconnected' ? null : connection.keyLocation,
+    automaticSendingOn: connection._tag === 'connected' && connection.automaticSending._tag === 'on',
+    automaticSendingSince: connection._tag === 'connected' && connection.automaticSending._tag === 'on' ? connection.automaticSending.since : null,
+    hasLastAutomaticCheck: connection._tag === 'connected' && connection.automaticSending._tag === 'on' && connection.automaticSending.lastCheck !== null,
+  }
+})
+
+const submissionsReturnTo = computed(() => `/pro/dashboard/sites/${siteId.value}/indexing/submissions`)
+
+function refreshSourceHealth() {
+  void refreshGscStatus?.()
+  void indexNowConnection.refresh()
+}
+
 const sitemapState = computed(() => resolveSitemapEmptyState({
   submission: sitemapSubmission.data.value ?? null,
   result: null,
@@ -76,6 +101,21 @@ const sitemapState = computed(() => resolveSitemapEmptyState({
 <template>
   <ProPageStates>
     <ProPageZone tier="primary" first>
+      <ProSiteSourceHealthBanner
+        source="indexnow"
+        :site-id="siteId"
+        :site="site"
+        :gscdump-site-id="gscdumpSiteId ?? null"
+        :gsc-data="gscData ?? null"
+        :gsc-status-error="Boolean(gscStatusError)"
+        :is-lifecycle-settled="isLifecycleSettled ?? true"
+        :hold="hold ?? null"
+        :index-now="indexNowHealth"
+        :return-to="submissionsReturnTo"
+        :suppress="['unlinked', 'empty', 'waiting', 'read_failed']"
+        class="mb-6"
+        @refresh="refreshSourceHealth"
+      />
       <UiCard v-if="!engineId" size="lg">
         <p class="text-base text-muted">
           {{ SUBMISSIONS_COPY.missingSite }}
