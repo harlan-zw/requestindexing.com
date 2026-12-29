@@ -119,7 +119,7 @@ export function siteAuthFailedEmail(input: {
     const { title, description } = SITE_ACCESS_LOSS_COPY[input.loss]
     return {
       subject: `${title} for ${input.siteLabel}`,
-      textBody: `${input.siteLabel}\n\n${description}\n\nIntegrations\n${input.integrationsUrl}\n\nRequest Indexing\n`,
+      textBody: `${input.siteLabel}\n\n${description}\n\nOn Integrations, select Manage Sites. Open the affected Site and select Check again.\n${input.integrationsUrl}\n\nRequest Indexing\n`,
     }
   }
 

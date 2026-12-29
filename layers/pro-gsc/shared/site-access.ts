@@ -50,11 +50,11 @@ export const SITE_ACCESS_COPY = {
 export const SITE_ACCESS_LOSS_COPY = {
   property_unverified: {
     title: 'Search Console property not verified',
-    description: 'Your Google account is no longer a verified owner of this property, so data collection stopped. Verify the property in Search Console, or ask an owner for access. Then check again.',
+    description: 'Your Google account is no longer a verified owner of this property, so data collection stopped. Verify the property in Search Console, or ask an owner for access.',
   },
   permission_lost: {
     title: 'Search Console access lost',
-    description: 'Your Google account no longer has access to this property, so data collection stopped. Restore access in Search Console, or reconnect Google. Then check again.',
+    description: 'Your Google account no longer has access to this property, so data collection stopped. Restore access in Search Console, or reconnect Google.',
   },
 } as const
 
@@ -83,9 +83,11 @@ export function siteAccessPrompt(input: SiteAccessPromptInput): SiteAccessPrompt
   const consoleUrl = input.gscProperty
     ? gscConsoleUrl({ siteLabel: input.gscProperty, resource: 'performance' })
     : SEARCH_CONSOLE_HOME
+  const { title, description } = SITE_ACCESS_LOSS_COPY[input.loss]
   return {
     loss: input.loss,
-    ...SITE_ACCESS_LOSS_COPY[input.loss],
+    title,
+    description: `${description} Then check again.`,
     reconnectHref: input.loss === 'permission_lost' ? gscReconnectHref(input.returnTo) : null,
     consoleUrl,
   }

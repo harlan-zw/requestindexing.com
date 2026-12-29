@@ -148,6 +148,17 @@ describe('gscConnectionLostEmail', () => {
 })
 
 describe('siteAuthFailedEmail and helpers', () => {
+  it.each(['property_unverified', 'permission_lost'] as const)('guides readers from Integrations to the Site check for %s', (loss) => {
+    const email = siteAuthFailedEmail({
+      siteLabel: 'alpha.example',
+      loss,
+      integrationsUrl: 'https://requestindexing.com/pro/dashboard/integrations',
+    })
+
+    expect(email.textBody).toContain('On Integrations, select Manage Sites. Open the affected Site and select Check again.')
+    expect(email.textBody).not.toContain('Then check again.')
+  })
+
   it('keeps the generic property notice when the cause is unknown', () => {
     const email = siteAuthFailedEmail({
       siteLabel: 'alpha.example',
@@ -156,6 +167,7 @@ describe('siteAuthFailedEmail and helpers', () => {
     })
 
     expect(email.subject).toBe('Search Console access lost for alpha.example')
+    expect(email.textBody).not.toContain('Manage Sites')
     expect(email.textBody).toContain('alpha.example')
     expect(email.textBody).toContain('https://requestindexing.com/pro/dashboard/integrations')
   })
