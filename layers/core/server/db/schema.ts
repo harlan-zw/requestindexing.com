@@ -2,6 +2,13 @@ import type { GscdumpSiteRegistration } from '@gscdump/contracts'
 import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import type { RequiredNonNullable } from '~~/layers/core/app/types/util'
 import type { GoogleOAuthUser } from '~~/layers/core/server/app/utils/auth'
+import type {
+  AlertDeliveryOutboxPayload,
+  AlertRuleChannels,
+  IndexingAlertKind,
+  IndexingAlertPresetId,
+} from '~~/layers/indexing/shared/alert-triggers'
+import type { IndexingDigestPayload } from '~~/layers/indexing/shared/digest-types'
 import { relations, sql } from 'drizzle-orm'
 import { index, integer, primaryKey, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { customAlphabet } from 'nanoid'
@@ -860,3 +867,148 @@ export const bingBrowserConsents = sqliteTable('bing_browser_consents', {
   verifier: text('verifier').notNull(),
   expiresAt: integer('expires_at').notNull(),
 }, t => [index('bing_browser_consents_expires_at_idx').on(t.expiresAt)])
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Outbound notification delivery ledger, indexing alerts, and shareable digests
+// Ported from nuxtseo.com (`modules/notifications` + `layers/pro/alerts`) and
+// narrowed strictly to indexing, sitemaps, and submissions per VISION.md.
+// ─────────────────────────────────────────────────────────────────────────────
+
+const alertPublicId = customAlphabet(alphabet, 8)
+const digestPublicId = customAlphabet(alphabet, 8)
+
+export type NotificationDeliveryChannel = 'email' | 'discord' | 'slack' | 'webhook'
+export type NotificationDeliveryStatus = 'pending' | 'sent' | 'failed' | 'skipped'
+
+export const notificationDeliveries = sqliteTable('notification_deliveries', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  dedupeKey: text('dedupe_key').notNull().$defaultFn(() => crypto.randomUUID()),
+  leaseToken: text('lease_token'),
+  leaseExpiresAt: integer('lease_expires_at', { mode: 'timestamp' }),
+  userId: integer('user_id').notNull().references(() => users.userId, { onDelete: 'cascade' }),
+  teamId: integer('team_id').references(() => teams.teamId, { onDelete: 'cascade' }),
+  type: text('type').notNull(),
+  channel: text('channel').$type<NotificationDeliveryChannel>().notNull(),
+  category: text('category').notNull(),
+  recipientKey: text('recipient_key').notNull(),
+  referenceType: text('reference_type'),
+  referenceId: text('reference_id'),
+  status: text('status', { enum: ['pending', 'sent', 'failed', 'skipped'] }).$type<NotificationDeliveryStatus>().notNull().default('pending'),
+  sentAt: integer('sent_at', { mode: 'timestamp' }),
+  error: text('error'),
+  lastErrorCode: text('last_error_code'),
+  externalId: text('external_id'),
+  attempts: integer('attempts').notNull().default(0),
+  metadata: text('metadata', { mode: 'json' }).$type<Record<string, unknown>>(),
+  lastAttemptAt: integer('last_attempt_at', { mode: 'timestamp' }),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
+}, t => [
+  uniqueIndex('notification_deliveries_dedupe_key_unique').on(t.dedupeKey),
+  index('notification_deliveries_burst_idx').on(t.recipientKey, t.channel, t.status, t.createdAt),
+  index('notification_deliveries_reference_idx').on(t.referenceType, t.referenceId),
+])
+
+export const indexingAlertRules = sqliteTable('indexing_alert_rules', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  publicId: text('public_id').notNull().$defaultFn(() => `al_${alertPublicId()}`),
+  teamId: integer('team_id').notNull().references(() => teams.teamId, { onDelete: 'cascade' }),
+  userId: integer('user_id').references(() => users.userId, { onDelete: 'set null' }),
+  siteId: text('site_id').references(() => sites.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  presetId: text('preset_id').$type<IndexingAlertPresetId>().notNull(),
+  kind: text('kind').$type<IndexingAlertKind>().notNull(),
+  params: text('params', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+  channels: text('channels', { mode: 'json' }).$type<AlertRuleChannels>().notNull(),
+  disabled: integer('disabled', { mode: 'boolean' }).notNull().default(false),
+  nextSendAt: integer('next_send_at', { mode: 'timestamp' }),
+  deliveryLeaseToken: text('delivery_lease_token'),
+  deliveryLeaseExpiresAt: integer('delivery_lease_expires_at', { mode: 'timestamp' }),
+  lastEvaluatedAt: integer('last_evaluated_at', { mode: 'timestamp' }),
+  lastSentAt: integer('last_sent_at', { mode: 'timestamp' }),
+  lastFailedAt: integer('last_failed_at', { mode: 'timestamp' }),
+  lastFailureReason: text('last_failure_reason'),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
+  updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
+}, t => [
+  uniqueIndex('indexing_alert_rules_public_id_unique').on(t.publicId),
+  index('indexing_alert_rules_team_idx').on(t.teamId),
+  index('indexing_alert_rules_site_idx').on(t.siteId),
+  index('indexing_alert_rules_due_idx').on(t.nextSendAt).where(sql`${t.disabled} = 0 and ${t.nextSendAt} is not null`),
+])
+
+export type AlertIncidentState = 'claimed' | 'queued' | 'delivering' | 'sent' | 'skipped' | 'failed' | 'undeliverable' | 'resolved'
+
+export const alertIncidents = sqliteTable('alert_incidents', {
+  alertId: text('alert_id').notNull().references(() => indexingAlertRules.id, { onDelete: 'cascade' }),
+  eventKey: text('event_key').notNull(),
+  episodeId: text('episode_id').notNull(),
+  siteId: text('site_id').references(() => sites.id, { onDelete: 'cascade' }),
+  state: text('state', { enum: ['claimed', 'queued', 'delivering', 'sent', 'skipped', 'failed', 'undeliverable', 'resolved'] }).$type<AlertIncidentState>().notNull().default('claimed'),
+  claimToken: text('claim_token'),
+  claimExpiresAt: integer('claim_expires_at', { mode: 'timestamp' }),
+  deliveryToken: text('delivery_token'),
+  deliveryIntent: text('delivery_intent', { mode: 'json' }).$type<AlertDeliveryOutboxPayload>(),
+  openedAt: integer('opened_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
+  lastObservedAt: integer('last_observed_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
+  resolvedAt: integer('resolved_at', { mode: 'timestamp' }),
+  updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
+}, t => [
+  primaryKey({ name: 'alert_incidents_pk', columns: [t.alertId, t.eventKey] }),
+  index('idx_alert_incidents_site_state').on(t.siteId, t.state),
+])
+
+export type AlertOutboxState = 'pending' | 'dispatching' | 'dispatched' | 'cancelled'
+
+export const alertDeliveryOutbox = sqliteTable('alert_delivery_outbox', {
+  alertId: text('alert_id').notNull().references(() => indexingAlertRules.id, { onDelete: 'cascade' }),
+  episodeId: text('episode_id').notNull(),
+  eventKey: text('event_key').notNull(),
+  emailEventKey: text('email_event_key').notNull(),
+  incidentClaimToken: text('incident_claim_token').notNull(),
+  teamId: integer('team_id').notNull().references(() => teams.teamId, { onDelete: 'cascade' }),
+  siteId: text('site_id').references(() => sites.id, { onDelete: 'cascade' }),
+  payload: text('payload', { mode: 'json' }).$type<AlertDeliveryOutboxPayload>().notNull(),
+  state: text('state', { enum: ['pending', 'dispatching', 'dispatched', 'cancelled'] }).$type<AlertOutboxState>().notNull().default('pending'),
+  dispatchToken: text('dispatch_token'),
+  dispatchExpiresAt: integer('dispatch_expires_at', { mode: 'timestamp' }),
+  attempts: integer('attempts').notNull().default(0),
+  lastError: text('last_error'),
+  queuedAt: integer('queued_at', { mode: 'timestamp' }),
+  createdAt: integer('created_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
+  updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
+}, t => [
+  primaryKey({ name: 'alert_delivery_outbox_pk', columns: [t.alertId, t.episodeId] }),
+  index('idx_alert_delivery_outbox_state_expiry').on(t.state, t.dispatchExpiresAt),
+  index('idx_alert_delivery_outbox_team_queued').on(t.teamId, t.queuedAt),
+])
+
+export const indexingDigests = sqliteTable('indexing_digests', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  publicId: text('public_id').notNull().$defaultFn(() => `d_${digestPublicId()}`),
+  teamId: integer('team_id').notNull().references(() => teams.teamId, { onDelete: 'cascade' }),
+  userId: integer('user_id').references(() => users.userId, { onDelete: 'set null' }),
+  siteId: text('site_id').references(() => sites.id, { onDelete: 'set null' }),
+  ruleId: text('rule_id').references(() => indexingAlertRules.id, { onDelete: 'set null' }),
+  period: text('period').notNull(),
+  periodLabel: text('period_label').notNull(),
+  shareToken: text('share_token').notNull().$defaultFn(() => crypto.randomUUID().replace(/-/g, '')),
+  generatedAt: integer('generated_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
+  sentAt: integer('sent_at', { mode: 'timestamp' }),
+  deliveryStatus: text('delivery_status', { enum: ['pending', 'sent', 'failed', 'skipped'] }).notNull().default('pending'),
+  deliveryError: text('delivery_error'),
+  payload: text('payload', { mode: 'json' }).$type<IndexingDigestPayload>().notNull(),
+}, t => [
+  uniqueIndex('indexing_digests_public_id_unique').on(t.publicId),
+  uniqueIndex('indexing_digests_share_token_unique').on(t.shareToken),
+  index('indexing_digests_team_period_idx').on(t.teamId, t.period),
+  uniqueIndex('indexing_digests_rule_period_unique').on(t.ruleId, t.period).where(sql`${t.ruleId} is not null`),
+])
+
+export type NotificationDeliveryRow = typeof notificationDeliveries.$inferSelect
+export type NewNotificationDeliveryRow = typeof notificationDeliveries.$inferInsert
+export type IndexingAlertRuleRow = typeof indexingAlertRules.$inferSelect
+export type NewIndexingAlertRuleRow = typeof indexingAlertRules.$inferInsert
+export type AlertIncidentRow = typeof alertIncidents.$inferSelect
+export type AlertDeliveryOutboxRow = typeof alertDeliveryOutbox.$inferSelect
+export type IndexingDigestRow = typeof indexingDigests.$inferSelect
+export type NewIndexingDigestRow = typeof indexingDigests.$inferInsert

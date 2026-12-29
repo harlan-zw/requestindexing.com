@@ -333,5 +333,13 @@ export function useGscdumpClient(options: GscdumpClientOptions = {}) {
         .catch(err => rethrowV1AsH3(err, options?.signal)),
     getIndexingDiagnostics: (siteId: string, query: IndexingDiagnosticsParams = {}) =>
       client.getSiteIndexingDiagnostics({ params: { siteId }, query }, deadline()).then(response => response.data).catch(rethrowV1AsH3),
+    listIndexingTransitions: (siteId: string, query: { days?: number, limit?: number } = {}) =>
+      client.listSiteIndexingTransitions({ params: { siteId }, query }, deadline()).then(response => response.data).catch(rethrowV1AsH3),
+    listIndexNowSubmissions: (siteId: string, query: { limit?: number, offset?: number } = {}) =>
+      client.listSiteIndexNowSubmissionReceipts({ params: { siteId }, query }, deadline()).then(response => response.data).catch(rethrowV1AsH3),
+    listGoogleSubmissions: (siteId: string, query: { limit?: number, offset?: number } = {}) =>
+      client.listSiteGoogleSubmissionReceipts({ params: { siteId }, query }, deadline()).then(response => response.data).catch(rethrowV1AsH3),
+    getIndexNowConnection: (siteId: string) =>
+      client.getSiteIndexNowConnection({ params: { siteId } }, deadline()).then(response => response.data).catch(rethrowV1AsH3),
   }
 }

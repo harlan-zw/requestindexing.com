@@ -33,5 +33,11 @@ export default defineEventHandler(async (event) => {
   if (!browser)
     return ''
   setResponseHeader(event, 'Content-Type', 'text/html; charset=utf-8')
-  return renderUnsubscribePage({ _tag: 'Done', action, email: parsed.claim.email, token })
+  return renderUnsubscribePage({
+    _tag: 'Done',
+    action,
+    email: parsed.claim.email,
+    category: parsed.claim.category,
+    token,
+  })
 })

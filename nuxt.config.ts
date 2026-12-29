@@ -324,7 +324,7 @@ export default defineNuxtConfig({
         triggers: {
           // Every cron in `scheduledTasks` below must be listed here too, or
           // Cloudflare never fires it.
-          crons: ['0 0 * * *', '30 * * * *', '*/10 * * * *'],
+          crons: ['0 0 * * *', '15 * * * *', '30 * * * *', '*/10 * * * *'],
         },
         vars: {
           NUXT_PUBLIC_BASE_URL: 'https://requestindexing.com',
@@ -347,6 +347,14 @@ export default defineNuxtConfig({
           // sender. A build without the env var deploys it off. The deploy
           // workflow sets it, so production reads its value from there.
           NUXT_ONBOARDING_DRIP_ENABLED: process.env.NUXT_ONBOARDING_DRIP_ENABLED || 'false',
+          // Safe rollout gates (`off | shadow | live`) for indexing alerts and
+          // monthly digests. Default to `off` until an operator flips them.
+          NUXT_NOTIFICATION_ROLLOUT_ALERTS: process.env.NUXT_NOTIFICATION_ROLLOUT_ALERTS || 'off',
+          NUXT_NOTIFICATION_ROLLOUT_REPORTS: process.env.NUXT_NOTIFICATION_ROLLOUT_REPORTS || 'off',
+          NUXT_NOTIFICATION_ROLLOUT_TYPES: process.env.NUXT_NOTIFICATION_ROLLOUT_TYPES || '',
+          NUXT_NOTIFICATION_ROLLOUT_SHADOW_TO: process.env.NUXT_NOTIFICATION_ROLLOUT_SHADOW_TO || '',
+          NUXT_NOTIFICATION_ROLLOUT_LIVE_TO: process.env.NUXT_NOTIFICATION_ROLLOUT_LIVE_TO || '',
+          NUXT_NOTIFICATION_RECIPIENT_DAILY_CAP: process.env.NUXT_NOTIFICATION_RECIPIENT_DAILY_CAP || '8',
         },
         durable_objects: {
           bindings: [
@@ -380,15 +388,17 @@ export default defineNuxtConfig({
     },
     scheduledTasks: {
       // Daily at midnight UTC.
-      '0 0 * * *': ['sync-daily'],
+      '0 0 * * *': ['sync-daily', 'indexing:evaluate-alerts'],
+      // Hourly at :15 UTC for due monthly indexing digests.
+      '15 * * * *': ['indexing:monthly-digest'],
       // Hourly, off the hour so it never shares a tick with the daily sync.
       // Links sites whose property was verified, or whose grant was repaired
       // in gscdump, after the user last connected Google.
       '30 * * * *': ['reconcile-gscdump-onboarding'],
       // Every 10 minutes, as on nuxtseo.com. Sends the due onboarding drip
-      // steps, retries undelivered feedback alerts, and advances pending
-      // coordinated host switches.
-      '*/10 * * * *': ['email:process-drips', 'email:feedback-operator-alerts', 'reconcile-site-host-switches'],
+      // steps, retries undelivered feedback alerts, dispatches indexing alert
+      // outbox rows, and advances pending coordinated host switches.
+      '*/10 * * * *': ['email:process-drips', 'email:feedback-operator-alerts', 'indexing:dispatch-alert-outbox', 'reconcile-site-host-switches'],
     },
     imports: {
       // See the root `imports` block: the design-system layer turns auto-imports
@@ -477,6 +487,17 @@ export default defineNuxtConfig({
     // Gates the onboarding drip: enrolment and the scheduled sender. Off
     // unless NUXT_ONBOARDING_DRIP_ENABLED turns it on.
     onboardingDripEnabled: false,
+    // Notification delivery rollout gates (`off | shadow | live`). Default safely
+    // to `off` until an operator flips them via environment variables.
+    notificationRollout: {
+      alerts: 'off',
+      reports: 'off',
+      lifecycle: 'off',
+    },
+    notificationRolloutTypes: '',
+    notificationRolloutShadowTo: '',
+    notificationRolloutLiveTo: '',
+    notificationRecipientDailyCap: 8,
     key: '', // .env NUXT_KEY
     serviceSigningSecret: '',
     session: {
