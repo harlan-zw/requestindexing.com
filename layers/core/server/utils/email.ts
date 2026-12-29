@@ -11,6 +11,7 @@ export interface OutgoingEmail {
   to: string
   subject: string
   textBody: string
+  htmlBody?: string
   replyTo?: string
   bcc?: string
   /** Extra MIME headers, such as `List-Unsubscribe`. */
@@ -56,6 +57,7 @@ export function createEmailSender(deps: EmailSenderDeps): (message: OutgoingEmai
       to: message.to,
       subject: message.subject,
       text: message.textBody,
+      ...(message.htmlBody ? { html: message.htmlBody } : {}),
       ...(message.replyTo ? { replyTo: message.replyTo } : {}),
       ...(message.bcc ? { bcc: message.bcc } : {}),
       ...(message.headers ? { headers: message.headers } : {}),

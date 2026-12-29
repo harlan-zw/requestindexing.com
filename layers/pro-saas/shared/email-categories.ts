@@ -8,7 +8,7 @@
 // sender reads the block at send time. The category names match nuxtseo.com,
 // where `lifecycle` also holds the onboarding drip.
 
-export const EMAIL_OPTOUT_CATEGORIES = ['lifecycle'] as const
+export const EMAIL_OPTOUT_CATEGORIES = ['lifecycle', 'alerts', 'reports'] as const
 
 export type EmailOptoutCategory = typeof EMAIL_OPTOUT_CATEGORIES[number]
 

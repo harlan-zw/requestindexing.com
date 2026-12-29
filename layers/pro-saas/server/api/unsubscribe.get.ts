@@ -16,5 +16,11 @@ export default defineEventHandler(async (event) => {
     setResponseStatus(event, 400)
     return renderUnsubscribePage({ _tag: 'Invalid' })
   }
-  return renderUnsubscribePage({ _tag: 'Confirm', action: parseUnsubscribeAction(query.action), email: parsed.claim.email, token })
+  return renderUnsubscribePage({
+    _tag: 'Confirm',
+    action: parseUnsubscribeAction(query.action),
+    email: parsed.claim.email,
+    category: parsed.claim.category,
+    token,
+  })
 })

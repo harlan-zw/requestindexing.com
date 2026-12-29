@@ -23,14 +23,19 @@ import { logError } from '~~/shared/logging'
 import { dispatchEvent } from '#domain-events/server'
 import {
   adminEvents,
+  alertDeliveryOutbox,
+  alertIncidents,
   dripEmails,
   failedJobs,
   feedback,
   googleAccounts,
   gscPropertyVerifications,
+  indexingAlertRules,
+  indexingDigests,
   indexingInvestigations,
   jobBatches,
   jobs,
+  notificationDeliveries,
   notifications,
   proEvents,
   sessions,
@@ -194,6 +199,63 @@ export async function deleteUserData(event: H3Event, opts: DeleteUserOptions): P
       table: 'notifications',
       count: () => scalar(db, sql`select count(*) as c from notifications where user_id = ${userId}`),
       run: () => db.delete(notifications).where(eq(notifications.userId, userId)),
+    },
+    {
+      table: 'notification_deliveries',
+      count: () => hasTeams()
+        ? scalar(db, sql`select count(*) as c from notification_deliveries where user_id = ${userId} or team_id in ${teamList()}`)
+        : scalar(db, sql`select count(*) as c from notification_deliveries where user_id = ${userId}`),
+      run: () => hasTeams()
+        ? db.delete(notificationDeliveries).where(or(eq(notificationDeliveries.userId, userId), inArray(notificationDeliveries.teamId, ownedTeamIds)))
+        : db.delete(notificationDeliveries).where(eq(notificationDeliveries.userId, userId)),
+    },
+    {
+      table: 'alert_delivery_outbox',
+      count: () => hasTeams()
+        ? scalar(db, sql`select count(*) as c from alert_delivery_outbox where team_id in ${teamList()}${hasSites() ? sql` or site_id in ${siteList()}` : sql``}`)
+        : (hasSites() ? scalar(db, sql`select count(*) as c from alert_delivery_outbox where site_id in ${siteList()}`) : Promise.resolve(0)),
+      run: () => hasTeams() && hasSites()
+        ? db.delete(alertDeliveryOutbox).where(or(inArray(alertDeliveryOutbox.teamId, ownedTeamIds), inArray(alertDeliveryOutbox.siteId, siteIds)))
+        : (hasTeams()
+            ? db.delete(alertDeliveryOutbox).where(inArray(alertDeliveryOutbox.teamId, ownedTeamIds))
+            : (hasSites() ? db.delete(alertDeliveryOutbox).where(inArray(alertDeliveryOutbox.siteId, siteIds)) : Promise.resolve())),
+    },
+    {
+      table: 'alert_incidents',
+      count: () => hasSites()
+        ? scalar(db, sql`select count(*) as c from alert_incidents where site_id in ${siteList()}`)
+        : Promise.resolve(0),
+      run: () => hasSites()
+        ? db.delete(alertIncidents).where(inArray(alertIncidents.siteId, siteIds))
+        : Promise.resolve(),
+    },
+    {
+      table: 'indexing_digests_user_nullified',
+      count: () => scalar(db, sql`select count(*) as c from indexing_digests where user_id = ${userId}`),
+      run: () => db.update(indexingDigests).set({ userId: null }).where(eq(indexingDigests.userId, userId)),
+    },
+    {
+      table: 'indexing_digests',
+      count: () => hasTeams()
+        ? scalar(db, sql`select count(*) as c from indexing_digests where team_id in ${teamList()}`)
+        : Promise.resolve(0),
+      run: () => hasTeams()
+        ? db.delete(indexingDigests).where(inArray(indexingDigests.teamId, ownedTeamIds))
+        : Promise.resolve(),
+    },
+    {
+      table: 'indexing_alert_rules_user_nullified',
+      count: () => scalar(db, sql`select count(*) as c from indexing_alert_rules where user_id = ${userId}`),
+      run: () => db.update(indexingAlertRules).set({ userId: null }).where(eq(indexingAlertRules.userId, userId)),
+    },
+    {
+      table: 'indexing_alert_rules',
+      count: () => hasTeams()
+        ? scalar(db, sql`select count(*) as c from indexing_alert_rules where team_id in ${teamList()}`)
+        : Promise.resolve(0),
+      run: () => hasTeams()
+        ? db.delete(indexingAlertRules).where(inArray(indexingAlertRules.teamId, ownedTeamIds))
+        : Promise.resolve(),
     },
     {
       // Ends the onboarding drip. `notification_optouts` stays, as on

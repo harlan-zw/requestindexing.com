@@ -38,6 +38,7 @@ export function useProUserMenu(options: { singleSite: MaybeRefOrGetter<boolean> 
       { type: 'separator' },
       { label: 'General', icon: 'settings', to: '/pro/dashboard/team/settings' },
       { label: 'Members', icon: 'users', action: { _tag: 'Route', name: 'teamMembers' } },
+      { label: 'Notifications', icon: 'bell', to: '/pro/dashboard/settings/notifications' },
     ]
     // At one Site the sidebar has no Sites roster and no connect control, so
     // growing to a second Site lives here, as upstream does.

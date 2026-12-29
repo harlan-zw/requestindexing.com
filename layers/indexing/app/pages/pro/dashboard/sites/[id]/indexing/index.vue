@@ -39,6 +39,7 @@ import { SITE_LINK_REFUSED, SITE_NOT_LINKED_LABEL } from '#layers/pro-gsc/shared
 import { siteAccessPrompt } from '#layers/pro-gsc/shared/site-access'
 import { SITES_ROUTE } from '#layers/pro-saas/shared/site-lookup'
 import ProFirstSiteReport from '../../../../../../components/ProFirstSiteReport.vue'
+import SiteIndexingAlertsCard from '../../../../../../internal/components/indexing/SiteIndexingAlertsCard.vue'
 
 definePageMeta({
   proTab: { feature: 'indexing', label: 'Overview', icon: 'i-lucide-layout-dashboard', order: 0 },
@@ -757,6 +758,13 @@ const overviewErrorAction = computed(() => overviewErrorView.value?.actionLabel 
            here, so this is where it meets them. They sit above the data in
            every state, so a Site in its first sync shows them too. -->
       <ProSiteSetupOffers :site-id="siteId" :gscdump-site-id="gscdumpSiteId ?? null" class="mb-6" />
+      <SiteIndexingAlertsCard
+        v-if="gscdumpSiteId && !isNotConnected && !overviewError && !overviewBlockedBy && overviewModel"
+        :site-id="siteId"
+        :site-name="siteName"
+        :can-manage="canManageSites"
+        class="mb-6"
+      />
       <ProFirstSiteReport v-if="gscdumpSiteId && !overviewBlockedBy && !overviewLoading && overviewModel?._tag !== 'diagnosis'" :site-id="siteId" class="mb-6" />
       <div v-if="overviewError && overviewModel" class="mb-6">
         <UiAlert
