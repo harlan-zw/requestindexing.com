@@ -222,6 +222,7 @@ const ejectTarget = computed(() => {
   // Omit handoff when active filters cannot be faithfully expressed in the CLI/MCP target.
   if (
     (filter.value && filter.value !== 'default')
+    || (gscFilters.searchType?.value && gscFilters.searchType.value !== 'web')
     || gscFilters.country?.value
     || gscFilters.device?.value
     || gscFilters.brand?.value

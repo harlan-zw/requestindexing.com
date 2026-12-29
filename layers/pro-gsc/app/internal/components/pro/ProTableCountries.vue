@@ -86,8 +86,16 @@ const dateRange = computed(() => periodToDateRange(period, gscFilters.stableData
 const ejectTarget = computed(() => {
   if (!gscdumpSiteId)
     return null
-  if (q.value || (filter.value && filter.value !== 'default') || gscFilters.country?.value || gscFilters.device?.value || gscFilters.googleSlice?.value)
+  if (
+    q.value
+    || (filter.value && filter.value !== 'default')
+    || (gscFilters.searchType?.value && gscFilters.searchType.value !== 'web')
+    || gscFilters.country?.value
+    || gscFilters.device?.value
+    || gscFilters.googleSlice?.value
+  ) {
     return null
+  }
   return {
     kind: 'search-console-countries' as const,
     siteId: gscdumpSiteId,

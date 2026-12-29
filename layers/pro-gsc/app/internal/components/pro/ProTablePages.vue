@@ -163,8 +163,15 @@ const ejectTarget = computed(() => {
   if (!gscdumpSiteId)
     return null
   // Omit handoff when active filters cannot be faithfully expressed in the CLI/MCP target.
-  if ((filter.value && filter.value !== 'default') || gscFilters.country?.value || gscFilters.device?.value || gscFilters.googleSlice?.value)
+  if (
+    (filter.value && filter.value !== 'default')
+    || (gscFilters.searchType?.value && gscFilters.searchType.value !== 'web')
+    || gscFilters.country?.value
+    || gscFilters.device?.value
+    || gscFilters.googleSlice?.value
+  ) {
     return null
+  }
   if (keywordFilter) {
     if (q.value)
       return null

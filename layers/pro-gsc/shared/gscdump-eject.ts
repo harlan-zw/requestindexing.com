@@ -112,6 +112,12 @@ function composeCli(tokens: readonly string[], flags: ReadonlyArray<CliFlag | nu
   ].join(' ')
 }
 
+const CLI_FILTER_OPERATOR_PREFIX = /^(?:[!~]|re:|contains:|eq:)/
+
+function exactCliFilterValue(value: string): string {
+  return CLI_FILTER_OPERATOR_PREFIX.test(value) ? `eq:${value}` : value
+}
+
 function dateFlags(startDate?: string, endDate?: string): Array<CliFlag | null> {
   const start = clean(startDate)
   const end = clean(endDate)
@@ -192,7 +198,7 @@ export function buildGscdumpCliCommand(target: GscdumpEjectTarget): string | nul
         ...hostedFlags,
         { name: 'dimensions', value: 'query' },
         ...dateFlags(target.startDate, target.endDate),
-        { name: 'page', value: url },
+        { name: 'page', value: exactCliFilterValue(url) },
       ])
     }
     case 'query-details': {
@@ -203,7 +209,7 @@ export function buildGscdumpCliCommand(target: GscdumpEjectTarget): string | nul
         ...hostedFlags,
         { name: 'dimensions', value: 'page' },
         ...dateFlags(target.startDate, target.endDate),
-        { name: 'query', value: query },
+        { name: 'query', value: exactCliFilterValue(query) },
       ])
     }
   }

@@ -25,7 +25,7 @@ const sheet = useEntitySheet()
 const route = useRoute()
 const { siteId, site, gscdumpSiteId } = useSite()
 const { period } = useSitePeriod()
-const { stableData } = useProGscFilters()
+const { stableData, searchType, country, device, googleSlice } = useProGscFilters()
 
 const siteKey = computed(() => readSiteRouteId(route.params) || siteId.value)
 const entity = computed<EntityRef | null>(() => siteKey.value ? sheet.top.value : null)
@@ -54,9 +54,9 @@ const visit = computed(() => {
   if (!ref)
     return null
   if (ref.kind === 'query')
-    return { label: 'Search on Google', icon: 'i-lucide-search', href: `https://www.google.com/search?q=${encodeURIComponent(ref.key)}` }
+    return { label: 'Search on Google', icon: 'search', href: `https://www.google.com/search?q=${encodeURIComponent(ref.key)}` }
   const href = pageVisitUrl(ref.key, site.value?.url)
-  return href ? { label: 'Visit page', icon: 'i-lucide-arrow-up-right', href } : null
+  return href ? { label: 'Visit page', icon: 'arrow-up-right', href } : null
 })
 
 const surface = computed(() => entity.value && siteKey.value ? entitySheetSurfaceRoute(siteKey.value, entity.value) : null)
@@ -73,6 +73,14 @@ const ejectTarget = computed<GscdumpEjectTarget | null>(() => {
       siteId: engineId,
       url: pageEntityUrl(ref.key, site.value?.url),
     }
+  }
+  if (
+    (searchType?.value && searchType.value !== 'web')
+    || country?.value
+    || device?.value
+    || googleSlice?.value
+  ) {
+    return null
   }
   return {
     kind: 'query-details',
@@ -146,7 +154,7 @@ const content = {
           v-if="parent"
           purpose="quiet"
           size="xs"
-          icon="i-lucide-arrow-left"
+          icon="back"
           class="-ml-2 max-w-full min-h-11 sm:min-h-0"
           data-sheet-back
           @click="sheet.pop()"
@@ -197,7 +205,7 @@ const content = {
           :to="surface.to"
           purpose="quiet"
           size="xs"
-          trailing-icon="i-lucide-arrow-right"
+          trailing-icon="next"
           class="ml-auto min-h-11 sm:min-h-0"
           aria-keyshortcuts="o"
           data-sheet-surface

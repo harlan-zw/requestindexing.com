@@ -560,6 +560,7 @@ const lensState = computed(() => {
           <UTextarea
             v-model="draftNote"
             :rows="3"
+            :maxlength="2000"
             placeholder="Add notes on what you checked or changed on this page..."
             aria-label="Tracking notes"
             class="w-full"

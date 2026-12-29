@@ -59,12 +59,18 @@ describe('buildGscdumpCliCommand', () => {
     })).toBe('gscdump query --mode hosted --site s_engine_1 --dimensions country --start 2026-11-01 --end 2026-11-28 --json')
   })
 
-  it('escapes single quotes in values safely', () => {
+  it('escapes single quotes and prefixes operator-like exact query values with eq:', () => {
     expect(buildGscdumpCliCommand({
       kind: 'query-details',
       siteId: 's_engine_1',
       query: 'harlan\'s site',
     })).toBe(`gscdump query --mode hosted --site s_engine_1 --dimensions page --query 'harlan'\\''s site' --json`)
+
+    expect(buildGscdumpCliCommand({
+      kind: 'query-details',
+      siteId: 's_engine_1',
+      query: '!important css',
+    })).toBe(`gscdump query --mode hosted --site s_engine_1 --dimensions page --query 'eq:!important css' --json`)
   })
 
   it('returns null for detail targets missing their entity key', () => {
