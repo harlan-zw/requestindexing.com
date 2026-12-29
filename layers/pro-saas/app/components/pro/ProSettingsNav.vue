@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { UiNavLink } from '@nuxtseo/design-system/app/shared/nav'
 import { INTEGRATIONS_ROUTE } from '#layers/pro-features/app/utils/integrations-pending'
+import { readProFeatureFlags } from '#layers/pro-features/shared/manifest'
 
 const route = useRoute()
 const menuOpen = ref(false)
@@ -8,7 +9,9 @@ watch(() => route.path, () => {
   menuOpen.value = false
 })
 
-const groups: { label: string, navLabel: string, links: UiNavLink[] }[] = [
+const billingEnabled = computed(() => readProFeatureFlags(useRuntimeConfig().public).billing === true)
+
+const groups = computed<{ label: string, navLabel: string, links: UiNavLink[] }[]>(() => [
   {
     label: 'Account',
     navLabel: 'Account settings',
@@ -26,9 +29,12 @@ const groups: { label: string, navLabel: string, links: UiNavLink[] }[] = [
       { label: 'General', to: '/pro/dashboard/team/settings', icon: 'settings' },
       { label: 'Members', to: '/pro/dashboard/team/members', icon: 'users' },
       { label: 'Notifications', to: '/pro/dashboard/settings/notifications', icon: 'bell' },
+      ...(billingEnabled.value
+        ? [{ label: 'Billing', to: '/pro/dashboard/settings/billing', icon: 'credit-card' as const }]
+        : []),
     ],
   },
-]
+])
 </script>
 
 <template>

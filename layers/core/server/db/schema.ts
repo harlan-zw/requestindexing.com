@@ -102,6 +102,10 @@ export const users = sqliteTable('users', {
   onboardingAnswers: text('onboarding_answers', { mode: 'json' }),
   onboardingAnswersClosedAt: integer('onboarding_answers_closed_at', { mode: 'timestamp' }),
 
+  // Request Indexing's own Stripe customer id for paid multi-Site billing.
+  // Created on first Checkout attempt so retries and Portal reuse one customer.
+  stripeCustomerId: text('stripe_customer_id').unique(),
+
   ...timestamps,
 }, t => ({
   // The webhook receiver resolves the engine user by this column on every
@@ -114,11 +118,16 @@ export const users = sqliteTable('users', {
 export const stripeBillingAccounts = sqliteTable('stripe_billing_accounts', {
   id: text('id').primaryKey().notNull().$defaultFn(() => crypto.randomUUID()),
   userId: integer('user_id').notNull().unique().references(() => users.userId, { onDelete: 'cascade' }),
+  teamId: integer('team_id'),
   customerId: text('customer_id').notNull().unique(),
   subscriptionId: text('subscription_id').notNull().unique(),
   stripeStatus: text('stripe_status', { enum: ['incomplete', 'incomplete_expired', 'trialing', 'active', 'past_due', 'canceled', 'unpaid', 'paused'] }),
   stripeCollectionMethod: text('stripe_collection_method', { enum: ['charge_automatically', 'send_invoice'] }),
   stripeCollectionPaused: integer('stripe_collection_paused', { mode: 'boolean' }),
+  billingCycle: text('billing_cycle', { enum: ['monthly', 'annual'] }),
+  siteQuantity: integer('site_quantity'),
+  currentPeriodEnd: integer('current_period_end'),
+  cancelAtPeriodEnd: integer('cancel_at_period_end', { mode: 'boolean' }),
   lastReconciledEventId: text('last_reconciled_event_id'),
   reconciledAt: integer('reconciled_at'),
 })
@@ -130,6 +139,23 @@ export const stripeWebhookReceipts = sqliteTable('stripe_webhook_receipts', {
 }, t => ({
   accountIdx: index('stripe_webhook_receipts_account_idx').on(t.billingAccountId),
 }))
+
+// Stripe webhook inbox (ported from nuxtseo.com). Completed rows dedupe
+// replays; failed rows are immediately retryable, while processing rows carry
+// a lease so a crashed Worker can be recovered without racing a live delivery.
+export const stripeWebhookEvents = sqliteTable('stripe_webhook_events', {
+  eventId: text('event_id').primaryKey().notNull(),
+  eventType: text('event_type').notNull(),
+  status: text('status', { enum: ['processing', 'completed', 'failed'] }).notNull().default('completed'),
+  attempts: integer('attempts').notNull().default(1),
+  processingStartedAt: integer('processing_started_at', { mode: 'timestamp' }),
+  leaseId: text('lease_id'),
+  lastError: text('last_error'),
+  processedAt: integer('processed_at', { mode: 'timestamp' }).notNull(),
+})
+
+export type StripeWebhookEvent = typeof stripeWebhookEvents.$inferSelect
+export type NewStripeWebhookEvent = typeof stripeWebhookEvents.$inferInsert
 
 export const googleOAuthClients = sqliteTable('google_oauth_clients', {
   googleOAuthClientId: integer('google_oauth_client_id').notNull().primaryKey(),

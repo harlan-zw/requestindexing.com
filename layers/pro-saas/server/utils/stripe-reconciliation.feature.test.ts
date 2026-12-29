@@ -5,7 +5,7 @@ import { drizzle } from 'drizzle-orm/d1'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as schema from '~~/layers/core/server/db/schema'
 import { d1Database, migratedSqlite, seedUser } from '~~/tests/utils/pro-database'
-import { reconcileStripeSubscription } from './stripe-reconciliation'
+import { bindAndReconcileCheckoutSubscription, reconcileStripeSubscription } from './stripe-reconciliation'
 
 const delivery: StripeSubscriptionDelivery = {
   eventId: 'evt_first',
@@ -111,6 +111,73 @@ describe('sandbox Stripe reconciliation', () => {
     expect(readStatus()).toBeNull()
     fail = false
     await expect(reconcileStripeSubscription(db, delivery, async () => snapshot)).resolves.toEqual({ _tag: 'Reconciled' })
+  })
+
+  it('binds a completed Checkout subscription and rejects a mismatched customer', async () => {
+    const sqlite = migratedSqlite()
+    openDatabases.push(sqlite)
+    seedUser(sqlite, 2, 'buyer@example.test')
+    const db = d1Database(sqlite)
+
+    const checkoutResult = await bindAndReconcileCheckoutSubscription(
+      db,
+      { eventId: 'evt_checkout_bind', customerId: 'cus_buyer', subscriptionId: 'sub_buyer', userId: 2, teamId: 2 },
+      async () => ({
+        customerId: 'cus_buyer',
+        subscriptionId: 'sub_buyer',
+        status: 'active',
+        collectionMethod: 'charge_automatically',
+        collectionPaused: false,
+        live: false,
+        billingCycle: 'annual',
+        siteQuantity: 4,
+        currentPeriodEnd: 1_800_000_000,
+        cancelAtPeriodEnd: false,
+      }),
+    )
+    expect(checkoutResult).toEqual({ _tag: 'Reconciled' })
+    expect(sqlite.prepare('SELECT stripe_customer_id FROM users WHERE user_id = 2').get()).toEqual({ stripe_customer_id: 'cus_buyer' })
+    expect(sqlite.prepare('SELECT team_id, billing_cycle, site_quantity, current_period_end FROM stripe_billing_accounts WHERE user_id = 2').get()).toEqual({
+      team_id: 2,
+      billing_cycle: 'annual',
+      site_quantity: 4,
+      current_period_end: 1_800_000_000,
+    })
+
+    const hijack = await bindAndReconcileCheckoutSubscription(
+      db,
+      { eventId: 'evt_checkout_hijack', customerId: 'cus_other', subscriptionId: 'sub_other', userId: 2, teamId: 2 },
+      async () => ({ ...snapshot, customerId: 'cus_other', subscriptionId: 'sub_other' }),
+    )
+    expect(hijack).toEqual({ _tag: 'Mismatch' })
+  })
+
+  it('rejects cross-user customer hijack without mutating users.stripe_customer_id', async () => {
+    const { sqlite, db } = (() => {
+      const s = migratedSqlite()
+      openDatabases.push(s)
+      seedUser(s, 1, 'victim@example.test')
+      seedUser(s, 2, 'attacker@example.test')
+      // Simulate a pre-0036 billing account where users.stripe_customer_id is still NULL.
+      s.prepare('INSERT INTO stripe_billing_accounts (id, user_id, customer_id, subscription_id) VALUES (?, ?, ?, ?)')
+        .run('victim-acct', 1, 'cus_victim', 'sub_victim')
+      return { sqlite: s, db: d1Database(s) }
+    })()
+
+    const retrieve = vi.fn(async () => ({
+      ...snapshot,
+      customerId: 'cus_victim',
+      subscriptionId: 'sub_attacker',
+    }))
+
+    const result = await bindAndReconcileCheckoutSubscription(
+      db,
+      { eventId: 'evt_cross_user', customerId: 'cus_victim', subscriptionId: 'sub_attacker', userId: 2, teamId: 2 },
+      retrieve,
+    )
+    expect(result).toEqual({ _tag: 'Mismatch' })
+    expect(retrieve).not.toHaveBeenCalled()
+    expect(sqlite.prepare('SELECT stripe_customer_id FROM users WHERE user_id = 2').get()).toEqual({ stripe_customer_id: null })
   })
 })
 

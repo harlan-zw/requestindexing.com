@@ -479,8 +479,13 @@ export default defineNuxtConfig({
     checkinToken: '',
     // Sandbox subscription reconciliation only. Payments remain disabled.
     stripeReconciliationEnabled: false,
+    // Gates live Stripe billing (Checkout, Customer Portal, Billing status, and
+    // live webhook binding). Off by default until Stripe price IDs are set.
+    stripeBillingEnabled: false,
     stripeSecretKey: '',
     stripeWebhookSecret: '',
+    stripePriceIdMonthly: '',
+    stripePriceIdAnnual: '',
     // Gates the daily sync fan-out. The Free allowance email always sends.
     // Override with NUXT_NOTIFICATIONS_ENABLED.
     notificationsEnabled: true,
@@ -529,6 +534,7 @@ export default defineNuxtConfig({
       // See layers/pro-features/shared/manifest.ts.
       features: {
         bing: true,
+        billing: false,
       },
     },
     // One OAuth client in a Cloud project that serves only the Indexing API

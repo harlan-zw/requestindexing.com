@@ -9,7 +9,9 @@
 import type { FreeAllowanceView } from '#layers/pro-gsc/shared/free-allowance'
 
 import { getAppFetch } from '~~/layers/core/app/utils/app-fetch'
+import { readProFeatureFlags } from '#layers/pro-features/shared/manifest'
 import { FREE_ALLOWANCE_HEADING, FREE_ALLOWANCE_NONE, FREE_ALLOWANCE_READ_FAILURE, meterRows } from '#layers/pro-gsc/shared/entitlement-copy'
+import { allowanceUpgradeTrigger } from '#layers/pro-saas/shared/billing-pricing'
 
 definePageMeta({
   layout: 'pro-dashboard',
@@ -32,10 +34,27 @@ const allowance = computed<FreeAllowanceView | null>(() => data.value?.allowance
 const meters = computed(() => allowance.value?._tag === 'Metered' ? meterRows(allowance.value.entitlements) : [])
 const failed = computed(() => status.value === 'error' || allowance.value?._tag === 'Unavailable')
 const pending = computed(() => !data.value && status.value !== 'error')
+const billingEnabled = computed(() => readProFeatureFlags(useRuntimeConfig().public).billing === true)
+const upgradeTrigger = computed(() => allowance.value?._tag === 'Metered'
+  ? allowanceUpgradeTrigger(allowance.value.entitlements)
+  : null)
 </script>
 
 <template>
   <div class="max-w-3xl space-y-10">
+    <UiAlert
+      v-if="billingEnabled && upgradeTrigger"
+      :status="upgradeTrigger.level === 'reached' ? 'error' : 'warning'"
+      icon="warning"
+      :title="upgradeTrigger.level === 'reached' ? 'Free allowance reached' : `Free allowance at ${upgradeTrigger.percent}%`"
+      description="Upgrade your Team past the Free allowance to keep indexing operations running across your Sites."
+      data-testid="usage-upgrade-alert"
+    >
+      <template #action>
+        <UButton color="primary" size="sm" label="View billing" to="/pro/dashboard/settings/billing" />
+      </template>
+    </UiAlert>
+
     <section>
       <ProSectionHeader :title="FREE_ALLOWANCE_HEADING" />
       <ProCard>

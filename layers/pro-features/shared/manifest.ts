@@ -24,7 +24,7 @@ import { WEBMASTER_TOOLS, WEBMASTER_TOOLS_TABS } from '@nuxtseo/pro-search/share
  * behind them. The flag reads from `runtimeConfig.public.features` and is off
  * unless `NUXT_PUBLIC_FEATURES_BING=true` is set.
  */
-export type ProFeatureFlag = 'bing'
+export type ProFeatureFlag = 'bing' | 'billing'
 
 /** Static, runtime-neutral definition of one Site nav row. */
 export interface ProSiteFeatureManifestEntry {
@@ -244,7 +244,7 @@ export function expandProSiteRoute(route: string, siteId: string): string {
  */
 export type ProFeatureFlags = Partial<Record<ProFeatureFlag, boolean>>
 
-const PRO_FEATURE_FLAG_NAMES: readonly ProFeatureFlag[] = ['bing']
+const PRO_FEATURE_FLAG_NAMES: readonly ProFeatureFlag[] = ['bing', 'billing']
 
 /**
  * Parse a public runtime config block into feature flags.

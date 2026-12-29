@@ -13,6 +13,7 @@ export type Ability
     | 'manage-sites' // add/remove sites, edit site settings
     | 'write-data' // run scans, edit briefs/keywords/competitors
     | 'read-data'
+    | 'manage-billing' // owner-only: checkout, portal, billing status
     | 'transfer-ownership' // owner-only
     | 'delete-team' // owner-only
 
@@ -22,7 +23,7 @@ const roleAbilities: Record<TeamRole, Ability[]> = {
   viewer: ['read-data'],
 }
 
-const ownerOnly: Ability[] = ['transfer-ownership', 'delete-team']
+const ownerOnly: Ability[] = ['manage-billing', 'transfer-ownership', 'delete-team']
 
 export interface AbilityContext {
   isOwner: boolean

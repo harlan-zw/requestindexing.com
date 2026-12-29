@@ -32,6 +32,9 @@ export function proFleetCommandGroup(flags: ProFeatureFlags = {}): ProShellComma
       { id: 'team-settings', label: 'Team settings', icon: 'settings', to: '/pro/dashboard/team/settings', keywords: ['workspace'] },
       { id: 'members', label: 'Members', icon: 'users', to: '/pro/dashboard/team/members', keywords: ['invite', 'team'] },
       { id: 'notifications', label: 'Notifications', icon: 'bell', to: '/pro/dashboard/settings/notifications', keywords: ['alerts', 'digest', 'summary', 'webhook', 'slack', 'discord'] },
+      ...(flags.billing
+        ? [{ id: 'billing', label: 'Billing', icon: 'credit-card' as const, to: '/pro/dashboard/settings/billing', keywords: ['subscription', 'invoices', 'upgrade', 'stripe'] }]
+        : []),
       { id: 'account', label: 'Account', icon: 'user', to: '/pro/dashboard/account' },
       { id: 'integrations', label: 'Integrations', icon: 'plug', to: '/pro/dashboard/integrations', keywords: ['search console', 'gsc', 'bing', 'reconnect'] },
       { id: 'developers', label: 'Developers', icon: 'terminal', to: '/pro/dashboard/developers', keywords: ['api', 'mcp', 'cli', 'gscdump'] },
