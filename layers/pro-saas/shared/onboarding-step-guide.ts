@@ -24,24 +24,7 @@ export interface OnboardingStepGuide {
   facts: readonly string[]
 }
 
-export const ONBOARDING_STEP_GUIDES: Record<Exclude<OnboardingStep, 'help'>, OnboardingStepGuide> = {
-  // The questions match what the Setup prompt asks the agent to report: how
-  // many URLs have an indexed verdict, and where the rest stopped
-  // (`agent-setup.ts`, SAVED_VERDICTS). gscdump finds its account by Google
-  // account, so the first fact names the account. The step's skip line
-  // already says that agents can wait.
-  agent: {
-    title: 'Why start with an agent',
-    why: 'Ask about your pages in the chat you already use.',
-    questions: [
-      'How many of my pages has Google indexed?',
-      'Which pages did Google leave out, and why?',
-    ],
-    facts: [
-      'Your agent signs in to gscdump, the engine behind Request Indexing. Use the same Google account for both.',
-      'The Setup prompt holds no API key, cookie, or token.',
-    ],
-  },
+export const ONBOARDING_STEP_GUIDES: Record<OnboardingStep, OnboardingStepGuide> = {
   // The consent preview shows the read-only scope and how to remove access,
   // and the rail shows the steps that follow, so the guide states only what
   // Request Indexing changes and the terms.

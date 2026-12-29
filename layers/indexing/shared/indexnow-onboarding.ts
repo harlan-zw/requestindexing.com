@@ -199,15 +199,16 @@ export const INDEXNOW_WORDPRESS_COPY = {
 
 /**
  * The platform the page opens on, from what the host tells us: WordPress the
- * host probe found (with or without an SEO plugin), or a chat builder hostname. Anything else opens
- * on the coding agent. The reader's own choice always wins over this.
+ * host probe found (with or without an SEO plugin), or a chat builder hostname.
+ * Anything else opens on manual file setup (`Add file yourself`). The reader's
+ * own choice always wins over this.
  */
 export function resolveIndexNowSetupMethod(input: { host: string | null | undefined, hint: IndexNowHostHint | null }): IndexNowSetupMethod {
   if (input.hint?._tag === 'wordpress')
     return 'wordpress'
   if (input.host && isChatBuilderHost(input.host))
     return 'chat-builder'
-  return 'agent'
+  return 'manual'
 }
 
 const WORDPRESS_PLUGIN_NAMES: Record<IndexNowWordPressPlugin, string> = {

@@ -44,7 +44,7 @@ the vocabulary of this app: accounts, teams, the site list, and the dashboard.
 | Product updates | notification_optouts, category `lifecycle` | Address 0—1 opt-out per category | product updates |
 | Setup offer | `@nuxtseo/pro-shell` `ProShellSetupOffers`, dashboard home and Site page | Account 0 to 4 open offers on the home, Site 0 to 3 on its page, under "Next steps" | (the card title) |
 | Onboarding Step | `@nuxtseo/pro-shell` Step registry, `FIRST_RUN_STEPS` and `DASHBOARD_CARD_STEPS` | Flow 1 to N steps, one Step state each | step |
-| Agent setup | onboarding, decided 2026-11-24; connects gscdump's MCP server (`GSCDUMP_MCP_URL`) | Onboarding 0 to 1 Agent setup; ends in one agent connection or Skip agent setup | Agent setup |
+| Agent setup | Developers page; connects gscdump's MCP server (`GSCDUMP_MCP_URL`) | Dashboard Developers page section (removed as onboarding Step 1 on 2026-12-29) | Agent setup |
 | Setup prompt | Agent setup and each manual onboarding step | Manual step 0 to 1 Setup prompt; carries no secret | Setup prompt |
 | Coding agent | Claude Code, Codex, Cursor, Copilot, OpenCode, and others | One of four Agent setup choices, beside Claude, ChatGPT, and Gemini | coding agent |
 | Skip agent setup | the Agent setup button | Agent setup 1 to 1 button; opens the web flow and keeps progress | Skip agent setup |
@@ -53,7 +53,7 @@ the vocabulary of this app: accounts, teams, the site list, and the dashboard.
 
 Collisions: the product's submission history and Google's indexing state are different evidence. Never imply one proves the other. When a page shows Google's verdict after a Submission, "afterwards" shows order in time, never cause, and never a timeframe.
 
-Agent setup is one concept in two places: the onboarding step, and the Agent setup section on the Developers page after onboarding. Both render one agent panel, with the same rows, steps, and Setup prompts. Developers adds a Connect action on each row, and the API keys below the panel. Neither place shows a connection status.
+Agent setup lives in the Agent setup section on the Developers page after onboarding (reversed as onboarding Step 1 on 2026-12-29). It renders one agent panel with rows, a Connect action on each row, steps, Setup prompts, and API keys below the panel. No row shows a connection status.
 
 The Google Indexing API and IndexNow are separate channels. The Indexing API notifies Google only. IndexNow notifies Bing and other participating search engines, and Google is not one of them. Never call one channel by the other's name. Never imply that an IndexNow receipt says anything about Google.
 
@@ -236,19 +236,17 @@ Quota and Free allowance are different ceilings. Quota is Google's daily Indexin
 
 ### Onboarding Step
 
-**Is:** one step of a setup flow, registered on `@nuxtseo/pro-shell`'s Step registry: `agent`, `connect`, `sites` and `sync` in the first-run wizard, and `connect-site` and `connect-search-console` on the dashboard card. Its Step state (`Pending`, `Complete`, `Optional`, `Unknown`, `NotApplicable`) comes from this app's data.
+**Is:** one step of a setup flow, registered on `@nuxtseo/pro-shell`'s Step registry: `connect`, `sites` and `sync` in the first-run wizard, and `connect-site` and `connect-search-console` on the dashboard card. Its Step state (`Pending`, `Complete`, `Optional`, `Unknown`, `NotApplicable`) comes from this app's data.
 
 **Use for:** code and docs about setup flows. The reader sees setup, never step ids.
 
 ### Agent setup
 
-**Is:** the onboarding step that leads setup, decided 2026-11-24. The reader picks Claude, ChatGPT, Gemini, or a **Coding agent**, or selects Skip agent setup. Each agent connects to gscdump's MCP server, `https://gscdump.com/mcp`. Claude reaches it through gscdump's Claude listing, ChatGPT through gscdump's ChatGPT app, and Gemini as a custom app added by that URL. Request Indexing has no listing of its own. Every route still passes Connect Google, which has no Skip.
+**Is:** the Agent setup section on the Developers page. The reader picks Claude, ChatGPT, Gemini, or a **Coding agent**. Each agent connects to gscdump's MCP server, `https://gscdump.com/mcp`. Claude reaches it through gscdump's Claude listing, ChatGPT through gscdump's ChatGPT app, and Gemini as a custom app added by that URL. Request Indexing has no listing of its own.
 
-The step is `agent` in `FIRST_RUN_STEPS`. Its Step state is `Optional`, so resume never lands there. A new signup opens it by URL. The chosen agent rides `?agent=` through the Connect Google round trip.
+Agent setup briefly led onboarding starting 2026-11-24 and was reversed on 2026-12-29 after failing its 30-day reversal gate (`MARKETING.md`). Onboarding now starts at Connect Google, then Connect Sites and the First Site report.
 
-One concept, two places, as in gscdump.com and nuxtseo.com. After onboarding, the Developers page holds the same agent panel in its Agent setup section. Settled 2026-11-24.
-
-**Use for:** the onboarding step, its rail label, the Developers section, and docs about them.
+**Use for:** the Developers Agent setup section and docs about it.
 
 **Never:** connect your agent, agent onboarding. Never a Setup offer: those are dashboard cards, and they carry no agent offer.
 

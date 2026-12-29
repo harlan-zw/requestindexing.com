@@ -25,7 +25,7 @@ These exact strings. Do not paraphrase them per page.
 | Site description | See which pages Google indexed, read the reason for the rest, and send updates with IndexNow. | `nuxt.config.ts` site description, which feeds every page's fallback meta description |
 | Landing meta title | Request Google Indexing and See Why Pages Are Not Indexed | `apps/marketing/app/pages/index.vue`; `app.vue` appends ` · Request Indexing` |
 | Landing meta description | Request Google indexing for your pages, then see which URLs Google has indexed, which it has not, and the reason it gives. Free and open source. | the landing page only |
-| Agent link | Use an AI agent: gscdump | public footer, links to gscdump.com/mcp. Outside onboarding, agent users go to gscdump (MARKETING.md, Boundary with gscdump). Agent setup stays in onboarding, and the Developers page stays inside the dashboard |
+| Agent link | Use an AI agent: gscdump | public footer, links to gscdump.com/mcp. Agent users go to gscdump (MARKETING.md, Boundary with gscdump). Agent setup lives on the Developers page inside the dashboard |
 | Listing, one line | See which of your pages Google indexed, and the reason it gives for the rest. Send new and changed pages to Bing and other search engines with IndexNow. | directories, partner pages, and family links on nuxtseo.com and gscdump.com (`docs/marketing/channel-kit.md`, section 6). Never in an agent or MCP directory |
 | Listing, two lines | Request Indexing checks the URLs in your sitemaps with Google's URL Inspection, within your Free allowance. It shows which pages Google indexed, the reason it gives for the rest, and what changed. It also sends new and changed pages to Bing and other search engines with IndexNow, once your key is verified. Free and open source. | directory listings with room for a description, such as AlternativeTo and SaaSHub |
 
@@ -224,7 +224,7 @@ Engine contracts own IndexNow and Submission Receipt terms.
 | WordPress paste action | Paste plugin key. It opens the key field and selects the generated key |
 | WordPress lines | Your WordPress plugin publishes the key file. Paste the plugin key below, then save and verify it. · Key saved. Your plugin publishes the key file, so verify it now. · Your plugin publishes the key file at this URL. Verify it here. · Once your plugin key verifies, Request Indexing turns on automatic sending for sitemap updates. · They replace the key file lines, so WordPress shows no generated key file, download, deploy line, or agent prompt. Save key waits for the plugin key |
 | WordPress key field | Plugin key · Use the key from your IndexNow plugin settings. · Paste the key from your IndexNow plugin to save it. · The disclosure label, the key field help, and the line beside Save key while it waits. WordPress offers no Generate key, and the Change key editor of a verified WordPress Site asks for the plugin key too. In a verified Site's Change key editor, Checking which platform builds this Site… stands beside Save key until the platform check answers, and Generate key and Save key wait |
-| Change key platform choice | Where do you build this Site? with the same platform choices as setup, in a verified Site's Change key editor. It preselects WordPress for a WordPress Site, else Coding agent. WordPress keeps the plugin key lines. Every other platform shows the generated key file and its steps. A platform the reader picks wins over a later platform check and holds through the save |
+| Change key platform choice | Where do you build this Site? with the same platform choices as setup, in a verified Site's Change key editor. It preselects WordPress for a WordPress Site, Lovable / Bolt / v0 for a chat builder hostname, and Add file yourself for every other host. WordPress keeps the plugin key lines. Every other platform shows the generated key file and its steps. A platform the reader picks wins over a later platform check and holds through the save |
 | Key location label | Key location |
 | Save action | Save key |
 | Verify action | Verify key |
@@ -270,7 +270,7 @@ Never say that an engine indexed or crawled a URL that automatic sending sent.
 The page asks for the platform first:
 
 - It opens on WordPress when the host probe finds WordPress: a generator tag, theme or core assets, or a known SEO plugin. When the homepage refuses the probe, WordPress sitemaps also open it: `wp-sitemap.xml`, a sitemap under `/wp-content/`, or the `post-sitemap.xml` and `page-sitemap.xml` pair.
-- It opens on Lovable / Bolt / v0 for a chat builder hostname, and on Coding agent for every other host. A platform the reader chooses wins over the host probe.
+- It opens on Lovable / Bolt / v0 for a chat builder hostname, and on Add file yourself for every other host. A platform the reader chooses wins over the host probe.
 - A found SEO plugin adds its own note above the platforms. WordPress with no known plugin adds no note, because the WordPress steps say what to install.
 - Blogger, Canva, Shopify, Squarespace, Wix, and WordPress.com hosts cannot serve a root key file. They keep their own notice and get no platform choice.
 
@@ -574,12 +574,10 @@ Keep the exact URL and host through sign-in, consent, connection, and recovery.
 
 ## Agent setup assets
 
-Agent setup is the first onboarding step, decided 2026-11-24 (MARKETING.md, Boundary with gscdump).
-`GLOSSARY.md` defines Agent setup, Setup prompt, Coding agent, and Skip agent setup.
+Agent setup lives on the Developers page after onboarding. Step 1 Agent setup was reversed on 2026-12-29 (MARKETING.md, Boundary with gscdump), so onboarding starts at Connect Google.
+`GLOSSARY.md` defines Agent setup, Setup prompt, and Coding agent.
 The reader picks Claude, ChatGPT, Gemini, or a coding agent. Each one connects to gscdump's MCP server.
 Request Indexing has no listing of its own, so no string names one.
-On every route, the first result is the First Site report for the selected Site.
-The step is `agent` in the Onboarding Step words table.
 `layers/pro-gsc/shared/agent-setup.ts` holds these strings and builds each Setup prompt.
 The agents sit as rows in one panel, and the chosen agent opens into numbered steps, as on
 gscdump.com and nuxtseo.com. The choice lines and step titles follow gscdump.com's. This app
@@ -621,7 +619,7 @@ article 17209137. Check both before you change either string.
 | First Site report action | Set up {agent} |
 | Skip action | Skip agent setup, a link with a next icon on the right of the Skip line's bar |
 
-Continue opens About you. The first Site report offers setup for the chosen agent. On Developers, the first setup action is the primary button.
+On Developers, the first setup action is the primary button. If a bookmarked onboarding link carries `?agent=`, the First Site report still offers `Set up {agent}` to open that agent on Developers.
 
 **The step shows no connection status.** gscdump reports no browser sign-in or MCP grant to
 Request Indexing, so the step cannot confirm a connection. Never show "Connected" or "Waiting"
@@ -655,10 +653,9 @@ paper cut to gscdump (`gscdump feedback submit` or the `submit-feedback` tool), 
 
 ## Developers assets
 
-After onboarding, the Developers page shows Agent setup's agent panel, then the API keys
-(`GLOSSARY.md`, Agent setup: one concept, two places). The rows, the steps, and the Setup
-prompts are the Agent setup assets above, verbatim. The guide card beside the panel is the
-Agent setup step guide with its own heading. The lead, the Connect action, and the API keys hint
+After onboarding, the Developers page shows the Agent setup panel, then the API keys
+(`GLOSSARY.md`, Agent setup). The rows, the steps, and the Setup
+prompts are the Agent setup assets above, verbatim. The guide card beside the panel has the heading `Why use an agent`, reason `Ask about your pages in the chat you already use.`, two example questions (`How many of my pages has Google indexed?` and `Which pages did Google leave out, and why?`), and two facts (`Your agent signs in to gscdump, the engine behind Request Indexing. Use the same Google account for both.` and `The Setup prompt holds no API key, cookie, or token.`). The lead, the Connect action, and the API keys hint
 match gscdump.com's Developers page. `layers/pro-saas/shared/developers-copy.ts` holds these
 strings.
 
@@ -725,7 +722,7 @@ So the preview draws that checkbox ticked and marked Required. Show the cue only
 | Access changes | the Search Console access sentence in Truth rules, verbatim. A fact in the Connect Google step guide |
 | Access removal | Remove this access at any time in your Google Account. In the consent preview. "your Google Account" is the link |
 | Access removal action | your Google Account, a link to `https://myaccount.google.com/connections` |
-| Signup access note | After About you, connect Search Console with read-only access. |
+| Signup access note | After sign-in, connect Search Console with read-only access. |
 | Google sign-in retry | Google sign-in did not finish. Try again. |
 | Signup scope missing | Sign in, then connect Search Console during setup. |
 | Connect scope missing | Connect again and tick the Search Console box on Google's screen so we can check your pages. |
@@ -786,7 +783,6 @@ The last step shows its guide only when the Team has a Site.
 
 | Step | Heading | Reason | Artifact | Facts |
 | --- | --- | --- | --- | --- |
-| Agent setup | Why start with an agent | Ask about your pages in the chat you already use. | Two questions: How many of my pages has Google indexed? · Which pages did Google leave out, and why? | Your agent signs in to gscdump, the engine behind Request Indexing. Use the same Google account for both. · The Setup prompt holds no API key, cookie, or token. |
 | Connect Google | Why connect Google | Google reports its verdict for each page in Search Console. | none: the consent preview and the example sit in the step | the Search Console access sentence in Truth rules, verbatim · FAQ 5's answer in Landing page assets, verbatim |
 | Connect Sites | What a Site is | One website, from a verified Search Console property. | Example, the landing page's Example card label, then one row: /pricing · Crawled - currently not indexed (VERIFIED-CLAIMS GSC-API-01) | Request Indexing then inspects the Site's sitemap URLs, within your Free allowance. · You can connect more Sites later from your dashboard. |
 | Finish setup | Saved verdicts come first | The report reads saved Google verdicts first. That read uses no URL Inspections. | none: the First Site report is the step | This report inspects more URLs only when you approve it. · After setup, the Indexing page of each Site lists its saved verdicts. |
@@ -950,8 +946,7 @@ The reader selects Check again.
 
 ## About you
 
-The optional step after Agent setup. Every answer saves when the reader taps it.
-The reader can continue to Connect Google at any time. `layers/pro-saas/shared/onboarding-answers.ts` holds the step strings.
+Removed from the default first-run wizard on 2026-12-29 when onboarding reversed to start at Connect Google. Existing stored Onboarding Answers remain readable in admin reports and on the About you handoff. `layers/pro-saas/shared/onboarding-answers.ts` holds the step strings.
 `@nuxtseo/design-system` holds the shared questions and options, in `app/components/element/onboarding-answers.ts`.
 The goals question and its options are Request Indexing's own, in `layers/pro-saas/shared/onboarding-answers.ts`.
 
@@ -1055,15 +1050,13 @@ The dashboard frame, the command palette, the sidebar back link, the Fleet Sites
 | Setup progress label | Setup progress | Onboarding is called setup |
 
 **The setup offers never lead with agents.** Request Indexing shows the Beta feedback, IndexNow, Bing, Watched
-URLs, and Connect another Site offers. It shows no agent skill, MCP, or API offer. Agent setup in
-onboarding is the one place Request Indexing leads with agents (MARKETING.md, "Not for" and
-"Boundary with gscdump"). The user menu and the command palette still link the Developers page.
+URLs, and Connect another Site offers. It shows no agent skill, MCP, or API offer (MARKETING.md, "Not for" and
+"Boundary with gscdump"). The user menu and the command palette link the Developers page for Agent setup.
 
 Onboarding Step words, under `proShell.copy.onboarding.steps`:
 
 | Step | Rail label | Heading | Description | Action |
 | --- | --- | --- | --- | --- |
-| `agent` | Agent setup | Choose your agent | You confirm each sign-in in your browser. | Continue, secondary, once an agent is chosen. Skip agent setup |
 | `connect` | Connect Google | Connect Google Search Console | See which pages Google indexed and the reasons it gives for pages it left out. | Continue (shell default) |
 | `sites` | Connect Sites | Connect your Sites | Choose the Search Console property for the Site you want to connect. | Continue (shell default) |
 | `sync` | Finish setup | Setup completion assets | Setup completion assets | Go to dashboard |

@@ -4,7 +4,7 @@ import { Socket } from 'node:net'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { migratedSqlite, proDatabase } from '~~/tests/utils/pro-database'
 import { proEvents, userIdentities } from '#layers/pro-saas/server/database'
-import { ONBOARDING_AGENT_SETUP_PATH } from '#layers/pro-saas/shared/onboarding'
+import { ONBOARDING_ROUTE } from '#layers/pro-saas/shared/onboarding'
 import { createPageTask, PAGE_TASK_ROUTE } from '#layers/pro-saas/shared/page-task'
 import { mockRequestEvent } from '../../../../../tests/support/mock-request-event'
 import { signInOrCreate } from './finalize'
@@ -87,8 +87,8 @@ it('keeps pending integrations only when signing back into the same account', as
   expect(h.session.secure.bingPartnerConsent).toBeUndefined()
 })
 
-it('opens Agent setup for a new signup with no saved page', async () => {
-  expect(await login()).toBe('/pro/dashboard/onboarding?step=agent')
+it('opens Connect Google onboarding for a new signup with no saved page', async () => {
+  expect(await login()).toBe(ONBOARDING_ROUTE)
 })
 
 it('preserves authenticated continuation for a returning person', async () => {
@@ -133,7 +133,7 @@ it('keeps sign-in working when optional saved-page telemetry fails', async () =>
 it('never assigns another user the prior account task or accepts an external task redirect', async () => {
   h.session = { secure: { pageTask: task(999) } }
   h.cookies['auth-redirect'] = 'https://evil.test/'
-  expect(await login()).toBe(ONBOARDING_AGENT_SETUP_PATH)
+  expect(await login()).toBe(ONBOARDING_ROUTE)
   expect(h.write).not.toHaveBeenCalled()
   expect(h.session.secure.pageTask).toBeUndefined()
 })

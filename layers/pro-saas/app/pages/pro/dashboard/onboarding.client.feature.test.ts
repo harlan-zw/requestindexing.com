@@ -58,7 +58,6 @@ Object.assign(globalThis, {
 })
 
 const { default: Onboarding } = await import('./onboarding.vue')
-const { default: ProOnboardingAgentStep } = await import('../../../components/pro/ProOnboardingAgentStep.vue')
 const { default: ProGscConsentPreview } = await import('../../../components/pro/ProGscConsentPreview.vue')
 const { default: ProAboutYouHandoff } = await import('../../../components/pro/ProAboutYouHandoff.vue')
 const apps: ReturnType<typeof createApp>[] = []
@@ -72,11 +71,10 @@ async function mount() {
       return () => h(Suspense, null, { default: () => h(Onboarding) })
     },
   })
-  for (const name of ['ProAlert', 'ProGscScopeMissingAlert', 'ProGscConnectReturnAlert', 'ULink', 'UiIcon', 'UAvatar', 'UFormField', 'UiSelect', 'UiStatusBadge', 'UiFavicon', 'ProSiteAddForm', 'ProSetupExample', 'ProSetupExitFeedback', 'ProOnboardingAnswers'])
+  for (const name of ['ProAlert', 'ProGscScopeMissingAlert', 'ProGscConnectReturnAlert', 'ULink', 'UiIcon', 'UAvatar', 'UFormField', 'UiSelect', 'UiStatusBadge', 'UiFavicon', 'ProSiteAddForm', 'ProSetupExample', 'ProSetupExitFeedback'])
     app.component(name, defineComponent({ render: () => null }))
   app.component('UIcon', defineComponent({ props: ['name'], setup: props => () => h('span', { 'data-icon': props.name }) }))
   app.component('UiWizardProgress', defineComponent({ render: () => null }))
-  app.component('ProOnboardingAgentStep', ProOnboardingAgentStep)
   app.component('ProGscConsentPreview', ProGscConsentPreview)
   app.component('ProAboutYouHandoff', ProAboutYouHandoff)
   // Each action reports its purpose, so a test can count the solid buttons.
@@ -99,9 +97,10 @@ async function mount() {
     setup: props => () => h('div', [h('h1', props.title), h('p', props.description)]),
   }))
   app.component('UiWizardNav', defineComponent({
-    props: { nextLabel: String, nextDisabled: Boolean, skipLabel: String, showNext: { type: Boolean, default: true }, nextPurpose: { type: String, default: 'cta' } },
+    props: { canBack: Boolean, nextLabel: String, nextDisabled: Boolean, skipLabel: String, showNext: { type: Boolean, default: true }, nextPurpose: { type: String, default: 'cta' } },
     emits: ['next', 'skip', 'back'],
     setup: (props, { emit }) => () => h('div', [
+      props.canBack ? h('button', { 'data-testid': 'step-back', 'onClick': () => emit('back') }, 'Back') : null,
       props.skipLabel ? h('button', { 'data-testid': 'step-skip', 'onClick': () => emit('skip') }, props.skipLabel) : null,
       props.showNext ? h('button', { 'disabled': props.nextDisabled, 'data-testid': 'step-next', 'data-purpose': props.nextPurpose, 'onClick': () => emit('next') }, props.nextLabel) : null,
     ]),
@@ -153,7 +152,6 @@ it('offers recovery instead of setup success when a bookmarked final step has no
 })
 
 it.each([
-  ['agent', 'Why start with an agent'],
   ['connect', 'Why connect Google'],
   ['sites', 'What a Site is'],
   ['sync', 'Saved verdicts come first'],
@@ -192,6 +190,7 @@ it('offers no Skip on Connect Google, so a new account can only connect', async 
     .toBe('/auth/integrations/gsc/connect?scope=read&returnTo=%2Fpro%2Fdashboard%2Fonboarding%3Fstep%3Dsites')
   expect(connect?.textContent?.trim()).toBe('Connect Google Search Console')
   expect(connect?.querySelector('[data-icon="i-logos-google-icon"]')).not.toBeNull()
+  expect(host.querySelector('[data-testid="step-back"]')).toBeNull()
   expect(host.querySelector('[data-testid="step-skip"]')).toBeNull()
   expect(host.querySelector('[data-testid="step-next"]')).toBeNull()
   route.query = { step: 'sync' }
@@ -263,68 +262,22 @@ it('offers Continue on Connect Google once Google is connected, still with no Sk
   route.query = { step: 'sync' }
 })
 
-it('opens Agent setup with Skip agent setup and no connection status', async () => {
-  route.query = { step: 'agent', agent: 'claude' }
+it.each(['agent', 'help'])('lands directly on Connect Google when a bookmark visits removed step=%s', async (step) => {
+  route.query = { step }
   session.value = { hasSites: false, gscdumpConnected: false }
   const host = await mount()
-  expect(host.textContent).toContain('Choose your agent')
-  expect(host.querySelector('[data-testid="step-skip"]')?.textContent).toBe('Skip agent setup')
-  expect(host.querySelector('[data-agent-route="claude"]')?.getAttribute('aria-pressed')).toBe('true')
-  expect(host.querySelector('a[href="https://claude.ai/directory/gscdump"]')).toBeNull()
-  // Request Indexing cannot read an agent connection, so it claims none.
-  expect(host.textContent).not.toMatch(/connected|waiting/i)
+  expect(host.querySelector('[data-testid="connect-gsc-btn"]')).not.toBeNull()
+  expect(host.querySelector('[data-testid="onboarding-step-agent"]')).toBeNull()
+  expect(host.querySelector('[data-testid="step-back"]')).toBeNull()
   route.query = { step: 'sync' }
 })
 
-it('leads Agent setup with the skip line, and shows Continue only once an agent is chosen', async () => {
-  route.query = { step: 'agent' }
-  session.value = { hasSites: false, gscdumpConnected: false }
-  const host = await mount()
-  expect(host.textContent).toContain('You can set up agents later, and connect more than one.')
-  expect(host.querySelectorAll('[data-testid="step-skip"]')).toHaveLength(1)
-  expect(host.querySelector('[data-testid="step-next"]')).toBeNull()
-  route.query = { step: 'sync' }
-})
-
-it.each(['coding-agent', 'claude', 'chatgpt', 'gemini'])('defers the %s authorization and shows Continue after a choice', async (agent) => {
-  route.query = { step: 'agent', agent }
-  session.value = { hasSites: false, gscdumpConnected: false }
-  const host = await mount()
-  expect(host.querySelector('[data-agent-setup="route"]')).toBeNull()
-  expect(host.querySelector('[data-testid="step-next"]')?.getAttribute('data-purpose')).toBe('cta')
-  route.query = { step: 'sync' }
-})
-
-it('carries the chosen agent through the Connect Google return', async () => {
-  route.query = { step: 'connect', agent: 'coding-agent' }
+it('carries a bookmarked ?agent= choice through the Connect Google return', async () => {
+  route.query = { step: 'agent', agent: 'coding-agent' }
   session.value = { hasSites: false, gscdumpConnected: false }
   const host = await mount()
   expect(host.querySelector('[data-testid="connect-gsc-btn"]')?.getAttribute('href'))
     .toBe('/auth/integrations/gsc/connect?scope=read&returnTo=%2Fpro%2Fdashboard%2Fonboarding%3Fstep%3Dsites%26agent%3Dcoding-agent')
-  route.query = { step: 'sync' }
-})
-
-it('records agent_setup_skipped when Skip agent setup is clicked', async () => {
-  appFetchMock.mockClear()
-  route.query = { step: 'agent' }
-  session.value = { hasSites: false, gscdumpConnected: false }
-  const host = await mount()
-  const skip = host.querySelector<HTMLButtonElement>('[data-testid="step-skip"]')!
-  skip.click()
-  await nextTick()
-  expect(appFetchMock).toHaveBeenCalledWith('/api/pro/onboarding/observation', { method: 'POST', body: { type: 'agent_setup_skipped' } })
-  route.query = { step: 'sync' }
-})
-
-it('records agent_setup_selected with the chosen route when continuing past Agent setup', async () => {
-  appFetchMock.mockClear()
-  route.query = { step: 'agent', agent: 'claude' }
-  session.value = { hasSites: false, gscdumpConnected: false }
-  const host = await mount()
-  const next = host.querySelector<HTMLButtonElement>('[data-testid="step-next"]')!
-  next.click()
-  await nextTick()
-  expect(appFetchMock).toHaveBeenCalledWith('/api/pro/onboarding/observation', { method: 'POST', body: { type: 'agent_setup_selected', agent: 'claude' } })
   route.query = { step: 'sync' }
 })
 

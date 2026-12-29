@@ -9,7 +9,7 @@ import { createUserWithPersonalTeam } from '#layers/pro-saas/server/utils/create
 import { enrolOnboardingDrip } from '#layers/pro-saas/server/utils/drip-sequences'
 import { claimPageTask } from '#layers/pro-saas/server/utils/page-task'
 import { clearSignupAttribution, readSignupAttribution } from '#layers/pro-saas/server/utils/signup-attribution'
-import { ONBOARDING_AGENT_SETUP_PATH } from '#layers/pro-saas/shared/onboarding'
+import { ONBOARDING_ROUTE } from '#layers/pro-saas/shared/onboarding'
 import { PAGE_TASK_ROUTE } from '#layers/pro-saas/shared/page-task'
 import { safeAuthRedirect } from '../../../shared/utils/auth-redirect'
 import { useAuthHooks } from './hooks'
@@ -148,9 +148,8 @@ export async function signInOrCreate({ event, provider, identity }: SignInOrCrea
   if (isNewUser) {
     if (source)
       deleteCookie(event, 'auth-source')
-    // A saved page continues first. Otherwise a new user opens Agent setup.
-    // Skip agent setup moves on to About you.
-    return sendRedirect(event, pageTask ? PAGE_TASK_ROUTE : ONBOARDING_AGENT_SETUP_PATH)
+    // A saved page continues first. Otherwise a new user opens Connect Google.
+    return sendRedirect(event, pageTask ? PAGE_TASK_ROUTE : ONBOARDING_ROUTE)
   }
 
   // Honour stashed deep-link for returning users only.
