@@ -17,13 +17,10 @@ minimumReleaseAgeExclude:
   - '@harlan-zw/nuxt-wide-events@0.2.2'
   - '@harlan-zw/nuxt-dx@0.3.1'
   - '@harlan-zw/nuxt-sentry@0.3.5'
-  - '@gscdump/sdk@8.7.1'
-  - '@gscdump/contracts@8.7.1'
-  - '@gscdump/engine@8.7.1'
-  - '@gscdump/lakehouse@8.7.1'
-  - '@gscdump/analysis@8.7.1'
-  - '@gscdump/engine-gsc-api@8.7.1'
-  - gscdump@8.7.1
+  - '@gscdump/sdk@9.5.0'
+  - '@gscdump/contracts@9.5.0'
+  - '@gscdump/engine@9.5.0'
+  - gscdump@9.5.0
   - '@vitejs/plugin-vue@6.0.9'
   - '@nuxtjs/robots@7.3.1'
   - '@nuxtjs/sitemap@9.4.1'
@@ -38,10 +35,10 @@ minimumReleaseAgeExclude:
   - nuxtseo-shared@6.0.2
   - nuxtseo-devtools-host@1.0.2
   - nuxtseo-layer-devtools@6.0.2
-  - '@nuxtseo/design-system@0.1.46'
-  - '@nuxtseo/pro-shell@0.1.46'
-  - '@nuxtseo/pro-indexing@0.1.46'
-  - '@nuxtseo/pro-search@0.1.46'
+  - '@nuxtseo/design-system@0.3.2'
+  - '@nuxtseo/pro-shell@0.3.2'
+  - '@nuxtseo/pro-indexing@0.3.2'
+  - '@nuxtseo/pro-search@0.3.2'
   - '@nuxt/scripts@2.0.0-beta.17'
   - '@nuxt/nitro-compat@5.0.0-alpha.0'
   - nuxt-ai-ready@3.7.1
@@ -124,7 +121,6 @@ overrides:
 
 patchedDependencies:
   '@nuxt/ui@4.11.2': patches/@nuxt__ui@4.11.2.patch
-  '@nuxtseo/design-system@0.1.46': patches/@nuxtseo__design-system@0.1.46.patch
   nitro@3.0.261211-rc: patches/nitro@3.0.261211-rc.patch
   nuxt-auth-utils@0.6.2: patches/nuxt-auth-utils@0.6.2.patch
   zod@4.6.6: patches/zod@4.6.6.patch
@@ -142,9 +138,9 @@ allowBuilds:
 catalog:
   '@antfu/eslint-config': ^9.5.1
   '@cloudflare/workers-types': ^5.20260929.1
-  '@gscdump/contracts': 8.7.1
-  '@gscdump/engine': 8.7.1
-  '@gscdump/sdk': 8.7.1
+  '@gscdump/contracts': 9.5.0
+  '@gscdump/engine': 9.5.0
+  '@gscdump/sdk': 9.5.0
   '@harlan-zw/comark-content': 0.3.2
   '@harlan-zw/nuxt-checkin': 0.4.3
   '@harlan-zw/nuxt-cloudflare': 0.6.4
@@ -172,10 +168,10 @@ catalog:
   '@nuxt/test-utils': ^4.3.2
   '@nuxt/ui': ^4.11.2
   '@nuxtjs/seo': 6.1.0
-  '@nuxtseo/design-system': ^0.1.46
-  '@nuxtseo/pro-indexing': ^0.1.46
-  '@nuxtseo/pro-search': ^0.1.46
-  '@nuxtseo/pro-shell': ^0.1.46
+  '@nuxtseo/design-system': 0.3.2
+  '@nuxtseo/pro-indexing': 0.3.2
+  '@nuxtseo/pro-search': 0.3.2
+  '@nuxtseo/pro-shell': 0.3.2
   '@sentry/cloudflare': ^11.20.0
   '@sentry/nuxt': ^11.20.0
   '@takumi-rs/core': 2.19.0
@@ -199,7 +195,7 @@ catalog:
   eslint: ^10.11.0
   globby: ^16.2.4
   googlethis: ^1.8.0
-  gscdump: 8.7.1
+  gscdump: 9.5.0
   h3: 2.1.1
   happy-dom: ^20.0.0
   hookable: ^6.1.2

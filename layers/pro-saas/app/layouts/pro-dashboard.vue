@@ -31,6 +31,7 @@ import { useEventListener } from '@vueuse/core'
 import { fetchSites } from '~~/layers/core/app/composables/fetch'
 import { useRequestIndexingSource } from '#layers/indexing/app/composables/useRequestIndexingSource'
 import { readProFeatureFlags } from '#layers/pro-features/shared/manifest'
+import EntitySheetHost from '#layers/pro-gsc/app/components/pro/EntitySheetHost.vue'
 import { parseGscConnectReturn } from '#layers/pro-gsc/shared/gsc-grant'
 import { projectGscIntegrationState } from '#layers/pro-gsc/shared/gsc-integration-state'
 import { resolveGscConnection } from '#layers/pro-saas/shared/onboarding'
@@ -41,7 +42,7 @@ import { provideProNavSource } from '../composables/useProNavSource'
 import { useProUserMenu } from '../composables/useProUserMenu'
 import { getRecentClientErrors } from '../utils/client-error-buffer'
 import { shouldOpenFeedbackShortcut } from '../utils/feedback-shortcut'
-import { proFleetCommandGroup } from '../utils/pro-command-palette'
+import { proCurrentSiteCommandGroup, proFleetCommandGroup } from '../utils/pro-command-palette'
 import { proNavSiteRef } from '../utils/pro-shell-sites'
 
 const route = useRoute()
@@ -52,7 +53,7 @@ const router = useRouter()
 // bundle `@gscdump/sdk`, `@gscdump/contracts`, or `zod` into `#entry`.
 provideIndexingSource(useRequestIndexingSource())
 const isDev = import.meta.dev
-const fleetCommandGroups = computed(() => [proFleetCommandGroup(readProFeatureFlags(useRuntimeConfig().public))])
+const featureFlags = computed(() => readProFeatureFlags(useRuntimeConfig().public))
 
 // Compact dashboard type, flat cards and tabular figures, as nuxtseo.com's
 // `ProDashboardShell` sets them. The class goes on `<html>` because the
@@ -137,6 +138,12 @@ const scopedSite = computed<ProNavSite | null>(() => {
   if (id)
     return sites.value.find(row => proNavSiteRef(row) === id) ?? (site.value as ProNavSite | null) ?? { publicId: id }
   return singleSite.value ? sites.value[0]! : null
+})
+
+const paletteCommandGroups = computed(() => {
+  const currentGroup = proCurrentSiteCommandGroup(scopedSite.value, featureFlags.value)
+  const fleetGroup = proFleetCommandGroup(featureFlags.value)
+  return currentGroup ? [currentGroup, fleetGroup] : [fleetGroup]
 })
 
 const liveSiteRef = computed(() => {
@@ -277,7 +284,7 @@ function onPageError(error: unknown) {
     </template>
 
     <template #command-palette>
-      <ProShellCommandPalette site-commands :groups="fleetCommandGroups" :group-order="{ _tag: 'SiteGroupsFirst' }" />
+      <ProShellCommandPalette site-commands :groups="paletteCommandGroups" :group-order="{ _tag: 'SiteGroupsFirst' }" />
     </template>
 
     <!-- Sticky, so the Site crumb survives scrolling. `v-show`, never `v-if`:
@@ -391,5 +398,6 @@ function onPageError(error: unknown) {
         </div>
       </template>
     </ProShellFeedbackDrawer>
+    <EntitySheetHost v-if="routeSiteId" />
   </ProShellDashboardFrame>
 </template>

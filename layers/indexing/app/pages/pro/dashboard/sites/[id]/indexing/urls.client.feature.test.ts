@@ -42,7 +42,9 @@ vi.mock('#layers/indexing/app/composables/useRequestIndexingSource', async () =>
     }),
   }
 })
+vi.mock('@nuxtseo/design-system/app/composables/useEntitySheet', () => ({ useSheetQueue: () => {} }))
 vi.mock('#layers/indexing/app/internal/composables/useIndexingUrlsFirstPageSeed', () => ({ useIndexingUrlsFirstPageSeed: () => async () => {} }))
+vi.mock('#layers/pro-gsc/app/components/pro/ProGscdumpEjectMenu.vue', () => ({ default: defineComponent({ setup: () => () => null }) }))
 vi.mock('#layers/pro-gsc/app/components/pro/ProGscTableShell.vue', () => ({ default: defineComponent({ setup: () => () => null }) }))
 vi.mock('#components', async () => {
   const { useIndexingSource } = await import('@nuxtseo/pro-indexing/app/composables/useIndexingSource')
