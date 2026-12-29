@@ -31,6 +31,9 @@ vi.mock('nuxt/app', () => ({ tryUseNuxtApp: () => null, useRoute: () => ({ query
 vi.mock('#components', () => ({
   UiAlert: (props: { title?: string, description?: string }, { slots }: { slots: Record<string, () => VNodeArrayChildren> }) => h('div', [props.title, props.description, slots.default?.()]),
   UiButton: (_props: unknown, { slots }: { slots: Record<string, () => VNodeArrayChildren> }) => h('button', slots.default?.()),
+  UiEmptyState: (props: { title?: string, description?: string }, { slots }: { slots: Record<string, () => VNodeArrayChildren> }) => h('div', [props.title, props.description, slots.default?.()]),
+  UiHealthDot: () => null,
+  UiSyncDot: () => null,
   NuxtLink: (_props: unknown, { slots }: { slots: Record<string, () => VNodeArrayChildren> }) => h('a', slots.default?.()),
   UiHelpLabel: (props: { text: string }) => h('span', props.text),
   UiIcon: () => h('span'),

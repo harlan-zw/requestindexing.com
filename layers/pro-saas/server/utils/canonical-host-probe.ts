@@ -88,6 +88,122 @@ async function fetchHop(url: string, fetchFn: CanonicalHostFetch, signal: AbortS
   return fetchFn(url, { method: 'GET', redirect: 'manual', signal })
 }
 
+export type SiteMoveProbeOutcome
+  = | { readonly _tag: 'CanonicalRedirect', readonly from: string, readonly to: string, readonly status: 301 | 308 }
+    | { readonly _tag: 'DomainMoved', readonly from: string, readonly to: string, readonly status: 301 | 308 }
+    | { readonly _tag: 'NoRedirect' }
+    | { readonly _tag: 'Unknown' }
+
+function isRedirectLoopBackToSource(
+  from: string,
+  targetUrl: URL,
+  fetchFn: CanonicalHostFetch,
+  signal: AbortSignal,
+): Promise<boolean> {
+  return (async () => {
+    let current = targetUrl
+    const visited = new Set<string>([current.href])
+    for (let hop = 0; hop < MAX_HOPS; hop++) {
+      if (!isPublicTarget(current.href))
+        return true
+      const res = await fetchHop(current.href, fetchFn, signal)
+      await cancelBody(res)
+      const location = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null
+      if (!location)
+        return res.status < 200 || res.status >= 300
+      const next = URL.parse(location, current)
+      if (!next || (next.protocol !== 'https:' && next.protocol !== 'http:') || next.port || next.username || next.password)
+        return true
+      const nextHost = next.hostname.toLowerCase()
+      if (nextHost === from || visited.has(next.href))
+        return true
+      visited.add(next.href)
+      current = next
+    }
+    return true
+  })()
+}
+
+/**
+ * Probe `https://<host>/` for a permanent (`301`/`308`) move:
+ * - `CanonicalRedirect`: exact apex <-> `www.` sibling permanent redirect (or
+ *   migrated Blogger custom domain) whose target answers `2xx`.
+ * - `DomainMoved`: permanent redirect to another public domain whose target
+ *   answers `2xx` and does not loop back to `from`.
+ * - `NoRedirect`: `from` serves `2xx` itself.
+ * - `Unknown`: temporary redirect (`302`/`307`), redirect loop, 4xx/5xx,
+ *   private host, or network/timeout error.
+ */
+export async function probeSiteMoveRedirect(
+  rawHost: string | null | undefined,
+  options?: { fetch?: CanonicalHostFetch, timeoutMs?: number },
+): Promise<SiteMoveProbeOutcome> {
+  const from = rawHost ? normalizeHost(rawHost) : null
+  if (!from)
+    return { _tag: 'NoRedirect' }
+
+  const sibling = siblingHostOf(from)
+  const isBloggerSource = BLOGGER_HOST_RE.test(from)
+  const fetchFn: CanonicalHostFetch = options?.fetch ?? ((url, init) => publicFetch(url, init))
+  const signal = AbortSignal.timeout(options?.timeoutMs ?? PROBE_TIMEOUT_MS)
+
+  try {
+    let current = new URL(`https://${from}/`)
+    let firstPermanentStatus: 301 | 308 | null = null
+    for (let hop = 0; hop < MAX_HOPS; hop++) {
+      if (!isPublicTarget(current.href))
+        return { _tag: 'Unknown' }
+      const res = await fetchHop(current.href, fetchFn, signal)
+      await cancelBody(res)
+      const isPermanent = PERMANENT_REDIRECTS.has(res.status)
+      const location = isPermanent ? res.headers.get('location') : null
+      if (!location) {
+        if (res.status >= 200 && res.status < 300) {
+          const finalHost = current.hostname.toLowerCase()
+          if (finalHost === from)
+            return { _tag: 'NoRedirect' }
+          if (finalHost === sibling && firstPermanentStatus)
+            return { _tag: 'CanonicalRedirect', from, to: sibling, status: firstPermanentStatus }
+          return { _tag: 'Unknown' }
+        }
+        return { _tag: 'Unknown' }
+      }
+
+      const next = URL.parse(location, current)
+      if (!next || (next.protocol !== 'https:' && next.protocol !== 'http:') || next.port || next.username || next.password)
+        return { _tag: 'Unknown' }
+
+      const status = res.status as 301 | 308
+      const nextHost = next.hostname.toLowerCase()
+      if (nextHost === from) {
+        current = next
+        continue
+      }
+
+      firstPermanentStatus ??= status
+      if (nextHost === sibling) {
+        current = next
+        continue
+      }
+
+      if (isBloggerSource && BLOGGER_INTERNAL_HOST_RE.test(nextHost))
+        return { _tag: 'Unknown' }
+
+      // Permanent cross-domain redirect: verify target serves 2xx and does not loop back.
+      const invalidOrLoop = await isRedirectLoopBackToSource(from, next, fetchFn, signal)
+      if (invalidOrLoop)
+        return { _tag: 'Unknown' }
+      return { _tag: 'DomainMoved', from, to: nextHost, status }
+    }
+    return { _tag: 'Unknown' }
+  }
+  catch (error: unknown) {
+    if (!isIgnorableProbeError(error))
+      throw error
+    return { _tag: 'Unknown' }
+  }
+}
+
 /**
  * Probes `https://<host>/` for a permanent (301/308) redirect to its exact
  * apex <-> `www.` sibling host, or for a migrated `*.blogspot.*` host that

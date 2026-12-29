@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { probeCanonicalHost, probeCanonicalHostRedirect } from './canonical-host-probe'
+import { probeCanonicalHost, probeCanonicalHostRedirect, probeSiteMoveRedirect } from './canonical-host-probe'
 
 function response(status: number, headers?: Record<string, string>): Response {
   return new Response(null, { status, headers })
@@ -148,5 +148,54 @@ describe('probeCanonicalHost', () => {
       ? response(308, { location: 'https://www.studio-example.de/' })
       : response(308, { location: 'https://studio-example.de/' }))
     expect(await probeCanonicalHost('studio-example.de', { fetch: loop })).toEqual({ _tag: 'Unknown' })
+  })
+})
+
+describe('probeSiteMoveRedirect', () => {
+  it('classifies permanent apex <-> www redirect as CanonicalRedirect with status code', async () => {
+    const fetchFn = vi.fn(async (url: string) =>
+      url === 'https://example.com/' ? response(301, { location: 'https://www.example.com/' }) : response(200),
+    )
+    expect(await probeSiteMoveRedirect('example.com', { fetch: fetchFn })).toEqual({
+      _tag: 'CanonicalRedirect',
+      from: 'example.com',
+      to: 'www.example.com',
+      status: 301,
+    })
+  })
+
+  it('classifies permanent cross-domain redirect to a live destination as DomainMoved', async () => {
+    const fetchFn = vi.fn(async (url: string) =>
+      url === 'https://old-brand.example/' ? response(308, { location: 'https://new-brand.example/' }) : response(200),
+    )
+    expect(await probeSiteMoveRedirect('old-brand.example', { fetch: fetchFn })).toEqual({
+      _tag: 'DomainMoved',
+      from: 'old-brand.example',
+      to: 'new-brand.example',
+      status: 308,
+    })
+  })
+
+  it('guards against redirect loops back to the source host', async () => {
+    const loopFetch = vi.fn(async (url: string) =>
+      url === 'https://old-brand.example/'
+        ? response(301, { location: 'https://new-brand.example/' })
+        : response(301, { location: 'https://old-brand.example/' }),
+    )
+    expect(await probeSiteMoveRedirect('old-brand.example', { fetch: loopFetch })).toEqual({ _tag: 'Unknown' })
+  })
+
+  it('rejects temporary redirects and dead destinations', async () => {
+    const tempFetch = vi.fn(async () => response(302, { location: 'https://new-brand.example/' }))
+    expect(await probeSiteMoveRedirect('old-brand.example', { fetch: tempFetch })).toEqual({ _tag: 'Unknown' })
+
+    const deadTargetFetch = vi.fn(async (url: string) =>
+      url === 'https://old-brand.example/' ? response(301, { location: 'https://dead-brand.example/' }) : response(404),
+    )
+    expect(await probeSiteMoveRedirect('old-brand.example', { fetch: deadTargetFetch })).toEqual({ _tag: 'Unknown' })
+  })
+
+  it('returns NoRedirect when the host serves 2xx directly', async () => {
+    expect(await probeSiteMoveRedirect('example.com', { fetch: vi.fn(async () => response(200)) })).toEqual({ _tag: 'NoRedirect' })
   })
 })

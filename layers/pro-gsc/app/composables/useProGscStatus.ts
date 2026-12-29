@@ -1,6 +1,6 @@
 import type { SiteHoldReason } from '@gscdump/contracts'
 import type { MaybeRefOrGetter, Ref } from 'vue'
-import type { PartnerLifecycleSite } from '../../shared/gscdump-api'
+import type { PartnerLifecycleAccount, PartnerLifecycleSite } from '../../shared/gscdump-api'
 import type { SiteAccessLoss } from '../../shared/site-access'
 import { classifyGscError } from '@gscdump/sdk/gsc-error'
 import { lifecycleSiteToSyncStatus } from '@gscdump/sdk/lifecycle'
@@ -56,6 +56,11 @@ interface GscSyncStatus {
   indexingStatus?: PartnerLifecycleSite['indexing']['status']
   /** Why gscdump holds the Site before its first import, or null. */
   hold: SiteHoldReason | null
+  /** Unified `{ access, data, work }` data states from gscdump v9.5.0, when present. */
+  dataStates?: PartnerLifecycleSite['dataStates'] | null
+  accountStatus?: PartnerLifecycleAccount['status'] | null
+  updatedAt?: string | null
+  readAt?: number
 }
 
 const POLL_INTERVAL_SYNCING = 5000
@@ -120,12 +125,13 @@ async function readSyncStatus(proFetch: ReturnType<typeof useProFetch>, siteId: 
       hold: null,
     }
   }
-  return proFetch<{ site: PartnerLifecycleSite | null }>('/api/pro/gsc-lifecycle', {
+  return proFetch<{ lifecycle?: { account?: PartnerLifecycleAccount } | null, site: PartnerLifecycleSite | null }>('/api/pro/gsc-lifecycle', {
     query: { siteId },
   }).then((res) => {
     const lifecycleSite = res.site
     if (!lifecycleSite)
       return null
+    const readAt = Date.now()
     const lifecycleStatus = lifecycleSiteToSyncStatus(lifecycleSite)
     const syncStatus = lifecycleStatus.syncStatus
     // A held Site reads `pending` but runs nothing until its owner acts, so the
@@ -165,6 +171,10 @@ async function readSyncStatus(proFetch: ReturnType<typeof useProFetch>, siteId: 
       sitemapStatus: lifecycleSite.sitemaps.status,
       indexingStatus: lifecycleSite.indexing.status,
       hold: lifecycleSite.hold,
+      dataStates: lifecycleSite.dataStates ?? null,
+      accountStatus: res.lifecycle?.account?.status ?? null,
+      updatedAt: lifecycleSite.updatedAt ?? null,
+      readAt,
     } satisfies GscSyncStatus
   })
 }
@@ -384,6 +394,10 @@ export function useProGscStatus(siteId: MaybeRefOrGetter<string>) {
         sitemapStatus: undefined as GscSyncStatus['sitemapStatus'],
         queryable: false,
         sourceMode: 'none',
+        dataStates: null as PartnerLifecycleSite['dataStates'] | null,
+        accountStatus: null as PartnerLifecycleAccount['status'] | null,
+        updatedAt: null as string | null,
+        readAt: null as number | null,
       }
     }
 
@@ -415,6 +429,10 @@ export function useProGscStatus(siteId: MaybeRefOrGetter<string>) {
       sitemapStatus: syncData.value.sitemapStatus,
       queryable: !!syncData.value.queryable,
       sourceMode: syncData.value.sourceMode ?? 'none',
+      dataStates: syncData.value.dataStates ?? null,
+      accountStatus: syncData.value.accountStatus ?? null,
+      updatedAt: syncData.value.updatedAt ?? null,
+      readAt: syncData.value.readAt ?? null,
     }
   })
 

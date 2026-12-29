@@ -10,6 +10,7 @@ import ProGscSurfaceBar from '#layers/pro-gsc/app/components/pro/ProGscSurfaceBa
 import ProQueryLabel from '#layers/pro-gsc/app/components/pro/ProQueryLabel.vue'
 import ProSiteAccessAlert from '#layers/pro-gsc/app/components/pro/ProSiteAccessAlert.vue'
 import ProSiteHoldCard from '#layers/pro-gsc/app/components/pro/ProSiteHoldCard.vue'
+import ProSiteSourceHealthBanner from '#layers/pro-gsc/app/components/pro/ProSiteSourceHealthBanner.vue'
 import { periodToDateRange } from '#layers/pro-gsc/app/composables/useGscPeriod'
 import { useGscQueryIdentity } from '#layers/pro-gsc/app/composables/useGscQueryIdentity'
 import {
@@ -532,6 +533,22 @@ function rowTooltipLines(row: GscdumpDataRow): Array<{ label: string, value: str
            metrics and the Brand and Questions facets. Country and Device stay
            off: a per-Site breakdown cannot cross-filter by them. -->
       <ProSiteAccessAlert v-if="accessPrompt" :prompt="accessPrompt" :gscdump-site-id="gscdumpSiteId" :checking="checkingAccess" @checked="checkAccess" />
+      <ProSiteSourceHealthBanner
+        source="search-console"
+        :site-id="siteId"
+        :site="site"
+        :gscdump-site-id="gscdumpSiteId ?? null"
+        :gsc-data="gscData"
+        :gsc-status-error="Boolean(gscStatusError)"
+        :is-lifecycle-settled="Boolean(isLifecycleSettled)"
+        :hold="hold"
+        :gsc-account-connected="Boolean(session?.gscConnected ?? session?.gscdumpConnected)"
+        :return-to="route.fullPath"
+        :suppress="['held', 'unlinked', 'permission_lost', 'property_unverified', 'empty', 'waiting', 'read_failed']"
+        show-summary
+        :pending="checkingAccess"
+        @refresh="checkAccess"
+      />
 
       <ProGscSurfaceBar v-if="searchState._tag === 'Ready'" surface="overview" :site-id="siteId" />
 
