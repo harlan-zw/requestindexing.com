@@ -23,6 +23,7 @@ const defaultTooltips: Record<Ability, string> = {
   'manage-sites': 'Your role cannot connect or edit Sites. Ask an admin.',
   'write-data': 'Your role is read-only. Ask an admin to make changes.',
   'read-data': 'You don\'t have access to this data',
+  'manage-billing': 'Only the Team owner can manage billing',
   'transfer-ownership': 'Only the team owner can transfer ownership',
   'delete-team': 'Only the team owner can delete the team',
 }

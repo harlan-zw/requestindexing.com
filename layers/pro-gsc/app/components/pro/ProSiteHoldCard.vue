@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { SiteHoldReason } from '@gscdump/contracts'
 import { computed } from 'vue'
+import { readProFeatureFlags } from '#layers/pro-features/shared/manifest'
 import { HELD_LABEL, HELD_TITLE, holdMessage } from '#layers/pro-gsc/shared/entitlement-copy'
+import { isLimitHoldReason } from '#layers/pro-saas/shared/billing-pricing'
 
 const {
   hold,
@@ -30,6 +32,8 @@ const submitGoogleTo = computed(() => `/pro/dashboard/sites/${siteId}/indexing/s
 const submitIndexNowTo = computed(() => `/pro/dashboard/sites/${siteId}/indexing/indexnow`)
 const isPending = computed(() => hold === 'size_pending')
 const isUnknown = computed(() => hold === 'size_unknown')
+const billingEnabled = computed(() => typeof useRuntimeConfig === 'function' && readProFeatureFlags(useRuntimeConfig().public).billing === true)
+const showUpgradeAction = computed(() => billingEnabled.value && isLimitHoldReason(hold))
 </script>
 
 <template>
@@ -71,7 +75,7 @@ const isUnknown = computed(() => hold === 'size_unknown')
     </div>
 
     <!-- Direct actions -->
-    <div v-if="submitLinks || (isUnknown && canRetry)" class="mt-4 flex flex-wrap items-center gap-2" :class="centered ? 'justify-center' : ''">
+    <div v-if="submitLinks || showUpgradeAction || (isUnknown && canRetry)" class="mt-4 flex flex-wrap items-center gap-2" :class="centered ? 'justify-center' : ''">
       <template v-if="isUnknown && canRetry">
         <UButton
           color="primary"
@@ -129,9 +133,20 @@ const isUnknown = computed(() => hold === 'size_unknown')
       </template>
       <template v-else>
         <UButton
-          v-if="submitLinks"
+          v-if="showUpgradeAction"
           color="primary"
           variant="solid"
+          size="sm"
+          icon="i-heroicons-credit-card"
+          label="View billing"
+          class="min-h-11 sm:min-h-9"
+          to="/pro/dashboard/settings/billing?source=held-site"
+          data-testid="site-hold-upgrade-btn"
+        />
+        <UButton
+          v-if="submitLinks"
+          :color="showUpgradeAction ? 'neutral' : 'primary'"
+          :variant="showUpgradeAction ? 'outline' : 'solid'"
           size="sm"
           icon="i-heroicons-paper-airplane"
           label="Submit to Google"

@@ -6,11 +6,13 @@
 // Team (switch Team, Team pages), Account (person pages), then Send feedback
 // and Sign out.
 import type { ProShellUserMenuItem } from '@nuxtseo/pro-shell/shared/user-menu'
+import { readProFeatureFlags } from '#layers/pro-features/shared/manifest'
 
 export function useProUserMenu(options: { singleSite: MaybeRefOrGetter<boolean> }) {
   const toast = useToast()
   const { teams, currentTeam, currentTeamId, teamLabel, teamRoleLabel, switchTeam } = useCurrentWorkspace()
   const { can } = useTeamPolicy(currentTeamId)
+  const billingEnabled = computed(() => readProFeatureFlags(useRuntimeConfig().public).billing === true)
 
   async function selectWorkspace(teamId: number) {
     if (teamId === currentTeam.value?.id)
@@ -38,6 +40,9 @@ export function useProUserMenu(options: { singleSite: MaybeRefOrGetter<boolean> 
       { type: 'separator' },
       { label: 'General', icon: 'settings', to: '/pro/dashboard/team/settings' },
       { label: 'Members', icon: 'users', action: { _tag: 'Route', name: 'teamMembers' } },
+      ...(billingEnabled.value
+        ? [{ label: 'Billing', icon: 'credit-card' as const, to: '/pro/dashboard/settings/billing' }]
+        : []),
     ]
     // At one Site the sidebar has no Sites roster and no connect control, so
     // growing to a second Site lives here, as upstream does.

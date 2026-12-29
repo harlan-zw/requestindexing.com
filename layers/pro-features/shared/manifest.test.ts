@@ -36,16 +36,18 @@ describe('requiredProFeatureFlag', () => {
 })
 
 describe('readProFeatureFlags', () => {
-  it('reads a boolean flag off the public runtime config', () => {
-    expect(readProFeatureFlags({ features: { bing: true } })).toEqual({ bing: true })
+  it('reads boolean flags off the public runtime config', () => {
+    expect(readProFeatureFlags({ features: { bing: true } })).toEqual({ bing: true, billing: false })
+    expect(readProFeatureFlags({ features: { bing: true, billing: true } })).toEqual({ bing: true, billing: true })
   })
 
-  // NUXT_PUBLIC_FEATURES_BING arrives as a string in some deployments, and
-  // "false" is truthy.
+  // NUXT_PUBLIC_FEATURES_BING and NUXT_PUBLIC_FEATURES_BILLING arrive as strings
+  // in some deployments, and "false" is truthy.
   it('reads the string "true" as on and every other string as off', () => {
-    expect(readProFeatureFlags({ features: { bing: 'true' } })).toEqual({ bing: true })
-    expect(readProFeatureFlags({ features: { bing: 'false' } })).toEqual({ bing: false })
-    expect(readProFeatureFlags({ features: { bing: '1' } })).toEqual({ bing: false })
+    expect(readProFeatureFlags({ features: { bing: 'true' } })).toEqual({ bing: true, billing: false })
+    expect(readProFeatureFlags({ features: { billing: 'true' } })).toEqual({ bing: false, billing: true })
+    expect(readProFeatureFlags({ features: { bing: 'false', billing: 'false' } })).toEqual({ bing: false, billing: false })
+    expect(readProFeatureFlags({ features: { bing: '1', billing: '1' } })).toEqual({ bing: false, billing: false })
   })
 
   it('reports every flag off when the config has no features block', () => {
