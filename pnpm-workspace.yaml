@@ -17,10 +17,10 @@ minimumReleaseAgeExclude:
   - '@harlan-zw/nuxt-wide-events@0.2.2'
   - '@harlan-zw/nuxt-dx@0.3.1'
   - '@harlan-zw/nuxt-sentry@0.3.5'
-  - '@gscdump/sdk@9.5.0'
-  - '@gscdump/contracts@9.5.0'
-  - '@gscdump/engine@9.5.0'
-  - gscdump@9.5.0
+  - '@gscdump/sdk@10.0.0'
+  - '@gscdump/contracts@10.0.0'
+  - '@gscdump/engine@10.0.0'
+  - gscdump@10.0.0
   - '@vitejs/plugin-vue@6.0.9'
   - '@nuxtjs/robots@7.3.1'
   - '@nuxtjs/sitemap@9.4.1'
@@ -42,6 +42,9 @@ minimumReleaseAgeExclude:
   - '@nuxt/scripts@2.0.0-beta.17'
   - '@nuxt/nitro-compat@5.0.0-alpha.0'
   - nuxt-ai-ready@3.7.1
+  - '@gscdump/analysis@10.0.0'
+  - '@gscdump/engine-gsc-api@10.0.0'
+  - '@gscdump/lakehouse@10.0.0'
 
 trustPolicy: no-downgrade
 trustPolicyExclude:
@@ -138,9 +141,9 @@ allowBuilds:
 catalog:
   '@antfu/eslint-config': ^9.5.1
   '@cloudflare/workers-types': ^5.20260929.1
-  '@gscdump/contracts': 9.5.0
-  '@gscdump/engine': 9.5.0
-  '@gscdump/sdk': 9.5.0
+  '@gscdump/contracts': 10.0.0
+  '@gscdump/engine': 10.0.0
+  '@gscdump/sdk': 10.0.0
   '@harlan-zw/comark-content': 0.3.2
   '@harlan-zw/nuxt-checkin': 0.4.3
   '@harlan-zw/nuxt-cloudflare': 0.6.4
@@ -195,7 +198,7 @@ catalog:
   eslint: ^10.11.0
   globby: ^16.2.4
   googlethis: ^1.8.0
-  gscdump: 9.5.0
+  gscdump: 10.0.0
   h3: 2.1.1
   happy-dom: ^20.0.0
   hookable: ^6.1.2
