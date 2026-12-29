@@ -34,8 +34,8 @@ function migratedDatabase(): DatabaseSync {
   return db
 }
 
-function explain(db: DatabaseSync, sql: string): string[] {
-  return db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map(row => String(row.detail))
+function explain(db: DatabaseSync, sql: string, ...params: number[]): string[] {
+  return db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params).map(row => String(row.detail))
 }
 
 function seedTeam(db: DatabaseSync): void {
@@ -239,5 +239,69 @@ describe('feedback triage lookup index', () => {
     expect(plan.some(detail => detail.includes('SEARCH feedback') && detail.includes('feedback_status_created_idx'))).toBe(true)
     expect(plan.some(detail => detail.includes('SCAN feedback'))).toBe(false)
     expect(plan.some(detail => detail.includes('USE TEMP B-TREE'))).toBe(false)
+  })
+})
+
+describe('Search Console auth-health indexes', () => {
+  it('finds due linked users in episode order without scanning or sorting users', () => {
+    using db = migratedDatabase()
+    seedUsers(db)
+    db.exec(`
+      UPDATE users SET gscdump_user_id = NULL WHERE user_id = 2;
+      UPDATE users SET gsc_auth_failing_since = 900 WHERE user_id IN (2, 3, 8);
+      UPDATE users SET gsc_auth_failing_since = 1000 WHERE user_id IN (4, 5, 6);
+      UPDATE users SET gsc_auth_failing_since = 400 WHERE user_id = 7;
+      UPDATE users SET gsc_auth_failing_since = 1001 WHERE user_id = 9;
+      UPDATE users SET gsc_connection_lost_notified_at = 500 WHERE user_id = 5;
+      UPDATE users SET gsc_connection_lost_notified_at = 501 WHERE user_id = 6;
+      UPDATE users SET gsc_connection_lost_notified_at = 400 WHERE user_id = 7;
+    `)
+    const query = `SELECT user_id, gscdump_user_id FROM users
+      WHERE gscdump_user_id IS NOT NULL AND gsc_auth_failing_since IS NOT NULL AND gsc_auth_failing_since <= ?
+        AND (gsc_connection_lost_notified_at IS NULL OR (
+          gsc_connection_lost_notified_at < gsc_auth_failing_since AND gsc_connection_lost_notified_at <= ?
+        )) AND user_id NOT IN (?)
+      ORDER BY gsc_auth_failing_since ASC, user_id ASC LIMIT ?`
+    const params = [1000, 500, 3, 10]
+
+    expect(db.prepare(query).all(...params).map(row => row.user_id)).toEqual([8, 4, 5])
+    const plan = explain(db, query, ...params)
+    expect(plan.some(detail => detail.includes('SEARCH users USING INDEX users_gsc_auth_due_idx'))).toBe(true)
+    expect(plan.some(detail => detail.includes('TEMP B-TREE'))).toBe(false)
+  })
+
+  it('advances the auth-health cursor through linked users only', () => {
+    using db = migratedDatabase()
+    seedUsers(db)
+    db.exec('UPDATE users SET gscdump_user_id = NULL WHERE user_id NOT IN (1, 5, 17, 25, 40)')
+    const query = `SELECT user_id, gscdump_user_id FROM users
+      WHERE gscdump_user_id IS NOT NULL AND user_id > ? AND user_id NOT IN (?)
+      ORDER BY user_id ASC LIMIT ?`
+    const params = [5, 17, 1]
+
+    expect(db.prepare(query).all(...params)).toEqual([{ user_id: 25, gscdump_user_id: 'gs-user-other' }])
+    const plan = explain(db, query, ...params)
+    expect(plan.some(detail => detail.includes('SEARCH users USING COVERING INDEX users_gsc_auth_cursor_idx (user_id>?)'))).toBe(true)
+    expect(plan.some(detail => detail.includes('TEMP B-TREE'))).toBe(false)
+  })
+})
+
+describe('admin onboarding drip lookup index', () => {
+  it('reads drip emails for one user in reverse creation order', () => {
+    using db = migratedDatabase()
+    seedUsers(db)
+    const insert = db.prepare(`INSERT INTO drip_emails (user_id, email, sequence, next_send_at, created_at)
+      VALUES (?, ?, ?, 0, ?)`)
+    for (let i = 2; i <= ROWS; i++)
+      insert.run(i, `user-${i}@example.com`, 'onboarded', i)
+    insert.run(1, 'user-1@example.com', 'onboarded', 10)
+    insert.run(1, 'user-1@example.com', 'connect-site', 20)
+
+    const query = `SELECT drip_email_id, sequence, step_index, status, last_sent_at, next_send_at, completed_at, created_at
+      FROM drip_emails WHERE user_id = ? ORDER BY created_at DESC`
+    expect(db.prepare(query).all(1).map(row => row.sequence)).toEqual(['connect-site', 'onboarded'])
+    const plan = explain(db, query, 1)
+    expect(plan.some(detail => detail.includes('SEARCH drip_emails USING INDEX drip_emails_user_created_idx'))).toBe(true)
+    expect(plan.some(detail => detail.includes('TEMP B-TREE'))).toBe(false)
   })
 })
