@@ -12,12 +12,15 @@ import {
   combineAlertOutboxEmailIdentity,
   loadDispatchableAlertOutboxRows,
   markAlertOutboxDispatched,
+  markAlertOutboxRealtimeSentPendingEmail,
   releaseAlertOutboxToPending,
   teamsInAlertEmailCooldown,
 } from './alert-delivery-outbox'
 import { claimAlertIncidentForDelivery, finishAlertIncidentDelivery } from './alert-incident-claims'
 
 type Db = ReturnType<typeof useDrizzle>
+
+const D1_RULE_CHUNK_SIZE = 40
 
 export interface DispatchOutboxSweepReport {
   cancelled: number
@@ -45,6 +48,21 @@ async function resolveTeamOwnerContact(db: Db, teamId: number): Promise<TeamOwne
   if (!owner?.email)
     return null
   return { userId: owner.userId, email: owner.email }
+}
+
+async function loadAlertRulesByIds(db: Db, ruleIds: string[]): Promise<Map<string, IndexingAlertRuleRow>> {
+  const uniqueIds = [...new Set(ruleIds)]
+  const ruleById = new Map<string, IndexingAlertRuleRow>()
+  for (let i = 0; i < uniqueIds.length; i += D1_RULE_CHUNK_SIZE) {
+    const chunk = uniqueIds.slice(i, i + D1_RULE_CHUNK_SIZE)
+    const rows = await db.select()
+      .from(indexingAlertRules)
+      .where(inArray(indexingAlertRules.id, chunk))
+      .all()
+    for (const row of rows)
+      ruleById.set(row.id, row)
+  }
+  return ruleById
 }
 
 function buildAlertEmailContent(rows: readonly AlertDeliveryOutboxRow[], baseUrl: string): { subject: string, textBody: string } {
@@ -211,7 +229,9 @@ function summarizeDeliveryOutcomes(outcomes: readonly NotificationDispatchOutcom
  * 1. Cancel rows whose rule was disabled, incident resolved, or Site removed.
  * 2. Group pending rows per `(teamId, deliveryPhase)`.
  * 3. Enforce max 1 combined alert email per Team per 24h (`teamsInAlertEmailCooldown`),
- *    while allowing real-time Slack/Discord/Webhook rules to dispatch immediately.
+ *    while allowing real-time Slack/Discord/Webhook channels to dispatch immediately.
+ *    Dual-channel rules keep their email leg pending during cooldown without losing
+ *    the email or double-sending real-time alerts.
  * 4. Coalesce multiple email rows for the same Team into one combined email.
  */
 export async function dispatchPendingAlertOutbox(
@@ -251,152 +271,180 @@ export async function dispatchPendingAlertOutbox(
   let failed = 0
 
   for (const group of groups.values()) {
-    const teamIsCooling = group.combine && coolingTeams.has(group.teamId)
-    let dispatchable = group.rows
-    if (teamIsCooling) {
-      // Real-time Slack/Discord/Webhook alerts go immediately; email-only rows wait
-      // for the Team's next 24h window and leave together in one combined email.
-      dispatchable = group.rows.filter(row => realtimeAlerts.has(row.alertId))
-      deferred += group.rows.length - dispatchable.length
-      if (!dispatchable.length)
+    try {
+      const teamIsCooling = group.combine && coolingTeams.has(group.teamId)
+      let dispatchable = group.rows
+      if (teamIsCooling) {
+        // Real-time Slack/Discord/Webhook alerts go immediately (once per episode);
+        // email-only rows and dual-channel rows whose real-time leg already sent
+        // wait for the Team's next 24h email window.
+        dispatchable = group.rows.filter(row => realtimeAlerts.has(row.alertId) && row.realtimeDispatchedAt == null)
+        deferred += group.rows.length - dispatchable.length
+        if (!dispatchable.length)
+          continue
+      }
+
+      if (group.combine && !teamIsCooling && dispatchable.length > 1)
+        await combineAlertOutboxEmailIdentity(db, dispatchable, { now })
+
+      const claims = []
+      for (const row of dispatchable) {
+        const claim = await claimAlertOutbox(db, { alertId: row.alertId, episodeId: row.episodeId }, { now })
+        if (claim)
+          claims.push(claim)
+      }
+      if (!claims.length)
         continue
-    }
 
-    if (group.combine && !teamIsCooling && dispatchable.length > 1)
-      await combineAlertOutboxEmailIdentity(db, dispatchable, { now })
+      const ruleById = await loadAlertRulesByIds(db, claims.map(c => c.row.alertId))
 
-    const claims = []
-    for (const row of dispatchable) {
-      const claim = await claimAlertOutbox(db, { alertId: row.alertId, episodeId: row.episodeId }, { now })
-      if (claim)
-        claims.push(claim)
-    }
-    if (!claims.length)
-      continue
-
-    const ruleIds = [...new Set(claims.map(c => c.row.alertId))]
-    const rules = await db.select()
-      .from(indexingAlertRules)
-      .where(inArray(indexingAlertRules.id, ruleIds))
-      .all()
-    const ruleById = new Map(rules.map(r => [r.id, r]))
-
-    const owner = await resolveTeamOwnerContact(db, group.teamId)
-    if (!owner) {
-      for (const claim of claims)
-        await releaseAlertOutboxToPending(db, claim, 'team-owner-missing', { now })
-      failed += claims.length
-      continue
-    }
-
-    // Fence each incident episode before crossing any provider boundary.
-    const activeClaims: Array<{
-      outboxClaim: typeof claims[number]
-      incidentClaim: Extract<Awaited<ReturnType<typeof claimAlertIncidentForDelivery>>, { _tag: 'claimed' }>
-      rule: IndexingAlertRuleRow
-    }> = []
-
-    for (const outboxClaim of claims) {
-      const rule = ruleById.get(outboxClaim.row.alertId)
-      if (!rule || rule.disabled)
-        continue
-      const incidentClaim = await claimAlertIncidentForDelivery(db, {
-        alertId: outboxClaim.row.alertId,
-        eventKey: outboxClaim.row.eventKey,
-        episodeId: outboxClaim.row.episodeId,
-        claimToken: outboxClaim.row.incidentClaimToken,
-      }, { now })
-      if (incidentClaim._tag === 'claimed')
-        activeClaims.push({ outboxClaim, incidentClaim, rule })
-    }
-
-    if (!activeClaims.length)
-      continue
-
-    const outcomesByKey = new Map<string, NotificationDispatchOutcome[]>()
-    const recordOutcome = (row: AlertDeliveryOutboxRow, outcome: NotificationDispatchOutcome) => {
-      const k = alertDeliveryIdentity(row)
-      outcomesByKey.set(k, [...(outcomesByKey.get(k) ?? []), outcome])
-    }
-
-    // 1. One combined email for all non-cooling rows whose rule has email enabled.
-    const emailEligible = teamIsCooling
-      ? []
-      : activeClaims.filter(entry => normalizeAlertRuleChannels(entry.rule.channels).email)
-
-    if (emailEligible.length) {
-      const emailRows = emailEligible.map(e => e.outboxClaim.row)
-      const { subject, textBody } = buildAlertEmailContent(emailRows, deps.baseUrl)
-      const referenceId = emailRows[0]!.emailEventKey
-      const emailOutcome = await dispatchNotification({
-        channel: 'email',
-        userId: owner.userId,
-        teamId: group.teamId,
-        type: 'alert_notice',
-        category: 'alerts',
-        presetIds: [...new Set(emailRows.map(r => r.payload.presetId))],
-        referenceType: 'alert',
-        referenceId,
-        to: owner.email,
-        subject,
-        textBody,
-        metadata: {
-          combinedCount: emailRows.length,
-          alertIds: emailRows.map(r => r.alertId),
-          siteIds: emailRows.map(r => r.siteId).filter(Boolean),
-        },
-      }, deps)
-
-      for (const entry of emailEligible)
-        recordOutcome(entry.outboxClaim.row, emailOutcome)
-    }
-
-    // 2. Per-rule real-time channels (Discord, Slack, Webhook).
-    for (const entry of activeClaims) {
-      const realtimeOutcomes = await deliverRealtimeChannelsForRow(
-        entry.outboxClaim.row,
-        entry.rule,
-        owner.userId,
-        deps,
-      )
-      for (const outcome of realtimeOutcomes)
-        recordOutcome(entry.outboxClaim.row, outcome)
-    }
-
-    // 3. Settle outbox rows, incident claims, and rule timestamps.
-    for (const entry of activeClaims) {
-      const k = alertDeliveryIdentity(entry.outboxClaim.row)
-      const rowOutcomes = outcomesByKey.get(k) ?? []
-      const summary = summarizeDeliveryOutcomes(rowOutcomes)
-
-      if (summary === 'retry') {
-        const firstFailure = rowOutcomes.find(o => o.status === 'failed')
-        const reason = firstFailure?.status === 'failed' ? firstFailure.error : 'delivery-retry'
-        await finishAlertIncidentDelivery(db, entry.incidentClaim, 'failed', { now })
-        await releaseAlertOutboxToPending(db, entry.outboxClaim, reason, { now })
-        await db.update(indexingAlertRules)
-          .set({ lastFailedAt: now, lastFailureReason: reason, updatedAt: now })
-          .where(eq(indexingAlertRules.id, entry.rule.id))
-        failed++
+      const owner = await resolveTeamOwnerContact(db, group.teamId)
+      if (!owner) {
+        for (const claim of claims)
+          await releaseAlertOutboxToPending(db, claim, 'team-owner-missing', { now })
+        failed += claims.length
         continue
       }
 
-      const incidentOutcome = summary === 'failed' ? 'undeliverable' : summary
-      await finishAlertIncidentDelivery(db, entry.incidentClaim, incidentOutcome, { now })
-      await markAlertOutboxDispatched(db, entry.outboxClaim, { now })
-      if (summary === 'sent') {
-        await db.update(indexingAlertRules)
-          .set({ lastSentAt: now, lastFailedAt: null, lastFailureReason: null, updatedAt: now })
-          .where(eq(indexingAlertRules.id, entry.rule.id))
+      // Fence each incident episode before crossing any provider boundary.
+      const activeClaims: Array<{
+        outboxClaim: typeof claims[number]
+        incidentClaim: Extract<Awaited<ReturnType<typeof claimAlertIncidentForDelivery>>, { _tag: 'claimed' }>
+        rule: IndexingAlertRuleRow
+      }> = []
+
+      for (const outboxClaim of claims) {
+        const rule = ruleById.get(outboxClaim.row.alertId)
+        if (!rule || rule.disabled)
+          continue
+        const incidentClaim = await claimAlertIncidentForDelivery(db, {
+          alertId: outboxClaim.row.alertId,
+          eventKey: outboxClaim.row.eventKey,
+          episodeId: outboxClaim.row.episodeId,
+          claimToken: outboxClaim.row.incidentClaimToken,
+        }, { now })
+        if (incidentClaim._tag === 'claimed')
+          activeClaims.push({ outboxClaim, incidentClaim, rule })
       }
-      else if (summary === 'failed') {
-        const firstFailure = rowOutcomes.find(o => o.status === 'failed')
-        const reason = firstFailure?.status === 'failed' ? firstFailure.error : 'delivery-failed'
-        await db.update(indexingAlertRules)
-          .set({ lastFailedAt: now, lastFailureReason: reason, updatedAt: now })
-          .where(eq(indexingAlertRules.id, entry.rule.id))
+
+      if (!activeClaims.length)
+        continue
+
+      const outcomesByKey = new Map<string, NotificationDispatchOutcome[]>()
+      const emailSentKeys = new Set<string>()
+      const recordOutcome = (row: AlertDeliveryOutboxRow, outcome: NotificationDispatchOutcome) => {
+        const k = alertDeliveryIdentity(row)
+        outcomesByKey.set(k, [...(outcomesByKey.get(k) ?? []), outcome])
       }
-      dispatched++
+
+      // 1. One combined email for all non-cooling rows whose rule has email enabled.
+      const emailEligible = teamIsCooling
+        ? []
+        : activeClaims.filter(entry => normalizeAlertRuleChannels(entry.rule.channels).email)
+
+      if (emailEligible.length) {
+        const emailRows = emailEligible.map(e => e.outboxClaim.row)
+        const { subject, textBody } = buildAlertEmailContent(emailRows, deps.baseUrl)
+        const referenceId = emailRows[0]!.emailEventKey
+        const emailOutcome = await dispatchNotification({
+          channel: 'email',
+          userId: owner.userId,
+          teamId: group.teamId,
+          type: 'alert_notice',
+          category: 'alerts',
+          presetIds: [...new Set(emailRows.map(r => r.payload.presetId))],
+          referenceType: 'alert',
+          referenceId,
+          to: owner.email,
+          subject,
+          textBody,
+          metadata: {
+            combinedCount: emailRows.length,
+            alertIds: emailRows.map(r => r.alertId),
+            siteIds: emailRows.map(r => r.siteId).filter(Boolean),
+          },
+        }, deps)
+
+        for (const entry of emailEligible) {
+          recordOutcome(entry.outboxClaim.row, emailOutcome)
+          if (emailOutcome.status === 'sent')
+            emailSentKeys.add(alertDeliveryIdentity(entry.outboxClaim.row))
+        }
+      }
+
+      // 2. Per-rule real-time channels (Discord, Slack, Webhook), skipping rows
+      // whose real-time leg was already delivered during an earlier cooldown sweep.
+      for (const entry of activeClaims) {
+        if (entry.outboxClaim.row.realtimeDispatchedAt != null)
+          continue
+        const realtimeOutcomes = await deliverRealtimeChannelsForRow(
+          entry.outboxClaim.row,
+          entry.rule,
+          owner.userId,
+          deps,
+        )
+        for (const outcome of realtimeOutcomes)
+          recordOutcome(entry.outboxClaim.row, outcome)
+      }
+
+      // 3. Settle outbox rows, incident claims, and rule timestamps.
+      for (const entry of activeClaims) {
+        const k = alertDeliveryIdentity(entry.outboxClaim.row)
+        const rowOutcomes = outcomesByKey.get(k) ?? []
+        const summary = summarizeDeliveryOutcomes(rowOutcomes)
+        const channels = normalizeAlertRuleChannels(entry.rule.channels)
+
+        if (summary === 'retry') {
+          const firstFailure = rowOutcomes.find(o => o.status === 'failed')
+          const reason = firstFailure?.status === 'failed' ? firstFailure.error : 'delivery-retry'
+          await finishAlertIncidentDelivery(db, entry.incidentClaim, 'failed', { now })
+          await releaseAlertOutboxToPending(db, entry.outboxClaim, reason, { now })
+          await db.update(indexingAlertRules)
+            .set({ lastFailedAt: now, lastFailureReason: reason, updatedAt: now })
+            .where(eq(indexingAlertRules.id, entry.rule.id))
+          failed++
+          continue
+        }
+
+        // Dual-channel rule firing during email cooldown: real-time leg is done,
+        // keep the outbox row pending and incident queued until cooldown expires.
+        if (teamIsCooling && channels.email) {
+          await finishAlertIncidentDelivery(db, entry.incidentClaim, 'queued', { now })
+          await markAlertOutboxRealtimeSentPendingEmail(db, entry.outboxClaim, { now })
+          if (summary === 'sent') {
+            await db.update(indexingAlertRules)
+              .set({ lastSentAt: now, lastFailedAt: null, lastFailureReason: null, updatedAt: now })
+              .where(eq(indexingAlertRules.id, entry.rule.id))
+          }
+          dispatched++
+          deferred++
+          continue
+        }
+
+        const incidentOutcome = summary === 'failed' ? 'undeliverable' : summary
+        await finishAlertIncidentDelivery(db, entry.incidentClaim, incidentOutcome, { now })
+        await markAlertOutboxDispatched(db, entry.outboxClaim, {
+          now,
+          emailSent: emailSentKeys.has(k),
+          realtimeDispatched: true,
+        })
+        if (summary === 'sent') {
+          await db.update(indexingAlertRules)
+            .set({ lastSentAt: now, lastFailedAt: null, lastFailureReason: null, updatedAt: now })
+            .where(eq(indexingAlertRules.id, entry.rule.id))
+        }
+        else if (summary === 'failed') {
+          const firstFailure = rowOutcomes.find(o => o.status === 'failed')
+          const reason = firstFailure?.status === 'failed' ? firstFailure.error : 'delivery-failed'
+          await db.update(indexingAlertRules)
+            .set({ lastFailedAt: now, lastFailureReason: reason, updatedAt: now })
+            .where(eq(indexingAlertRules.id, entry.rule.id))
+        }
+        dispatched++
+      }
+    }
+    catch {
+      failed += group.rows.length
     }
   }
 

@@ -286,8 +286,8 @@ export function nextMonthlyDigestSendAt(params: Record<string, unknown> | undefi
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, day, hour, 0, 0, 0))
 }
 
-/** Previous calendar month period key (`YYYY-MM`) and readable label (`November 2026`). */
-export function previousMonthPeriod(now: Date): { period: string, periodLabel: string, days: number } {
+/** Previous calendar month period key (`YYYY-MM`), readable label (`November 2026`), and inclusive UTC date bounds. */
+export function previousMonthPeriod(now: Date): { period: string, periodLabel: string, days: number, startDate: string, endDate: string } {
   const year = now.getUTCMonth() === 0 ? now.getUTCFullYear() - 1 : now.getUTCFullYear()
   const monthIndex = now.getUTCMonth() === 0 ? 11 : now.getUTCMonth() - 1
   const month = String(monthIndex + 1).padStart(2, '0')
@@ -298,6 +298,8 @@ export function previousMonthPeriod(now: Date): { period: string, periodLabel: s
     period: `${year}-${month}`,
     periodLabel,
     days: daysInMonth,
+    startDate: `${year}-${month}-01`,
+    endDate: `${year}-${month}-${String(daysInMonth).padStart(2, '0')}`,
   }
 }
 

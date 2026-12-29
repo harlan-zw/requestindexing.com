@@ -8,6 +8,15 @@ import { hasRealtimeChannel, normalizeAlertRuleChannels } from '../../shared/ale
 type Db = ReturnType<typeof useDrizzle>
 
 const OUTBOX_LEASE_MS = 5 * 60_000
+const D1_IN_CHUNK_SIZE = 40
+const D1_PAIR_CHUNK_SIZE = 25
+
+function chunkItems<T>(items: readonly T[], size: number): T[][] {
+  const chunks: T[][] = []
+  for (let i = 0; i < items.length; i += size)
+    chunks.push(items.slice(i, i + size))
+  return chunks
+}
 
 /**
  * Max 1 combined alert email per Team per 24h (ported from nuxtseo.com).
@@ -104,6 +113,8 @@ export async function stageAlertDelivery(
       state: 'pending',
       dispatchToken: null,
       dispatchExpiresAt: null,
+      realtimeDispatchedAt: null,
+      emailSentAt: null,
       lastError: null,
       updatedAt: now,
     })
@@ -148,16 +159,20 @@ export async function combineAlertOutboxEmailIdentity(
     return null
   const emailEventKey = await combinedAlertDeliveryIdentity(rows.map(alertDeliveryIdentity))
   const now = opts.now ?? new Date()
-  const predicates = rows.map(row => and(
-    eq(alertDeliveryOutbox.alertId, row.alertId),
-    eq(alertDeliveryOutbox.episodeId, row.episodeId),
-    eq(alertDeliveryOutbox.state, 'pending'),
-  ))
-  const updated = await db.update(alertDeliveryOutbox)
-    .set({ emailEventKey, updatedAt: now })
-    .where(or(...predicates))
-    .returning({ alertId: alertDeliveryOutbox.alertId })
-  if (updated.length !== rows.length)
+  let updatedCount = 0
+  for (const chunk of chunkItems(rows, D1_PAIR_CHUNK_SIZE)) {
+    const predicates = chunk.map(row => and(
+      eq(alertDeliveryOutbox.alertId, row.alertId),
+      eq(alertDeliveryOutbox.episodeId, row.episodeId),
+      eq(alertDeliveryOutbox.state, 'pending'),
+    ))
+    const updated = await db.update(alertDeliveryOutbox)
+      .set({ emailEventKey, updatedAt: now })
+      .where(or(...predicates))
+      .returning({ alertId: alertDeliveryOutbox.alertId })
+    updatedCount += updated.length
+  }
+  if (updatedCount !== rows.length)
     throw new Error(`Could not combine ${rows.length} alert outbox rows before dispatch`)
   return emailEventKey
 }
@@ -177,7 +192,7 @@ export async function cancelStaleAlertOutboxRows(db: Db, opts: { now?: Date } = 
       eq(alertIncidents.alertId, alertDeliveryOutbox.alertId),
       eq(alertIncidents.episodeId, alertDeliveryOutbox.episodeId),
       eq(alertIncidents.claimToken, alertDeliveryOutbox.incidentClaimToken),
-      inArray(alertIncidents.state, ['claimed', 'queued', 'delivering']),
+      inArray(alertIncidents.state, ['claimed', 'queued', 'delivering', 'failed']),
     ))
   const liveSite = db.select({ id: sites.id })
     .from(sites)
@@ -197,9 +212,10 @@ export async function cancelStaleAlertOutboxRows(db: Db, opts: { now?: Date } = 
 }
 
 /**
- * Teams that already dispatched an alert EMAIL inside the 24h cooldown window.
- * Only rules with `channels.email === true` count so a Discord/Slack/Webhook-only
- * alert never starves email alerts for the same Team.
+ * Teams that actually sent an alert EMAIL inside the 24h cooldown window.
+ * Keyed on `emailSentAt` so real-time-only alerts, shadow/off skips, and
+ * dual-channel rows whose real-time leg fired during cooldown never extend or
+ * trigger the email cooldown.
  */
 export async function teamsInAlertEmailCooldown(
   db: Db,
@@ -213,22 +229,17 @@ export async function teamsInAlertEmailCooldown(
   const since = new Date(now.getTime() - (opts.intervalMs ?? TEAM_ALERT_EMAIL_INTERVAL_MS))
   const cooling = new Set<number>()
 
-  const rows = await db.select({
-    teamId: alertDeliveryOutbox.teamId,
-    channels: indexingAlertRules.channels,
-  })
-    .from(alertDeliveryOutbox)
-    .innerJoin(indexingAlertRules, eq(indexingAlertRules.id, alertDeliveryOutbox.alertId))
-    .where(and(
-      inArray(alertDeliveryOutbox.teamId, uniqueTeamIds),
-      eq(alertDeliveryOutbox.state, 'dispatched'),
-      isNotNull(alertDeliveryOutbox.queuedAt),
-      gte(alertDeliveryOutbox.queuedAt, since),
-    ))
-    .all()
+  for (const chunk of chunkItems(uniqueTeamIds, D1_IN_CHUNK_SIZE)) {
+    const rows = await db.select({ teamId: alertDeliveryOutbox.teamId })
+      .from(alertDeliveryOutbox)
+      .where(and(
+        inArray(alertDeliveryOutbox.teamId, chunk),
+        isNotNull(alertDeliveryOutbox.emailSentAt),
+        gte(alertDeliveryOutbox.emailSentAt, since),
+      ))
+      .all()
 
-  for (const row of rows) {
-    if (normalizeAlertRuleChannels(row.channels).email)
+    for (const row of rows)
       cooling.add(row.teamId)
   }
   return cooling
@@ -239,18 +250,20 @@ export async function alertsWithRealtimeChannels(db: Db, alertIds: string[]): Pr
   const uniqueIds = [...new Set(alertIds)]
   if (!uniqueIds.length)
     return new Set()
-  const rows = await db.select({
-    id: indexingAlertRules.id,
-    channels: indexingAlertRules.channels,
-  })
-    .from(indexingAlertRules)
-    .where(inArray(indexingAlertRules.id, uniqueIds))
-    .all()
-
   const realtime = new Set<string>()
-  for (const row of rows) {
-    if (hasRealtimeChannel(normalizeAlertRuleChannels(row.channels)))
-      realtime.add(row.id)
+  for (const chunk of chunkItems(uniqueIds, D1_IN_CHUNK_SIZE)) {
+    const rows = await db.select({
+      id: indexingAlertRules.id,
+      channels: indexingAlertRules.channels,
+    })
+      .from(indexingAlertRules)
+      .where(inArray(indexingAlertRules.id, chunk))
+      .all()
+
+    for (const row of rows) {
+      if (hasRealtimeChannel(normalizeAlertRuleChannels(row.channels)))
+        realtime.add(row.id)
+    }
   }
   return realtime
 }
@@ -339,7 +352,7 @@ export async function claimAlertOutbox(
 export async function markAlertOutboxDispatched(
   db: Db,
   claim: AlertOutboxClaim,
-  opts: { now?: Date } = {},
+  opts: { now?: Date, emailSent?: boolean, realtimeDispatched?: boolean } = {},
 ): Promise<void> {
   const now = opts.now ?? new Date()
   await db.update(alertDeliveryOutbox)
@@ -349,6 +362,36 @@ export async function markAlertOutboxDispatched(
       dispatchExpiresAt: null,
       lastError: null,
       queuedAt: now,
+      ...(opts.emailSent ? { emailSentAt: now } : {}),
+      ...(opts.realtimeDispatched ? { realtimeDispatchedAt: now } : {}),
+      updatedAt: now,
+    })
+    .where(and(
+      eq(alertDeliveryOutbox.alertId, claim.row.alertId),
+      eq(alertDeliveryOutbox.episodeId, claim.row.episodeId),
+      eq(alertDeliveryOutbox.dispatchToken, claim.dispatchToken),
+      eq(alertDeliveryOutbox.state, 'dispatching'),
+    ))
+}
+
+/**
+ * Record that real-time channels (Discord/Slack/Webhook) already dispatched for
+ * a dual-channel row while keeping the row `pending` so its email leg leaves
+ * once the Team's 24h email cooldown expires.
+ */
+export async function markAlertOutboxRealtimeSentPendingEmail(
+  db: Db,
+  claim: AlertOutboxClaim,
+  opts: { now?: Date } = {},
+): Promise<void> {
+  const now = opts.now ?? new Date()
+  await db.update(alertDeliveryOutbox)
+    .set({
+      state: 'pending',
+      dispatchToken: null,
+      dispatchExpiresAt: null,
+      realtimeDispatchedAt: now,
+      lastError: null,
       updatedAt: now,
     })
     .where(and(

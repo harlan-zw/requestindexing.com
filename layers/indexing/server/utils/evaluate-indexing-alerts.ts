@@ -1,3 +1,4 @@
+import type { GscdumpV1OperationResponse } from '@gscdump/sdk/v1'
 import type { NotificationRolloutConfig } from '#layers/pro-saas/server/utils/notifications/rollout'
 import type { IndexingAlertEvaluationContext, IndexingIssueReading } from './alert-trigger-evaluator'
 import { and, eq } from 'drizzle-orm'
@@ -9,6 +10,17 @@ import { claimAlertIncident, resolveAlertIncidents } from './alert-incident-clai
 import { evaluateIndexingAlertTrigger } from './alert-trigger-evaluator'
 
 type Db = ReturnType<typeof useDrizzle>
+type GscdumpIndexingV1 = GscdumpV1OperationResponse<'partner.sites.indexing.get'>['data']
+type GscdumpDiagnosticsV1 = GscdumpV1OperationResponse<'partner.sites.indexing.diagnostics.get'>['data']
+type GscdumpSitemapsV1 = GscdumpV1OperationResponse<'partner.sites.sitemaps.get'>['data']
+type GscdumpTransitionsResponse = GscdumpV1OperationResponse<'partner.sites.indexing.transitions.list'>['data']
+
+const DAY_MS = 24 * 60 * 60 * 1000
+const TRANSITION_LOOKBACK_DAYS = 7
+
+function utcDay(date: Date): string {
+  return date.toISOString().slice(0, 10)
+}
 
 export interface EvaluateSiteAlertsDeps {
   db: Db
@@ -159,67 +171,86 @@ export async function evaluateEnabledIndexingAlerts(deps: EvaluateSiteAlertsDeps
   }
 }
 
-/** Build an alert evaluation context from live gscdump indexing, diagnostics, and sitemaps endpoints. */
+export interface GscdumpAlertClient {
+  getIndexing: (siteId: string, days?: number) => Promise<Pick<GscdumpIndexingV1, 'trend'>>
+  getIndexingDiagnostics: (siteId: string) => Promise<Pick<GscdumpDiagnosticsV1, 'summary' | 'issues'>>
+  listIndexingTransitions: (
+    siteId: string,
+    query?: {
+      startDate?: string
+      endDate?: string
+      field?: 'indexStatus' | 'coverageState' | 'googleCanonical' | 'robotsTxtState' | 'indexingState' | 'pageFetchState'
+      limit?: number
+      offset?: number
+    },
+  ) => Promise<GscdumpTransitionsResponse>
+  getSitemaps: (siteId: string) => Promise<Pick<GscdumpSitemapsV1, 'history'>>
+}
+
+/** Build an alert evaluation context from live gscdump indexing, diagnostics, transitions, and sitemaps endpoints. */
 export function createGscdumpAlertContextReader(
-  client: {
-    getIndexing: (siteId: string, days?: number) => Promise<unknown>
-    getIndexingDiagnostics: (siteId: string) => Promise<unknown>
-    listIndexingTransitions: (siteId: string, query?: { days?: number, limit?: number }) => Promise<unknown>
-    getSitemaps: (siteId: string) => Promise<unknown>
-  },
+  client: GscdumpAlertClient,
+  opts: { now?: () => Date } = {},
 ): (gscdumpSiteId: string) => Promise<IndexingAlertEvaluationContext> {
   return async (gscdumpSiteId) => {
-    const [indexingRaw, diagnosticsRaw, transitionsRaw, sitemapsRaw] = await Promise.all([
+    const now = opts.now ? opts.now() : new Date()
+    const endDate = utcDay(now)
+    const startDate = utcDay(new Date(now.getTime() - (TRANSITION_LOOKBACK_DAYS - 1) * DAY_MS))
+
+    const [indexing, diagnostics, indexStatusTransitions, coverageTransitions, sitemaps] = await Promise.all([
       client.getIndexing(gscdumpSiteId, 28).catch(() => null),
       client.getIndexingDiagnostics(gscdumpSiteId).catch(() => null),
-      client.listIndexingTransitions(gscdumpSiteId, { days: 7, limit: 200 }).catch(() => null),
+      client.listIndexingTransitions(gscdumpSiteId, { field: 'indexStatus', startDate, endDate, limit: 500 }).catch(() => null),
+      client.listIndexingTransitions(gscdumpSiteId, { field: 'coverageState', startDate, endDate, limit: 500 }).catch(() => null),
       client.getSitemaps(gscdumpSiteId).catch(() => null),
     ])
 
-    const indexing = indexingRaw as { trend?: Array<{ date: string, indexed?: number, total?: number }> } | null
-    const diagnostics = diagnosticsRaw as {
-      summary?: { totalUrls?: number, indexed?: number }
-      issues?: Array<{ issueType: string, label?: string, count: number }>
-    } | null
-    const transitions = transitionsRaw as {
-      transitions?: Array<{
-        previousVerdict?: string | null
-        currentVerdict?: string | null
-        currentState?: string | null
-        coverageState?: string | null
-        direction?: string | null
-        issueType?: string | null
-      }>
-    } | null
-    const sitemaps = sitemapsRaw as { history?: Array<{ date: string, urlCount: number }> } | null
-
-    const trend = [...(indexing?.trend ?? [])].sort((a, b) => a.date.localeCompare(b.date))
+    const trend = [...(indexing?.trend ?? [])]
+      .filter((point): point is typeof point & { indexedCount: number } => typeof point.indexedCount === 'number')
+      .sort((a, b) => a.date.localeCompare(b.date))
     const latest = trend.at(-1)
     const previous = trend.length >= 2 ? trend.at(-2) : undefined
-    const indexedPages = latest && typeof latest.indexed === 'number' && previous && typeof previous.indexed === 'number'
-      ? { current: latest.indexed, previous: previous.indexed }
-      : diagnostics?.summary && typeof diagnostics.summary.indexed === 'number' && typeof previous?.indexed === 'number'
-        ? { current: diagnostics.summary.indexed, previous: previous.indexed }
+    const indexedPages = latest && previous
+      ? { current: latest.indexedCount, previous: previous.indexedCount }
+      : diagnostics?.summary && typeof diagnostics.summary.indexed === 'number' && previous
+        ? { current: diagnostics.summary.indexed, previous: previous.indexedCount }
         : undefined
 
-    // Count newly de-indexed / excluded pages in the recent 7-day transition window per reason.
-    const newlyExcludedByReason = new Map<string, { label: string, count: number }>()
-    let totalNewlyExcluded = 0
-    for (const row of transitions?.transitions ?? []) {
-      const dir = (row.direction ?? '').toLowerCase()
-      const isDeindexed = dir === 'deindexed' || dir === 'dropped' || dir === 'lost' || dir === 'excluded'
-        || ((row.previousVerdict ?? '').toUpperCase() === 'PASS' && (row.currentVerdict ?? '').toUpperCase() !== 'PASS')
-      if (!isDeindexed)
+    // Map latest observed Google coverageState per URL so de-indexed alerts show concrete reasons.
+    const latestCoverageByUrl = new Map<string, { changedBefore: string, coverageState: string }>()
+    for (const row of coverageTransitions?.transitions ?? []) {
+      if (row.field !== 'coverageState' || !row.toValue)
         continue
-      totalNewlyExcluded++
-      const reasonKey = row.issueType || (row.coverageState || row.currentState || 'excluded').toLowerCase().replace(/[^a-z0-9]+/g, '_')
-      const label = row.coverageState || row.currentState || 'Excluded'
+      const prev = latestCoverageByUrl.get(row.url)
+      if (!prev || row.changedBefore >= prev.changedBefore)
+        latestCoverageByUrl.set(row.url, { changedBefore: row.changedBefore, coverageState: row.toValue })
+    }
+
+    // Count newly de-indexed URLs in the recent 7-day transition window per reason.
+    // Follows `changesRollupFromTransitions`: only `indexStatus` transitions leaving `PASS` count.
+    const seenDeindexedUrls = new Set<string>()
+    const newlyExcludedByReason = new Map<string, { label: string, count: number }>()
+    for (const row of indexStatusTransitions?.transitions ?? []) {
+      if (row.field !== 'indexStatus')
+        continue
+      if (row.fromValue !== 'PASS' || row.toValue == null || row.toValue === 'PASS')
+        continue
+      const day = row.changedBefore.slice(0, 10)
+      if (day < startDate || day > endDate)
+        continue
+      if (seenDeindexedUrls.has(row.url))
+        continue
+      seenDeindexedUrls.add(row.url)
+
+      const label = latestCoverageByUrl.get(row.url)?.coverageState || row.toValue || 'Excluded'
+      const reasonKey = label.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'excluded'
       const current = newlyExcludedByReason.get(reasonKey) ?? { label, count: 0 }
       current.count++
       newlyExcludedByReason.set(reasonKey, current)
     }
 
-    const standingByType = new Map((diagnostics?.issues ?? []).map(i => [i.issueType, i.count]))
+    const totalNewlyExcluded = seenDeindexedUrls.size
+    const standingByType = new Map((diagnostics?.issues ?? []).map(issue => [issue.type, issue.count]))
     const indexingIssues: IndexingIssueReading[] = [...newlyExcludedByReason.entries()].map(([type, info]) => ({
       type,
       label: info.label,

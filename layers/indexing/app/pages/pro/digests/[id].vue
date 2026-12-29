@@ -35,7 +35,8 @@ useSeoMeta({
 })
 
 const { copy, copied } = useClipboard()
-const shareUrl = computed(() => import.meta.client ? window.location.href : '')
+const requestUrl = useRequestURL()
+const shareUrl = computed(() => requestUrl.href)
 const xShareUrl = computed(() => {
   const text = shareCopy.value?.shareText ?? `${periodLabel.value} indexing summary on Request Indexing`
   return `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(shareUrl.value)}`

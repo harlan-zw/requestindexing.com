@@ -1,14 +1,32 @@
+import type { GscdumpIndexingTrendPoint } from '@gscdump/contracts'
 import type { DatabaseSync } from 'node:sqlite'
+import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { d1Database, migratedSqlite, seedSite, seedUser } from '~~/tests/utils/pro-database'
-import { alertDeliveryOutbox, alertIncidents, indexingAlertRules, indexingDigests } from '#layers/pro-saas/server/database'
+import { alertDeliveryOutbox, alertIncidents, indexingAlertRules, indexingDigests, teamMemberships } from '#layers/pro-saas/server/database'
+import { ChannelError } from '#layers/pro-saas/server/utils/notifications/channel-errors'
+import { createGscdumpDigestSnapshotReader } from './build-indexing-digest'
 import { deliverScheduledMonthlyDigest } from './deliver-indexing-digest'
-import { evaluateEnabledIndexingAlerts } from './evaluate-indexing-alerts'
+import { createGscdumpAlertContextReader, evaluateEnabledIndexingAlerts } from './evaluate-indexing-alerts'
 import { enableSiteMonthlySummary } from './site-monthly-summary'
 
 const SECRET = '0123456789abcdef0123456789abcdef'
 
-describe('evaluateEnabledIndexingAlerts, monthly summary opt-in, and scheduled digests', () => {
+function makeTrendPoint(date: string, indexedCount: number, totalUrls: number): GscdumpIndexingTrendPoint {
+  return {
+    date,
+    totalUrls,
+    indexedCount,
+    notIndexedCount: totalUrls - indexedCount,
+    errorCount: 0,
+    indexedPercent: totalUrls > 0 ? Math.round((indexedCount / totalUrls) * 100) : 0,
+    issues: { blockedByRobots: 0, noindexDetected: 0, soft404: 0, redirect: 0, notFound: 0, serverError: 0 },
+    coverage: { submittedIndexed: indexedCount, crawledNotIndexed: totalUrls - indexedCount, discoveredNotCrawled: 0 },
+    signals: { mobilePass: 0, mobileFail: 0, richResultsPass: 0, richResultsFail: 0 },
+  }
+}
+
+describe('evaluateEnabledIndexingAlerts, gscdump contract readers, monthly summary opt-in, and scheduled digests', () => {
   let sqlite: DatabaseSync
   let db: ReturnType<typeof d1Database>
 
@@ -75,6 +93,103 @@ describe('evaluateEnabledIndexingAlerts, monthly summary opt-in, and scheduled d
     expect(incidents[0]!.resolvedAt).not.toBeNull()
   })
 
+  it('reads real gscdump contract shapes and fires new-indexing-issues when 5+ pages leave PASS', async () => {
+    const t0 = new Date('2026-12-29T10:00:00Z')
+    await db.insert(indexingAlertRules).values({
+      id: 'rule-deindex-1',
+      teamId: 1,
+      userId: 1,
+      siteId: 'site-a',
+      name: 'De-indexing alert',
+      presetId: 'new-indexing-issues',
+      kind: 'threshold',
+      params: { threshold: 5 },
+      channels: { email: true },
+      disabled: false,
+      createdAt: t0,
+      updatedAt: t0,
+    })
+
+    const reader = createGscdumpAlertContextReader({
+      getIndexing: async () => ({
+        trend: [makeTrendPoint('2026-12-27', 100, 110), makeTrendPoint('2026-12-28', 94, 110)],
+        summary: {
+          totalUrls: 110,
+          indexed: 94,
+          notIndexed: 16,
+          pending: 0,
+          indexedPercent: 85,
+          oldestCheck: null,
+          newestCheck: null,
+          change7d: -6,
+          change28d: -6,
+          signals: { mobilePass: 0, mobileFail: 0, mobileUnspecified: 0, richResultsPass: 0, richResultsFail: 0, richResultTypes: [], crawlingMobile: 0, crawlingDesktop: 0 },
+        },
+        meta: { siteUrl: 'https://alpha.example.com', syncStatus: 'complete', indexingStatus: 'complete', indexingProgress: 100, sitemapTotal: 110, inspectedCount: 110, noSitemapsSubmitted: false, sitemapsPending: false },
+      }),
+      getIndexingDiagnostics: async () => ({
+        summary: { totalUrls: 110, indexed: 94, indexedPercent: 85 },
+        issues: [{ type: 'crawled_not_indexed', label: 'Crawled - currently not indexed', severity: 'warning', count: 16, description: '', fix: '' }],
+        meta: { siteUrl: 'https://alpha.example.com' },
+      }),
+      listIndexingTransitions: async (_siteId, query) => {
+        if (query?.field === 'coverageState') {
+          return {
+            transitions: Array.from({ length: 6 }, (_, i) => ({
+              url: `https://alpha.example.com/page-${i + 1}`,
+              field: 'coverageState' as const,
+              fromValue: 'Submitted and indexed',
+              toValue: 'Crawled - currently not indexed',
+              changedAfter: '2026-12-25T00:00:00.000Z',
+              changedBefore: '2026-12-28T00:00:00.000Z',
+              detectedAt: '2026-12-28T01:00:00.000Z',
+              observationGapDays: 3,
+            })),
+            observationWindow: { _tag: 'sampled' as const, gapDaysMedian: 3, gapDaysP90: 3, sampleSize: 6 },
+            pagination: { total: 6, limit: 500, offset: 0, hasMore: false },
+            meta: { siteUrl: 'https://alpha.example.com', startDate: query.startDate ?? '', endDate: query.endDate ?? '' },
+          }
+        }
+        return {
+          transitions: Array.from({ length: 6 }, (_, i) => ({
+            url: `https://alpha.example.com/page-${i + 1}`,
+            field: 'indexStatus' as const,
+            fromValue: 'PASS',
+            toValue: 'FAIL',
+            changedAfter: '2026-12-25T00:00:00.000Z',
+            changedBefore: '2026-12-28T00:00:00.000Z',
+            detectedAt: '2026-12-28T01:00:00.000Z',
+            observationGapDays: 3,
+          })),
+          observationWindow: { _tag: 'sampled' as const, gapDaysMedian: 3, gapDaysP90: 3, sampleSize: 6 },
+          pagination: { total: 6, limit: 500, offset: 0, hasMore: false },
+          meta: { siteUrl: 'https://alpha.example.com', startDate: query?.startDate ?? '', endDate: query?.endDate ?? '' },
+        }
+      },
+      getSitemaps: async () => ({
+        sitemaps: [],
+        history: [],
+        perSitemapHistory: {},
+        meta: { siteUrl: 'https://alpha.example.com', syncStatus: 'complete', sitemapScope: { excludedCount: 0, duplicateCount: 0 } },
+        generation: null,
+      }),
+    }, { now: () => t0 })
+
+    const report = await evaluateEnabledIndexingAlerts({
+      db,
+      now: t0,
+      baseUrl: 'https://requestindexing.com',
+      rollout: { flags: { alerts: 'live', reports: 'live', lifecycle: 'live' } },
+      readEvaluationContext: reader,
+    })
+
+    expect(report.staged).toBe(1)
+    const stagedRows = await db.select().from(alertDeliveryOutbox).all()
+    expect(stagedRows).toHaveLength(1)
+    expect(stagedRows[0]!.payload.reason).toContain('6 new pages not indexed')
+    expect(stagedRows[0]!.payload.evidence?.some(item => item.label === 'Crawled - currently not indexed')).toBe(true)
+  })
+
   it('turns on a monthly summary idempotently for a Site and rejects unknown Sites', async () => {
     const t0 = new Date('2026-12-15T10:00:00Z')
     const missing = await enableSiteMonthlySummary(db, { teamId: 1, userId: 1, siteId: 'missing', now: t0 })
@@ -94,51 +209,172 @@ describe('evaluateEnabledIndexingAlerts, monthly summary opt-in, and scheduled d
     expect(covered.rule.id).toBe(created.rule.id)
   })
 
-  it('delivers a scheduled monthly digest and reuses the stored digest row on replay', async () => {
-    const t0 = new Date('2026-12-01T08:00:00Z')
-    const created = await enableSiteMonthlySummary(db, { teamId: 1, userId: 1, siteId: 'site-a', now: t0 })
-    expect(created._tag).toBe('Created')
-    if (created._tag !== 'Created')
-      return
+  it('scopes monthly digest data strictly to the labeled calendar month, falls back when creator left the Team, and retries transient failures', async () => {
+    // Seed a second user who created the monthly summary rule, then gets removed from Team 1.
+    seedUser(sqlite, 2, 'former-member@example.com')
+    await db.insert(teamMemberships).values({ teamId: 1, userId: 2, role: 'editor' })
 
-    const emailAdapter = vi.fn(async () => ({ externalId: 'monthly-email-1' }))
-    const readSiteSnapshot = vi.fn(async () => ({
-      diagnostics: { summary: { totalUrls: 50, indexed: 45 }, issues: [] },
-      indexing: { trend: [{ date: '2026-11-01', indexed: 40, total: 50 }, { date: '2026-11-30', indexed: 45, total: 50 }] },
-      transitions: { transitions: [] },
-      sitemaps: { sitemaps: [{ isIndex: false, urlCount: 50, errors: 0, warnings: 0 }], history: [] },
-      indexNowReceipts: [],
-      googleReceipts: [],
-      automaticSending: true,
-    }))
+    const tDec28 = new Date('2026-12-28T17:00:00Z')
+    await db.insert(indexingAlertRules).values({
+      id: 'rule-monthly-nov',
+      teamId: 1,
+      userId: 2,
+      siteId: 'site-a',
+      name: 'Monthly summary',
+      presetId: 'monthly-recap',
+      kind: 'cadence',
+      params: { cadence: 'monthly', dayOfMonth: 28, hourUtc: 17 },
+      channels: { email: true },
+      disabled: false,
+      nextSendAt: tDec28,
+      createdAt: tDec28,
+      updatedAt: tDec28,
+    })
 
-    const first = await deliverScheduledMonthlyDigest(created.rule.id, {
+    // Remove user 2 from Team 1 before the monthly digest runs.
+    await db.delete(teamMemberships).where(eq(teamMemberships.userId, 2))
+
+    const snapshotReader = createGscdumpDigestSnapshotReader({
+      getIndexing: async () => ({
+        trend: [
+          makeTrendPoint('2026-11-01', 40, 50),
+          makeTrendPoint('2026-11-30', 48, 55),
+          // December point must NOT bleed into November 2026 digest!
+          makeTrendPoint('2026-12-27', 90, 100),
+        ],
+        summary: {
+          totalUrls: 100,
+          indexed: 90,
+          notIndexed: 10,
+          pending: 0,
+          indexedPercent: 90,
+          oldestCheck: null,
+          newestCheck: null,
+          change7d: 5,
+          change28d: 42,
+          signals: { mobilePass: 0, mobileFail: 0, mobileUnspecified: 0, richResultsPass: 0, richResultsFail: 0, richResultTypes: [], crawlingMobile: 0, crawlingDesktop: 0 },
+        },
+        meta: { siteUrl: 'https://alpha.example.com', syncStatus: 'complete', indexingStatus: 'complete', indexingProgress: 100, sitemapTotal: 100, inspectedCount: 100, noSitemapsSubmitted: false, sitemapsPending: false },
+      }),
+      getIndexingDiagnostics: async () => ({
+        summary: { totalUrls: 100, indexed: 90, indexedPercent: 90 },
+        issues: [{ type: 'crawled_not_indexed', label: 'Crawled - currently not indexed', severity: 'warning', count: 10, description: '', fix: '' }],
+        meta: { siteUrl: 'https://alpha.example.com' },
+      }),
+      listIndexingTransitions: async (_siteId, query) => {
+        if (query?.field === 'coverageState') {
+          return {
+            transitions: [],
+            observationWindow: { _tag: 'empty' as const, gapDaysMedian: null, gapDaysP90: null, sampleSize: 0 },
+            pagination: { total: 0, limit: 500, offset: 0, hasMore: false },
+            meta: { siteUrl: 'https://alpha.example.com', startDate: query.startDate ?? '', endDate: query.endDate ?? '' },
+          }
+        }
+        return {
+          transitions: [
+            {
+              url: 'https://alpha.example.com/nov-indexed',
+              field: 'indexStatus' as const,
+              fromValue: 'FAIL',
+              toValue: 'PASS',
+              changedAfter: '2026-11-10T00:00:00.000Z',
+              changedBefore: '2026-11-12T00:00:00.000Z',
+              detectedAt: '2026-11-12T01:00:00.000Z',
+              observationGapDays: 2,
+            },
+            // December transition must be excluded from November digest!
+            {
+              url: 'https://alpha.example.com/dec-dropped',
+              field: 'indexStatus' as const,
+              fromValue: 'PASS',
+              toValue: 'FAIL',
+              changedAfter: '2026-12-10T00:00:00.000Z',
+              changedBefore: '2026-12-12T00:00:00.000Z',
+              detectedAt: '2026-12-12T01:00:00.000Z',
+              observationGapDays: 2,
+            },
+          ],
+          observationWindow: { _tag: 'sampled' as const, gapDaysMedian: 2, gapDaysP90: 2, sampleSize: 2 },
+          pagination: { total: 2, limit: 500, offset: 0, hasMore: false },
+          meta: { siteUrl: 'https://alpha.example.com', startDate: query?.startDate ?? '', endDate: query?.endDate ?? '' },
+        }
+      },
+      getSitemaps: async () => ({
+        sitemaps: [{ path: 'https://alpha.example.com/sitemap.xml', isIndex: false, urlCount: 55, errors: 0, warnings: 0, contentHash: null, lastDownloaded: null, lastError: null, isPending: false, fetchedAt: 0 }],
+        history: [{ date: '2026-11-15', urlCount: 55, errors: 0, warnings: 0, urlDelta: 0 }],
+        perSitemapHistory: {},
+        meta: { siteUrl: 'https://alpha.example.com', syncStatus: 'complete', sitemapScope: { excludedCount: 0, duplicateCount: 0 } },
+        generation: null,
+      }),
+      listIndexNowSubmissions: async () => ({
+        submissionReceipts: [
+          { _tag: 'accepted' as const, id: 'nov-1', trigger: 'automatic' as const, urls: ['https://alpha.example.com/a'], httpStatus: 200 as const, reason: null, retryAt: null, createdAt: '2026-11-20T00:00:00.000Z', updatedAt: '2026-11-20T00:00:00.000Z', attempts: 1 },
+          // December receipt must be excluded from November digest!
+          { _tag: 'accepted' as const, id: 'dec-1', trigger: 'automatic' as const, urls: ['https://alpha.example.com/b'], httpStatus: 200 as const, reason: null, retryAt: null, createdAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-20T00:00:00.000Z', attempts: 1 },
+        ],
+        pagination: { total: 2, limit: 100, offset: 0, hasMore: false },
+        meta: { siteUrl: 'https://alpha.example.com' },
+      }),
+      listGoogleSubmissions: async () => ({
+        submissionReceipts: [],
+        pagination: { total: 0, limit: 100, offset: 0, hasMore: false },
+        meta: { siteUrl: 'https://alpha.example.com' },
+      }),
+      getIndexNowConnection: async () => ({
+        _tag: 'connected' as const,
+        host: 'alpha.example.com',
+        keyLocation: 'https://alpha.example.com/key.txt',
+        verifiedAt: '2026-11-01T00:00:00.000Z',
+        automaticSending: { _tag: 'on' as const, since: '2026-11-01T00:00:00.000Z', lastCheck: null },
+      }),
+    }, { now: () => tDec28 })
+
+    let failEmail = true
+    const emailAdapter = vi.fn(async () => {
+      if (failEmail)
+        throw new ChannelError({ code: 'http-5xx', message: 'Transient 503', terminal: false, status: 503 })
+      return { externalId: 'monthly-email-ok' }
+    })
+
+    // First attempt hits transient 503 -> must schedule short retry (1h), NOT skip to next month.
+    const failedAttempt = await deliverScheduledMonthlyDigest('rule-monthly-nov', {
       db,
-      now: t0,
+      now: tDec28,
       baseUrl: 'https://requestindexing.com',
       signingSecret: SECRET,
       rollout: { flags: { alerts: 'live', reports: 'live', lifecycle: 'live' } },
       adapters: { email: emailAdapter },
-      readSiteSnapshot,
+      readSiteSnapshot: snapshotReader,
     })
-    expect(first.status).toBe('sent')
-    expect(emailAdapter).toHaveBeenCalledTimes(1)
-    expect(readSiteSnapshot).toHaveBeenCalledTimes(1)
+    expect(failedAttempt.status).toBe('failed')
+    const ruleAfterFail = await db.select().from(indexingAlertRules).where(eq(indexingAlertRules.id, 'rule-monthly-nov')).get()
+    expect(ruleAfterFail?.nextSendAt?.getTime()).toBe(tDec28.getTime() + 60 * 60 * 1000)
 
-    // Replaying for the same period reuses the existing digest row and idempotent send lease.
-    const replay = await deliverScheduledMonthlyDigest(created.rule.id, {
+    // Retry 1 hour later succeeds, reuses stored digest row, and sends to Team owner (not removed user 2).
+    failEmail = false
+    const tRetry = new Date(tDec28.getTime() + 60 * 60 * 1000)
+    const sentAttempt = await deliverScheduledMonthlyDigest('rule-monthly-nov', {
       db,
-      now: t0,
+      now: tRetry,
       baseUrl: 'https://requestindexing.com',
       signingSecret: SECRET,
       rollout: { flags: { alerts: 'live', reports: 'live', lifecycle: 'live' } },
       adapters: { email: emailAdapter },
-      readSiteSnapshot,
+      readSiteSnapshot: snapshotReader,
     })
-    expect(replay.status).toBe('sent')
-    expect(replay.digestId).toBe(first.digestId)
-    expect(emailAdapter).toHaveBeenCalledTimes(1)
-    expect(readSiteSnapshot).toHaveBeenCalledTimes(1)
-    expect(await db.select().from(indexingDigests).all()).toHaveLength(1)
+    expect(sentAttempt.status).toBe('sent')
+    expect(sentAttempt.digestId).toBe(failedAttempt.digestId)
+    expect(emailAdapter.mock.calls.at(-1)![0].to).toBe('owner@example.com')
+
+    // Stored November 2026 digest strictly reflects November 1..30 (48/55 indexed, +8 delta, 1 newly indexed, 0 de-indexed, 1 IndexNow receipt).
+    const stored = await db.select().from(indexingDigests).all()
+    expect(stored).toHaveLength(1)
+    expect(stored[0]!.period).toBe('2026-11')
+    expect(stored[0]!.payload.totals.totalIndexed).toBe(48)
+    expect(stored[0]!.payload.totals.totalInspected).toBe(55)
+    expect(stored[0]!.payload.totals.indexedDelta).toBe(8)
+    expect(stored[0]!.payload.totals.newlyIndexedCount).toBe(1)
+    expect(stored[0]!.payload.totals.deindexedCount).toBe(0)
+    expect(stored[0]!.payload.totals.submissionsIndexNowAccepted).toBe(1)
   })
 })

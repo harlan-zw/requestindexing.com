@@ -170,7 +170,7 @@ export async function claimAlertIncidentForDelivery(
 export async function finishAlertIncidentDelivery(
   db: Db,
   claim: Extract<AlertIncidentDeliveryClaim, { _tag: 'claimed' }>,
-  outcome: 'sent' | 'skipped' | 'failed' | 'undeliverable',
+  outcome: 'queued' | 'sent' | 'skipped' | 'failed' | 'undeliverable',
   opts: { now?: Date } = {},
 ): Promise<boolean> {
   const now = opts.now ?? new Date()

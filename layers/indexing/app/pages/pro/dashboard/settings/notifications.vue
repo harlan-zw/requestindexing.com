@@ -30,11 +30,11 @@ interface SerializedRule {
   channels: {
     email: boolean
     discord: boolean
-    discordWebhookUrl: string
+    hasDiscordWebhook: boolean
     slack: boolean
-    slackWebhookUrl: string
+    hasSlackWebhook: boolean
     webhook: boolean
-    webhookUrl: string
+    hasWebhookUrl: boolean
     hasWebhookSecret: boolean
   }
   disabled: boolean

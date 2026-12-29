@@ -3,12 +3,14 @@ import type { NotificationDispatchDeps, NotificationDispatchOutcome } from '#lay
 import type { IndexingDigestPayload, PublicDigestResponse } from '../../shared/digest-types'
 import type { BuildIndexingDigestDeps } from './build-indexing-digest'
 import { and, eq, or } from 'drizzle-orm'
-import { indexingAlertRules, indexingDigests, teams, users } from '#layers/pro-saas/server/database'
+import { indexingAlertRules, indexingDigests, teamMemberships, teams, users } from '#layers/pro-saas/server/database'
 import { dispatchNotification } from '#layers/pro-saas/server/utils/notifications/dispatch'
 import { nextMonthlyDigestSendAt, normalizeAlertRuleChannels, previousMonthPeriod } from '../../shared/alert-triggers'
 import { buildIndexingDigestPayload } from './build-indexing-digest'
 
 type Db = ReturnType<typeof useDrizzle>
+
+const MONTHLY_DIGEST_RETRY_DELAY_MS = 60 * 60 * 1000
 
 /** Constant-time string comparison via Web Crypto SHA-256 digests so lengths never leak. */
 export async function timingSafeTokenEqual(provided: string, expected: string): Promise<boolean> {
@@ -110,6 +112,51 @@ export function renderDigestEmailText(payload: IndexingDigestPayload, shareUrl: 
 }
 
 /**
+ * Resolve an active recipient for a Team digest: use `ruleUserId` only if that
+ * user is still the Team owner or holds an active Team membership; otherwise
+ * fall back to the current Team owner so removed members never receive Team data.
+ */
+async function resolveActiveDigestRecipient(
+  db: Db,
+  teamId: number,
+  ruleUserId: number | null,
+): Promise<{ userId: number, email: string } | null> {
+  const team = await db.select({ ownerId: teams.ownerId })
+    .from(teams)
+    .where(eq(teams.teamId, teamId))
+    .get()
+  if (!team?.ownerId)
+    return null
+
+  let recipientUserId = team.ownerId
+  if (ruleUserId && ruleUserId !== team.ownerId) {
+    const membership = await db.select({ userId: teamMemberships.userId })
+      .from(teamMemberships)
+      .where(and(eq(teamMemberships.teamId, teamId), eq(teamMemberships.userId, ruleUserId)))
+      .get()
+    if (membership)
+      recipientUserId = ruleUserId
+  }
+
+  const recipient = await db.select({ userId: users.userId, email: users.email })
+    .from(users)
+    .where(eq(users.userId, recipientUserId))
+    .get()
+  if (recipient?.email)
+    return { userId: recipient.userId, email: recipient.email }
+
+  if (recipientUserId !== team.ownerId) {
+    const owner = await db.select({ userId: users.userId, email: users.email })
+      .from(users)
+      .where(eq(users.userId, team.ownerId))
+      .get()
+    if (owner?.email)
+      return { userId: owner.userId, email: owner.email }
+  }
+  return null
+}
+
+/**
  * Create a shareable on-demand indexing digest snapshot for a Site or Team.
  */
 export async function createShareableIndexingDigest(
@@ -118,8 +165,9 @@ export async function createShareableIndexingDigest(
 ): Promise<{ digest: IndexingDigestRow, shareUrl: string }> {
   const now = deps.now ?? new Date()
   const windowDays = input.windowDays ?? 28
-  const dateKey = now.toISOString().slice(0, 10)
-  const period = `snapshot-${dateKey}-${crypto.randomUUID().slice(0, 8)}`
+  const endDate = now.toISOString().slice(0, 10)
+  const startDate = new Date(Date.parse(`${endDate}T00:00:00Z`) - Math.max(0, windowDays - 1) * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  const period = `snapshot-${endDate}-${crypto.randomUUID().slice(0, 8)}`
   const periodLabel = `Last ${windowDays} days`
 
   const payload = await buildIndexingDigestPayload(deps, {
@@ -128,6 +176,8 @@ export async function createShareableIndexingDigest(
     period,
     periodLabel,
     windowDays,
+    startDate,
+    endDate,
   })
 
   const [digest] = await deps.db.insert(indexingDigests)
@@ -167,22 +217,11 @@ export async function deliverScheduledMonthlyDigest(
   if (!rule || rule.disabled || rule.presetId !== 'monthly-recap')
     return { status: 'skipped' }
 
-  const team = await deps.db.select({ ownerId: teams.ownerId })
-    .from(teams)
-    .where(eq(teams.teamId, rule.teamId))
-    .get()
-  const recipientUserId = rule.userId ?? team?.ownerId ?? null
-  if (!recipientUserId)
+  const recipient = await resolveActiveDigestRecipient(deps.db, rule.teamId, rule.userId)
+  if (!recipient)
     return { status: 'skipped' }
 
-  const recipient = await deps.db.select({ userId: users.userId, email: users.email })
-    .from(users)
-    .where(eq(users.userId, recipientUserId))
-    .get()
-  if (!recipient?.email)
-    return { status: 'skipped' }
-
-  const { period, periodLabel, days } = previousMonthPeriod(now)
+  const { period, periodLabel, days, startDate, endDate } = previousMonthPeriod(now)
 
   let digest = await deps.db.select()
     .from(indexingDigests)
@@ -196,6 +235,8 @@ export async function deliverScheduledMonthlyDigest(
       period,
       periodLabel,
       windowDays: days,
+      startDate,
+      endDate,
     })
     const [inserted] = await deps.db.insert(indexingDigests)
       .values({
@@ -308,17 +349,31 @@ export async function deliverScheduledMonthlyDigest(
     }, deps))
   }
 
+  const anyRetryableFailure = outcomes.some(o => o.status === 'failed' && !o.terminal)
   const anySent = outcomes.some(o => o.status === 'sent' || (o.status === 'skipped' && o.reason === 'idempotent-replay'))
   const anyFailed = outcomes.some(o => o.status === 'failed')
   const firstError = outcomes.find(o => o.status === 'failed')
-  const nextSendAt = nextMonthlyDigestSendAt(rule.params, now)
+  const nextMonthSendAt = nextMonthlyDigestSendAt(rule.params, now)
+
+  if (anyRetryableFailure) {
+    const reason = firstError?.status === 'failed' ? firstError.error : 'delivery-retry'
+    const retryAt = new Date(now.getTime() + MONTHLY_DIGEST_RETRY_DELAY_MS)
+    const nextSendAt = retryAt.getTime() < nextMonthSendAt.getTime() ? retryAt : nextMonthSendAt
+    await deps.db.update(indexingDigests)
+      .set({ deliveryStatus: 'failed', deliveryError: reason })
+      .where(eq(indexingDigests.id, digest.id))
+    await deps.db.update(indexingAlertRules)
+      .set({ nextSendAt, lastFailedAt: now, lastFailureReason: reason, updatedAt: now })
+      .where(eq(indexingAlertRules.id, rule.id))
+    return { status: 'failed', digestId: digest.id }
+  }
 
   if (anySent) {
     await deps.db.update(indexingDigests)
       .set({ deliveryStatus: 'sent', sentAt: now, deliveryError: null })
       .where(eq(indexingDigests.id, digest.id))
     await deps.db.update(indexingAlertRules)
-      .set({ nextSendAt, lastSentAt: now, lastFailedAt: null, lastFailureReason: null, updatedAt: now })
+      .set({ nextSendAt: nextMonthSendAt, lastSentAt: now, lastFailedAt: null, lastFailureReason: null, updatedAt: now })
       .where(eq(indexingAlertRules.id, rule.id))
     return { status: 'sent', digestId: digest.id }
   }
@@ -329,7 +384,7 @@ export async function deliverScheduledMonthlyDigest(
       .set({ deliveryStatus: 'failed', deliveryError: reason })
       .where(eq(indexingDigests.id, digest.id))
     await deps.db.update(indexingAlertRules)
-      .set({ nextSendAt, lastFailedAt: now, lastFailureReason: reason, updatedAt: now })
+      .set({ nextSendAt: nextMonthSendAt, lastFailedAt: now, lastFailureReason: reason, updatedAt: now })
       .where(eq(indexingAlertRules.id, rule.id))
     return { status: 'failed', digestId: digest.id }
   }
@@ -338,7 +393,7 @@ export async function deliverScheduledMonthlyDigest(
     .set({ deliveryStatus: 'skipped' })
     .where(eq(indexingDigests.id, digest.id))
   await deps.db.update(indexingAlertRules)
-    .set({ nextSendAt, updatedAt: now })
+    .set({ nextSendAt: nextMonthSendAt, updatedAt: now })
     .where(eq(indexingAlertRules.id, rule.id))
   return { status: 'skipped', digestId: digest.id }
 }

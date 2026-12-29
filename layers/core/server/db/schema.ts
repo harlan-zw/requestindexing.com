@@ -973,6 +973,8 @@ export const alertDeliveryOutbox = sqliteTable('alert_delivery_outbox', {
   dispatchExpiresAt: integer('dispatch_expires_at', { mode: 'timestamp' }),
   attempts: integer('attempts').notNull().default(0),
   lastError: text('last_error'),
+  realtimeDispatchedAt: integer('realtime_dispatched_at', { mode: 'timestamp' }),
+  emailSentAt: integer('email_sent_at', { mode: 'timestamp' }),
   queuedAt: integer('queued_at', { mode: 'timestamp' }),
   createdAt: integer('created_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
   updatedAt: integer('updated_at', { mode: 'timestamp' }).notNull().$defaultFn(() => new Date()),
@@ -980,6 +982,7 @@ export const alertDeliveryOutbox = sqliteTable('alert_delivery_outbox', {
   primaryKey({ name: 'alert_delivery_outbox_pk', columns: [t.alertId, t.episodeId] }),
   index('idx_alert_delivery_outbox_state_expiry').on(t.state, t.dispatchExpiresAt),
   index('idx_alert_delivery_outbox_team_queued').on(t.teamId, t.queuedAt),
+  index('idx_alert_delivery_outbox_team_email_sent').on(t.teamId, t.emailSentAt),
 ])
 
 export const indexingDigests = sqliteTable('indexing_digests', {

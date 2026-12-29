@@ -91,6 +91,8 @@ CREATE TABLE `alert_delivery_outbox` (
 	`dispatch_expires_at` integer,
 	`attempts` integer DEFAULT 0 NOT NULL,
 	`last_error` text,
+	`realtime_dispatched_at` integer,
+	`email_sent_at` integer,
 	`queued_at` integer,
 	`created_at` integer NOT NULL,
 	`updated_at` integer NOT NULL,
@@ -102,6 +104,7 @@ CREATE TABLE `alert_delivery_outbox` (
 --> statement-breakpoint
 CREATE INDEX `idx_alert_delivery_outbox_state_expiry` ON `alert_delivery_outbox` (`state`,`dispatch_expires_at`);--> statement-breakpoint
 CREATE INDEX `idx_alert_delivery_outbox_team_queued` ON `alert_delivery_outbox` (`team_id`,`queued_at`);--> statement-breakpoint
+CREATE INDEX `idx_alert_delivery_outbox_team_email_sent` ON `alert_delivery_outbox` (`team_id`,`email_sent_at`);--> statement-breakpoint
 CREATE TABLE `indexing_digests` (
 	`id` text PRIMARY KEY NOT NULL,
 	`public_id` text NOT NULL,
