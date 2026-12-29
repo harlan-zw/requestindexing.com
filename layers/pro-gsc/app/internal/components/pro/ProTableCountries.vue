@@ -6,6 +6,7 @@ import type { Period } from '../../../composables/useGscPeriod'
 import { countryCodeToFlagIcon, getCountryName } from '@nuxtseo/design-system/app/utils/countries'
 import { computed, h, watch, watchEffect } from 'vue'
 import { UiIcon, UiProgressPercent, UiSkeleton } from '#components'
+import ProGscdumpEjectMenu from '../../../components/pro/ProGscdumpEjectMenu.vue'
 import ProGscTableShell from '../../../components/pro/ProGscTableShell.vue'
 import { periodToDateRange } from '../../../composables/useGscPeriod'
 import { useProEntitySparklines, useProGscdumpTableData } from '../../../composables/useProGscdump'
@@ -82,6 +83,14 @@ const {
 })
 
 const dateRange = computed(() => periodToDateRange(period, gscFilters.stableData.value))
+const ejectTarget = computed(() => gscdumpSiteId
+  ? {
+      kind: 'search-console-countries' as const,
+      siteId: gscdumpSiteId,
+      startDate: dateRange.value.start,
+      endDate: dateRange.value.end,
+    }
+  : null)
 const sparkMetric = computed(() => gscFilters.columns.value[0] === 'clicks' ? 'clicks' : 'impressions')
 const sparklines = useProEntitySparklines({
   gscdumpSiteId: computed(() => gscdumpSiteId ?? undefined),
@@ -211,6 +220,9 @@ const columns = computed<UiTableColumn<CountryTableRow>[]>(() => {
     @retry="refresh"
     @sort-column="toggleSort"
   >
+    <template #toolbar>
+      <ProGscdumpEjectMenu v-if="ejectTarget" :target="ejectTarget" />
+    </template>
     <template #skeleton>
       <div class="bg-muted px-5 py-3 border-b border-default">
         <div class="flex gap-8">

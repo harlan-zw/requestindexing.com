@@ -4,11 +4,14 @@ import type { UiTableColumn, UiTableFeatures } from '@nuxtseo/design-system/app/
 import type { CellContext } from '@tanstack/vue-table'
 import type { Period } from '../../../composables/useGscPeriod'
 import { getPath } from '@nuxtseo/design-system/app/composables/formatting'
+import { useSheetQueue } from '@nuxtseo/design-system/app/composables/useEntitySheet'
+import { entitySheetHref, pageEntityKey } from '@nuxtseo/design-system/app/shared/entity-ref'
 import { useRoute } from 'nuxt/app'
 import { computed, h, watchEffect } from 'vue'
 import { NuxtLink, UiIcon, UiProgressPercent } from '#components'
 import { readSiteRouteId } from '#layers/pro-saas/shared/site-lookup'
 import { tableAvailability } from '../../../../shared/table-availability'
+import ProGscdumpEjectMenu from '../../../components/pro/ProGscdumpEjectMenu.vue'
 import ProGscTableShell from '../../../components/pro/ProGscTableShell.vue'
 import { periodToDateRange } from '../../../composables/useGscPeriod'
 import { useProEntitySparklines, useProGscdumpTableData, useProTopAssociations } from '../../../composables/useProGscdump'
@@ -145,6 +148,27 @@ const sparklines = useProEntitySparklines({
 
 const tableData = computed<PageTableRow[]>(() => rows.value.map((r, i) => ({ ...r, id: r.page || String(i) })))
 
+useSheetQueue({
+  id: 'gsc-pages',
+  kind: 'page',
+  total: () => pageKeys.value.length,
+  positionOf: ref => ref.kind === 'page' ? pageKeys.value.findIndex(url => pageEntityKey(url) === ref.key) : -1,
+  at: (index) => {
+    const url = pageKeys.value[index]
+    return url ? { kind: 'page', key: pageEntityKey(url) } : null
+  },
+})
+
+const ejectTarget = computed(() => gscdumpSiteId
+  ? {
+      kind: 'search-console-pages' as const,
+      siteId: gscdumpSiteId,
+      startDate: dateRange.value.start,
+      endDate: dateRange.value.end,
+      search: q.value || undefined,
+    }
+  : null)
+
 const columns = computed<UiTableColumn<PageTableRow>[]>(() => {
   const allCols: UiTableColumn<PageTableRow>[] = [
     {
@@ -161,7 +185,10 @@ const columns = computed<UiTableColumn<PageTableRow>[]>(() => {
             h(UiProgressPercent, { value: r.clicks, total: data.value?.totalClicks }, () => [
               h('div', { class: 'flex items-center gap-2 min-w-0' }, [
                 h(NuxtLink, {
-                  to: searchConsoleLink(`/pro/dashboard/sites/${linkSiteId.value}/search-console/pages/${encodeURIComponent(pageUrl)}`, route.query),
+                  to: searchConsoleLink(
+                    entitySheetHref(`/pro/dashboard/sites/${linkSiteId.value}/search-console/pages`, { kind: 'page', key: pageEntityKey(pageUrl) }),
+                    route.query,
+                  ),
                   title: pageUrl,
                   class: 'truncate text-sm font-medium text-default group-hover:text-primary transition-colors',
                 }, () => getPath(pageUrl)),
@@ -256,5 +283,9 @@ const columns = computed<UiTableColumn<PageTableRow>[]>(() => {
     @load-more="onLoadMore"
     @retry="refresh"
     @sort-column="toggleSort"
-  />
+  >
+    <template #toolbar>
+      <ProGscdumpEjectMenu v-if="ejectTarget" :target="ejectTarget" />
+    </template>
+  </ProGscTableShell>
 </template>

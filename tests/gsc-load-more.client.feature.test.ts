@@ -27,6 +27,7 @@ vi.mock('#layers/pro-gsc/app/internal/composables/useGscInvalidation', () => ({ 
 vi.mock('#layers/pro-gsc/app/composables/useGscSavedFilters', () => ({ useGscSavedFilters: () => ({ saved: ref([]), add: vi.fn(), remove: vi.fn() }) }))
 vi.mock('#layers/pro-gsc/app/internal/composables/useGscBackfill', () => ({ useGscBackfill: () => ({ maybeTrigger: vi.fn() }) }))
 vi.mock('#layers/pro-gsc/app/components/pro/GscFilterBar.vue', () => ({ default: () => null }))
+vi.mock('#layers/pro-gsc/app/components/pro/ProGscdumpEjectMenu.vue', () => ({ default: () => null }))
 vi.mock('#layers/pro-gsc/app/components/pro/ProGscdumpError.vue', () => ({ default: (props: { error: Error }) => h('p', { role: 'alert' }, props.error.message) }))
 vi.mock('#layers/pro-gsc/app/composables/useProGscdump', () => ({
   useProGscdumpTableData,

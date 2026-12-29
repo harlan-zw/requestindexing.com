@@ -25,6 +25,7 @@ import { sitemapLivenessSchema } from '#layers/indexing/shared/contracts/sitemap
 import { detectCrossHostSitemapTarget, formatSitemapError } from '#layers/indexing/shared/sitemap-error'
 import { formatSitemapChangePath } from '#layers/indexing/shared/url-display'
 import ProDateRangePicker from '#layers/pro-gsc/app/components/pro/ProDateRangePicker.vue'
+import ProGscdumpEjectMenu from '#layers/pro-gsc/app/components/pro/ProGscdumpEjectMenu.vue'
 import { parseGscdumpError } from '#layers/pro-gsc/app/composables/_gscdump-error'
 import { periodToDateRange } from '#layers/pro-gsc/app/composables/useGscPeriod'
 import {
@@ -831,6 +832,10 @@ const isConnected = computed(() => Boolean(gscdumpSiteId.value))
             </template>
             <template #actions>
               <UiSyncDot v-if="reportRefreshing" status="syncing" label="Refreshing" />
+              <ProGscdumpEjectMenu
+                v-if="gscdumpSiteId"
+                :target="{ kind: 'sitemaps', siteId: gscdumpSiteId, sitemapUrl: selectedSitemap.path }"
+              />
               <UiButton
                 v-if="searchConsoleSitemapsTo"
                 :to="searchConsoleSitemapsTo"
