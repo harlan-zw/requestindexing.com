@@ -1,6 +1,6 @@
 name = "request-indexing"
 account_id = "5904138d55ca25d5670dca6adf99894e"
-compatibility_date = "2026-09-30"
+compatibility_date = "2026-11-16"
 # Node.js compatibility is enabled by this date. Keep the explicit flag;
 # @harlan-zw/nuxt-cloudflare resolves the flag pair Cloudflare accepts.
 compatibility_flags = [
