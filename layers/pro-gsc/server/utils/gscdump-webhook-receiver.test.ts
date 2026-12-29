@@ -155,7 +155,12 @@ describe('deliverSiteAuthFailedNotice', () => {
     }
   }
 
-  it('sends one permission-lost email and dedupes later notices for the same user and site', async () => {
+  it.each([
+    { data: { cause: 'unverified_property' }, title: 'Search Console property not verified', action: 'Verify the property in Search Console, or ask an owner for access.' },
+    { data: { cause: 'access_revoked' }, title: 'Search Console access lost', action: 'Restore access in Search Console, or reconnect Google.' },
+    { data: {}, title: 'Search Console access lost', action: 'Check your property access in Search Console' },
+    { data: { cause: 'other' }, title: 'Search Console access lost', action: 'Check your property access in Search Console' },
+  ])('sends one recovery notice per user and Site for $data', async ({ data, title, action }) => {
     const sent: EmailMessage[] = []
     const dedupe = memoryDedupe()
     const deps = {
@@ -170,7 +175,7 @@ describe('deliverSiteAuthFailedNotice', () => {
       now: new Date('2026-11-01T00:00:00.000Z'),
     }
 
-    const first = await deliverSiteAuthFailedNotice({ userId: 'u_ada', siteId: 's_alpha', data: {} }, deps)
+    const first = await deliverSiteAuthFailedNotice({ userId: 'u_ada', siteId: 's_alpha', data: { reason: 'permission_denied', ...data } }, deps)
     const second = await deliverSiteAuthFailedNotice({ userId: 'u_ada', siteId: 's_alpha', data: {} }, deps)
 
     expect(first).toEqual({ _tag: 'Sent' })
@@ -178,8 +183,12 @@ describe('deliverSiteAuthFailedNotice', () => {
     expect(sent).toHaveLength(1)
     expect(sent[0]).toMatchObject({
       to: 'ada@example.test',
-      subject: 'Search Console access lost for alpha.example',
+      subject: `${title} for alpha.example`,
     })
+    expect(sent[0]!.textBody).toContain(action)
+    if (data.cause === 'unverified_property')
+      expect(sent[0]!.textBody).not.toMatch(/reconnect/i)
+
     expect(sent[0]!.textBody).toContain('https://requestindexing.com/pro/dashboard/integrations')
     expect(dedupe.seen.has('site-auth-failed:7:s_alpha')).toBe(true)
   })

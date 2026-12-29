@@ -1,5 +1,7 @@
 import type { AccountStatus } from '@gscdump/contracts'
 import type { GscReconnectReason } from '../gsc-integration-state'
+import type { SiteAccessLoss } from '../site-access'
+import { SITE_ACCESS_LOSS_COPY } from '../site-access'
 
 /** Wait 24 hours before emailing so brief Google auth blips do not spam users. */
 export const GSC_CONNECTION_LOST_THRESHOLD_MS = 24 * 60 * 60 * 1000
@@ -110,8 +112,17 @@ export function resolveSiteAuthFailedLabel(input: {
 /** Required account email when a property loses Search Console access (`site.auth.failed`). */
 export function siteAuthFailedEmail(input: {
   siteLabel: string
+  loss: SiteAccessLoss | null
   integrationsUrl: string
 }): GscTransactionalEmail {
+  if (input.loss) {
+    const { title, description } = SITE_ACCESS_LOSS_COPY[input.loss]
+    return {
+      subject: `${title} for ${input.siteLabel}`,
+      textBody: `${input.siteLabel}\n\n${description}\n\nIntegrations\n${input.integrationsUrl}\n\nRequest Indexing\n`,
+    }
+  }
+
   return {
     subject: `Search Console access lost for ${input.siteLabel}`,
     textBody: `Google Search Console rejected access for ${input.siteLabel}. Request Indexing stopped updating data for this Site.\n\nCheck your property access in Search Console or reconnect your Google account: ${input.integrationsUrl}\n\nRequest Indexing\n`,
