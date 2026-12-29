@@ -7,7 +7,7 @@ const diagnostics = ref({ summary: { totalUrls: 0, indexed: 0, indexedPercent: 0
 const status = ref('success')
 const error = ref(null)
 const hold = ref<string | null>(null)
-const gscData = ref<{ isComplete?: boolean, syncStatus?: string, oldestDate?: string } | null>(null)
+const gscData = ref<{ isComplete?: boolean, syncStatus?: string, oldestDate?: string, newestDate?: string, permissionLost?: boolean } | null>(null)
 const indexedUrls = ref({ urls: [] as Record<string, unknown>[], pagination: { total: 0, hasMore: false } })
 const trafficData = ref<{ rows: Record<string, unknown>[], totalCount: number } | null>({ rows: [], totalCount: 0 })
 const trafficError = ref<unknown>(null)
@@ -131,6 +131,36 @@ describe('recovery evidence', () => {
     }
     trafficData.value = { rows: [], totalCount: 0 }
     const host = mount()
+    await nextTick()
+    expect(host.textContent).toContain('Search Console page traffic is not available for this window yet.')
+    expect(host.textContent).not.toContain('had zero clicks and zero impressions.')
+  })
+  it('does not mark pages dormant when Search Console history is failed, stale, or permission-lost', async () => {
+    diagnostics.value = { summary: { totalUrls: 2, indexed: 2, indexedPercent: 100 }, issues: [], meta: { inspectedCount: 2 } }
+    indexedUrls.value = {
+      urls: [
+        { url: 'https://example.com/old/a', verdict: 'PASS', lastCrawlTime: '2026-09-01T00:00:00.000Z' },
+      ],
+      pagination: { total: 1, hasMore: false },
+    }
+    trafficData.value = { rows: [{ page: 'https://example.com/active', clicks: 5, impressions: 50 }], totalCount: 1 }
+
+    // Failed backfill with old oldestDate must never pass as complete or claim "Too many ranked pages".
+    gscData.value = { isComplete: false, syncStatus: 'error', oldestDate: '2025-01-01', newestDate: '2026-12-28' }
+    const host = mount()
+    await nextTick()
+    expect(host.textContent).toContain('Search Console page traffic is not available for this window yet.')
+    expect(host.textContent).not.toContain('Too many ranked pages')
+    expect(host.textContent).not.toContain('had zero clicks and zero impressions.')
+
+    // Permission-lost history with isComplete: true must be rejected.
+    gscData.value = { isComplete: true, syncStatus: 'synced', permissionLost: true, oldestDate: '2025-01-01', newestDate: '2026-12-28' }
+    await nextTick()
+    expect(host.textContent).toContain('Search Console page traffic is not available for this window yet.')
+    expect(host.textContent).not.toContain('had zero clicks and zero impressions.')
+
+    // Stale history whose newestDate lags far behind the window end must also be rejected.
+    gscData.value = { isComplete: true, syncStatus: 'synced', permissionLost: false, oldestDate: '2025-01-01', newestDate: '2026-06-01' }
     await nextTick()
     expect(host.textContent).toContain('Search Console page traffic is not available for this window yet.')
     expect(host.textContent).not.toContain('had zero clicks and zero impressions.')

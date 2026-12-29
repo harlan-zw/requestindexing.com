@@ -141,6 +141,20 @@ describe('classifyDormantPages', () => {
     })
   })
 
+  it('returns unavailable instead of row-cap refusal when partial traffic is due to incomplete history coverage', () => {
+    expect(classifyDormantPages({
+      indexedUrls,
+      window: WINDOW,
+      traffic: {
+        _tag: 'partial',
+        reason: 'coverage_incomplete',
+        windowDays: 90,
+        totalPages: 1,
+        rows: [{ page: 'https://example.com/blog/active', clicks: 20, impressions: 500 }],
+      },
+    })).toEqual({ _tag: 'unavailable', reason: 'traffic_unavailable' })
+  })
+
   it('returns unavailable when traffic is unavailable or no PASS URLs exist', () => {
     expect(classifyDormantPages({
       indexedUrls,

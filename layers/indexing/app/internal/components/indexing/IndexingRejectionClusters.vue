@@ -114,7 +114,9 @@ function trafficSummary(cluster: { clicks?: number | null, impressions?: number 
         A cluster tagged <span class="font-medium text-muted">prune</span> had zero Search Console clicks and impressions over the last {{ report.trafficWindowDays }} days. Review pages before you remove or consolidate them.
       </p>
       <p v-else-if="report.trafficState === 'partial'" class="mt-2.5 text-mini text-dimmed">
-        Search Console traffic covers the top ranked pages in this window. Zero-traffic prune tags are hidden because not every ranked page fit in one read.
+        {{ report.trafficPartialReason === 'coverage_incomplete'
+          ? 'Search Console history for this window is incomplete or stale. Zero-traffic prune tags appear once full coverage is ready.'
+          : 'Search Console traffic covers the top ranked pages in this window. Zero-traffic prune tags are hidden because not every ranked page fit in one read.' }}
       </p>
       <p v-if="unclustered > 0" class="mt-2 text-mini text-dimmed">
         {{ unclustered.toLocaleString() }} more refused URLs sit in routes with one URL each.
@@ -147,7 +149,9 @@ function trafficSummary(cluster: { clicks?: number | null, impressions?: number 
         A URL tagged <span class="font-medium text-muted">prune</span> had zero Search Console clicks and impressions over the last {{ report.trafficWindowDays }} days. Review pages before you remove or consolidate them.
       </p>
       <p v-else-if="report.trafficState === 'partial'" class="mt-2.5 text-mini text-dimmed">
-        Search Console traffic covers the top ranked pages in this window. Zero-traffic prune tags are hidden because not every ranked page fit in one read.
+        {{ report.trafficPartialReason === 'coverage_incomplete'
+          ? 'Search Console history for this window is incomplete or stale. Zero-traffic prune tags appear once full coverage is ready.'
+          : 'Search Console traffic covers the top ranked pages in this window. Zero-traffic prune tags are hidden because not every ranked page fit in one read.' }}
       </p>
       <p v-if="report.rejectedTotal > report.unclusteredUrls.length" class="mt-2 text-mini text-dimmed">
         Showing {{ report.unclusteredUrls.length.toLocaleString() }} of {{ report.rejectedTotal.toLocaleString() }} refused URLs on single routes.

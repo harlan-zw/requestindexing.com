@@ -33,9 +33,11 @@ export interface PageTrafficRow {
  *   beyond the cap is never mistaken for dead.
  * - `unavailable`: traffic was not loaded or failed to load.
  */
+export type TrafficPartialReason = 'row_limit' | 'coverage_incomplete'
+
 export type TrafficJoinEvidence
   = | { readonly _tag: 'unavailable' }
-    | { readonly _tag: 'partial', readonly rows: readonly PageTrafficRow[], readonly totalPages: number | null, readonly windowDays: number }
+    | { readonly _tag: 'partial', readonly reason?: TrafficPartialReason, readonly rows: readonly PageTrafficRow[], readonly totalPages: number | null, readonly windowDays: number }
     | { readonly _tag: 'complete', readonly rows: readonly PageTrafficRow[], readonly totalPages: number, readonly windowDays: number }
 
 export interface RejectionIssueBreakdown {
@@ -82,6 +84,8 @@ export interface RejectionClusterReport {
   clusteredTotal: number
   /** Completeness of the joined Search Console traffic evidence. */
   trafficState: 'complete' | 'partial' | 'unavailable'
+  /** Why traffic is partial (`row_limit` cap vs `coverage_incomplete` history). */
+  trafficPartialReason: TrafficPartialReason | null
   /** Window length in days when traffic evidence is loaded. */
   trafficWindowDays: number | null
 }
@@ -271,6 +275,7 @@ export function clusterRejectedUrls(
     rejectedTotal,
     clusteredTotal: clusters.reduce((total, cluster) => total + cluster.count, 0),
     trafficState: traffic._tag,
+    trafficPartialReason: traffic._tag === 'partial' ? (traffic.reason ?? 'row_limit') : null,
     trafficWindowDays: traffic._tag === 'unavailable' ? null : traffic.windowDays,
   }
 }

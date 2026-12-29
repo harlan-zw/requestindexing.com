@@ -118,13 +118,27 @@ const trafficInput = computed<BreakdownInput>(() => ({
 const pageTraffic = useProGscdumpData(trafficSiteId, trafficInput)
 
 // Only treat an empty or complete page-traffic response as full-window evidence
-// when Search Console history covers the requested window and is not mid-sync.
+// when Search Console is synced, has active access, is fresh through the window
+// end, and covers the requested window start.
+const MAX_NEWEST_LAG_MS = 7 * 86_400_000
 const hasVerifiedTrafficCoverage = computed(() => {
   const gsc = gscData?.value
   if (!gsc)
     return false
-  if (gsc.syncStatus === 'pending' || gsc.syncStatus === 'syncing')
+  if (gsc.syncStatus !== 'synced' || gsc.permissionLost)
     return false
+  const scData = gsc.dataStates?.searchConsole?.data
+  if (scData?._tag === 'held' && scData.freshUntil) {
+    const freshUntilMs = Date.parse(scData.freshUntil)
+    if (Number.isFinite(freshUntilMs) && freshUntilMs < Date.now())
+      return false
+  }
+  if (typeof gsc.newestDate === 'string' && gsc.newestDate.length >= 10) {
+    const newestMs = Date.parse(`${gsc.newestDate.slice(0, 10)}T00:00:00.000Z`)
+    const rangeEndMs = Date.parse(`${trafficRange.value.end}T00:00:00.000Z`)
+    if (Number.isFinite(newestMs) && Number.isFinite(rangeEndMs) && newestMs < rangeEndMs - MAX_NEWEST_LAG_MS)
+      return false
+  }
   if (gsc.isComplete)
     return true
   return typeof gsc.oldestDate === 'string'
@@ -146,7 +160,7 @@ const trafficEvidence = computed<TrafficJoinEvidence>(() => {
   const totalPages = typeof result.totalCount === 'number' ? result.totalCount : null
   if (!hasVerifiedTrafficCoverage.value) {
     return rows.length > 0
-      ? { _tag: 'partial', rows, totalPages, windowDays: trafficWindow.value.days }
+      ? { _tag: 'partial', reason: 'coverage_incomplete', rows, totalPages, windowDays: trafficWindow.value.days }
       : { _tag: 'unavailable' }
   }
   const truncated = totalPages !== null
@@ -155,6 +169,7 @@ const trafficEvidence = computed<TrafficJoinEvidence>(() => {
   if (truncated) {
     return {
       _tag: 'partial',
+      reason: 'row_limit',
       rows,
       totalPages,
       windowDays: trafficWindow.value.days,
@@ -174,11 +189,10 @@ const indexedReadSiteId = computed(() =>
 )
 const indexedUrlsRead = useProGscdumpIndexingUrls(indexedReadSiteId, { limit: 200, status: 'indexed' })
 
-const trafficCoverageIncomplete = computed(() => {
+const trafficProvisioning = computed(() => {
   if (!pageTraffic.error.value)
     return false
-  const parsed = parseGscdumpError(pageTraffic.error.value)
-  return parsed.code === 'PROVISIONING' && parsed.reason === 'coverage-incomplete'
+  return parseGscdumpError(pageTraffic.error.value).code === 'PROVISIONING'
 })
 
 const dormantLoading = computed(() =>
@@ -190,7 +204,7 @@ const dormantLoading = computed(() =>
 )
 const dormantFailed = computed(() =>
   Boolean(indexedUrlsRead.error.value && !indexedUrlsRead.data.value)
-  || Boolean(pageTraffic.error.value && !pageTraffic.data.value && !trafficCoverageIncomplete.value),
+  || Boolean(pageTraffic.error.value && !pageTraffic.data.value && !trafficProvisioning.value),
 )
 function refreshDormant() {
   return Promise.all([indexedUrlsRead.refresh(), pageTraffic.refresh()])

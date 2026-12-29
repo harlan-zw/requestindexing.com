@@ -88,6 +88,8 @@ export function classifyDormantPages(input: ClassifyDormantPagesInput): DormantP
     return { _tag: 'unavailable', reason: 'traffic_unavailable' }
 
   if (input.traffic._tag === 'partial') {
+    if (input.traffic.reason === 'coverage_incomplete')
+      return { _tag: 'unavailable', reason: 'traffic_unavailable' }
     return {
       _tag: 'refused',
       reason: 'partial_traffic',

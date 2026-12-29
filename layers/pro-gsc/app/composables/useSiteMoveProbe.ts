@@ -49,13 +49,16 @@ export function useSiteMoveProbe(
     if (!force) {
       const cached = probeCache.get(id)
       if (cached && Date.now() - cached.at < PROBE_TTL_MS) {
+        loading.value = false
         snapshot.value = cached.value
         return
       }
     }
 
-    if (typeof $fetch !== 'function')
+    if (typeof $fetch !== 'function') {
+      loading.value = false
       return
+    }
 
     loading.value = true
     const encoded = encodeURIComponent(id)
