@@ -35,7 +35,7 @@ Its [MIT licensed source](https://github.com/harlan-zw/requestindexing.com/blob/
 | Do I need AI visibility and content automation? | Indexly's model, prompt and CMS features on each plan |
 | Do I need source access? | Request Indexing's repository and deployment requirements |
 | How many requests can I send? | Each tool's own limit, and Google's project quota |
-| Will a notification prove indexing? | No. Check index status separately, for example with the free [Google Index Checker](/tools/google-indexing-checker) |
+| Will a notification prove indexing? | No. Use [URL Inspection](https://support.google.com/webmasters/answer/9012289) in Search Console to check whether Google indexed your page. |
 
 You can start free on Request Indexing within your Free allowance. Its Submission limit applies to each Site and is separate from Google's quota; [the quota guide](/google-indexing-api-quota) explains which limit applies. For Indexly's billing options, see its [pricing page](https://indexly.ai/pricing), and check the billing interval and included features before you pick a plan.
 
