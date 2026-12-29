@@ -151,6 +151,34 @@ describe('sandbox Stripe reconciliation', () => {
     )
     expect(hijack).toEqual({ _tag: 'Mismatch' })
   })
+
+  it('rejects cross-user customer hijack without mutating users.stripe_customer_id', async () => {
+    const { sqlite, db } = (() => {
+      const s = migratedSqlite()
+      openDatabases.push(s)
+      seedUser(s, 1, 'victim@example.test')
+      seedUser(s, 2, 'attacker@example.test')
+      // Simulate a pre-0035 billing account where users.stripe_customer_id is still NULL.
+      s.prepare('INSERT INTO stripe_billing_accounts (id, user_id, customer_id, subscription_id) VALUES (?, ?, ?, ?)')
+        .run('victim-acct', 1, 'cus_victim', 'sub_victim')
+      return { sqlite: s, db: d1Database(s) }
+    })()
+
+    const retrieve = vi.fn(async () => ({
+      ...snapshot,
+      customerId: 'cus_victim',
+      subscriptionId: 'sub_attacker',
+    }))
+
+    const result = await bindAndReconcileCheckoutSubscription(
+      db,
+      { eventId: 'evt_cross_user', customerId: 'cus_victim', subscriptionId: 'sub_attacker', userId: 2, teamId: 2 },
+      retrieve,
+    )
+    expect(result).toEqual({ _tag: 'Mismatch' })
+    expect(retrieve).not.toHaveBeenCalled()
+    expect(sqlite.prepare('SELECT stripe_customer_id FROM users WHERE user_id = 2').get()).toEqual({ stripe_customer_id: null })
+  })
 })
 
 it('rolls back the Stripe mirror when its receipt cannot commit on D1', async () => {

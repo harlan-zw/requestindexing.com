@@ -1,5 +1,5 @@
 import type { BillingCycle } from '../../shared/billing-pricing'
-import { and, eq, isNull, notExists, sql } from 'drizzle-orm'
+import { and, eq, exists, isNull, ne, notExists, or, sql } from 'drizzle-orm'
 import { stripeBillingAccounts, stripeWebhookReceipts, users } from '#schema/pro'
 
 export interface StripeSubscriptionDelivery {
@@ -128,6 +128,27 @@ export async function bindAndReconcileCheckoutSubscription(
   if (user.stripeCustomerId && user.stripeCustomerId !== customerId)
     return { _tag: 'Mismatch' }
 
+  // Reject cross-user ownership conflicts on customerId or subscriptionId
+  // before touching Stripe or writing to D1.
+  const [otherCustomerUser, otherAccount] = await Promise.all([
+    db.select({ userId: users.userId })
+      .from(users)
+      .where(and(eq(users.stripeCustomerId, customerId), ne(users.userId, userId)))
+      .get(),
+    db.select({ id: stripeBillingAccounts.id })
+      .from(stripeBillingAccounts)
+      .where(and(
+        ne(stripeBillingAccounts.userId, userId),
+        or(
+          eq(stripeBillingAccounts.customerId, customerId),
+          eq(stripeBillingAccounts.subscriptionId, subscriptionId),
+        ),
+      ))
+      .get(),
+  ])
+  if (otherCustomerUser || otherAccount)
+    return { _tag: 'Mismatch' }
+
   const current = await retrieve(subscriptionId)
   if (current.live !== expectedLive || current.customerId !== customerId || current.subscriptionId !== subscriptionId)
     return { _tag: 'Mismatch' }
@@ -172,10 +193,9 @@ export async function bindAndReconcileCheckoutSubscription(
 
   const accountId = crypto.randomUUID()
   const nowSeconds = Math.floor(Date.now() / 1000)
-  const [, inserted] = await db.batch([
-    db.update(users)
-      .set({ stripeCustomerId: customerId })
-      .where(and(eq(users.userId, userId), isNull(users.stripeCustomerId))),
+  // Insert the billing account first, then gate both the users mirror and the
+  // receipt on that exact row existing so a conflict no-op cannot mutate users.
+  const [inserted] = await db.batch([
     db.insert(stripeBillingAccounts)
       .values({
         id: accountId,
@@ -195,6 +215,19 @@ export async function bindAndReconcileCheckoutSubscription(
       })
       .onConflictDoNothing()
       .returning({ id: stripeBillingAccounts.id }),
+    db.update(users)
+      .set({ stripeCustomerId: customerId })
+      .where(and(
+        eq(users.userId, userId),
+        isNull(users.stripeCustomerId),
+        exists(db.select({ id: stripeBillingAccounts.id })
+          .from(stripeBillingAccounts)
+          .where(and(
+            eq(stripeBillingAccounts.id, accountId),
+            eq(stripeBillingAccounts.userId, userId),
+            eq(stripeBillingAccounts.customerId, customerId),
+          ))),
+      )),
     db.insert(stripeWebhookReceipts).select(db.select({
       eventId: sql<string>`${eventId}`.as('event_id'),
       billingAccountId: stripeBillingAccounts.id,

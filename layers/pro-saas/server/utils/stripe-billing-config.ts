@@ -97,13 +97,33 @@ export function stripeWebhookConfiguration(config: StripeRuntimeConfigInput): St
   return { _tag: 'Disabled' }
 }
 
-/** Only allow internal `/pro/dashboard/*` paths as Stripe redirect targets. */
+const DASHBOARD_ORIGIN = 'https://requestindexing.com'
+
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i)
+    if (code <= 0x1F || code === 0x7F)
+      return true
+  }
+  return false
+}
+
+/** Only allow normalized internal `/pro/dashboard/*` paths as Stripe redirect targets. */
 export function safeDashboardRedirectPath(value: string | undefined): string | null {
   if (!value || !value.startsWith('/pro/dashboard/'))
     return null
-  if (value.includes('//') || value.includes('/../') || value.includes('\\'))
+  if (value.includes('\\') || hasControlChar(value))
     return null
-  return value
+  let parsed: URL
+  try {
+    parsed = new URL(value, DASHBOARD_ORIGIN)
+  }
+  catch {
+    return null
+  }
+  if (parsed.origin !== DASHBOARD_ORIGIN || !parsed.pathname.startsWith('/pro/dashboard/'))
+    return null
+  return `${parsed.pathname}${parsed.search}${parsed.hash}`
 }
 
 export async function createBillingIdempotencyKey(prefix: string, parts: readonly string[]): Promise<string> {

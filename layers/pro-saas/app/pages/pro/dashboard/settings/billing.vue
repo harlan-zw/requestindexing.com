@@ -256,15 +256,15 @@ function retryAll() {
 <template>
   <div class="max-w-3xl space-y-8">
     <UiAlert
-      v-if="checkoutNotice === 'success'"
+      v-if="billingEnabled && checkoutNotice === 'success'"
       status="success"
       icon="check"
       title="Checkout completed"
-      description="Stripe is syncing your subscription. Status and invoices appear below once Stripe confirms the update."
+      description="Stripe is syncing your subscription. Status appears below once Stripe confirms the update. Manage invoices in the billing portal."
     />
 
     <UiAlert
-      v-else-if="checkoutNotice === 'canceled'"
+      v-else-if="billingEnabled && checkoutNotice === 'canceled'"
       status="info"
       icon="info"
       title="Checkout canceled"
@@ -293,7 +293,7 @@ function retryAll() {
         : 'Your account stays within the Free allowance that gscdump enforces across your Sites.'"
       data-testid="allowance-threshold-alert"
     >
-      <template v-if="billingEnabled && canManageBilling" #action>
+      <template v-if="billingEnabled && canManageBilling && !billingUnavailableOnServer" #action>
         <UButton
           color="primary"
           size="sm"
@@ -372,7 +372,7 @@ function retryAll() {
             </div>
             <div>
               <dt class="text-muted">
-                Active Team Sites
+                Active Sites
               </dt>
               <dd class="mt-0.5 font-medium tabular-nums text-highlighted">
                 {{ billingData.siteCount }}
@@ -393,7 +393,7 @@ function retryAll() {
                 </span>
               </div>
               <p class="text-sm text-muted">
-                Estimated for {{ billingData.siteCount }} active {{ billingData.siteCount === 1 ? 'Site' : 'Sites' }} in this Team.
+                Estimated for {{ billingData.siteCount }} active {{ billingData.siteCount === 1 ? 'Site' : 'Sites' }} across your owned Teams.
                 Confirm the final price at checkout.
               </p>
             </div>
@@ -503,7 +503,7 @@ function retryAll() {
             </dd>
           </div>
         </dl>
-        <p v-if="!billingEnabled" class="mt-5 border-t border-default pt-4 text-xs text-muted" data-testid="free-allowance-status-note">
+        <p v-if="!billingEnabled && meters.length" class="mt-5 border-t border-default pt-4 text-xs text-muted" data-testid="free-allowance-status-note">
           Request Indexing is free within your Free allowance. gscdump tracks these Meters across your account.
         </p>
       </ProCard>

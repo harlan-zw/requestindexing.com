@@ -7,7 +7,7 @@ import { createStripeClient } from '../../../utils/stripe-webhook'
 
 export default defineProApiHandler({
   team: { ability: 'manage-billing' },
-}, async ({ db, caller }): Promise<BillingPortalResponse> => {
+}, async ({ event, db, caller }): Promise<BillingPortalResponse> => {
   const config = stripeBillingConfiguration(useRuntimeConfig())
   if (config._tag === 'Disabled')
     throw new ProError('not_found', { message: 'Billing is not enabled.' })
@@ -18,5 +18,6 @@ export default defineProApiHandler({
     stripe,
     config,
     userId: caller.user.id,
+    requestIdempotencyKey: getRequestHeader(event, 'idempotency-key'),
   })
 })

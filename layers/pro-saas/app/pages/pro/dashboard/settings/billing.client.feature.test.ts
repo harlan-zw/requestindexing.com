@@ -147,7 +147,8 @@ afterEach(() => {
 })
 
 describe('billing settings page', () => {
-  it('shows only Free allowance status when the billing feature flag is off', async () => {
+  it('shows only Free allowance status when the billing feature flag is off and hides checkout query banners', async () => {
+    fixture.routeQuery = { checkout: 'success' }
     fixture.appFetch.mockImplementation(async (url: string) => {
       if (url === '/api/pro/usage')
         return { allowance: nearCapAllowance }
@@ -156,10 +157,32 @@ describe('billing settings page', () => {
 
     const host = await mountPage()
     expect(host.querySelector('[data-testid="billing-subscription-section"]')).toBeNull()
+    expect(host.textContent).not.toContain('Checkout completed')
     expect(host.querySelector('[data-testid="free-allowance-status-note"]')?.textContent).toContain('free within your Free allowance')
     expect(host.querySelector('[data-testid="allowance-threshold-alert"] button')).toBeNull()
     expect(fixture.appFetch).toHaveBeenCalledTimes(1)
     expect(fixture.appFetch).toHaveBeenCalledWith('/api/pro/usage')
+  })
+
+  it('hides the Free allowance footer note for exempt accounts when billing is off', async () => {
+    fixture.appFetch.mockResolvedValue({ allowance: { _tag: 'Hidden' } satisfies FreeAllowanceView })
+    const host = await mountPage()
+    expect(host.querySelector('[data-testid="free-allowance-status-note"]')).toBeNull()
+  })
+
+  it('hides the Start subscription action in the allowance alert when billing is disabled on the server', async () => {
+    fixture.billingFlag = true
+    fixture.appFetch.mockImplementation(async (url: string) => {
+      if (url === '/api/pro/usage')
+        return { allowance: nearCapAllowance }
+      if (url === '/api/pro/billing/status')
+        throw Object.assign(new Error('Not found'), { statusCode: 404 })
+      throw new Error(`Unexpected request: ${url}`)
+    })
+
+    const host = await mountPage()
+    expect(host.querySelector('[data-testid="billing-disabled-server"]')).not.toBeNull()
+    expect(host.querySelector('[data-testid="allowance-threshold-alert"] button')).toBeNull()
   })
 
   it('shows owner-only notice for non-owners when billing is enabled', async () => {

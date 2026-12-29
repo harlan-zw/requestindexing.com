@@ -26,13 +26,18 @@ export default defineEventHandler(async (event) => {
   if (verified._tag === 'Invalid')
     throw createError({ statusCode: 400, statusMessage: 'Invalid Stripe event.' })
 
-  const eventId = verified._tag === 'Ignored' ? verified.eventId : verified.delivery.eventId
+  // Ignore unhandled events before touching the inbox so future handlers or
+  // enabling live billing can replay them without deduping against a no-op row.
+  if (verified._tag === 'Ignored' || (verified._tag === 'CheckoutCompleted' && config._tag !== 'Billing'))
+    return { received: true }
+
+  const eventId = verified.delivery.eventId
   const db = useDrizzle(event)
   const inboxResult = await runStripeWebhookInbox(
     createStripeWebhookInboxStore(db),
     { eventId, eventType: verified.eventType },
     async () => {
-      if (verified._tag === 'CheckoutCompleted' && config._tag === 'Billing') {
+      if (verified._tag === 'CheckoutCompleted') {
         const status = await bindAndReconcileCheckoutSubscription(
           db,
           verified.delivery,
@@ -44,7 +49,7 @@ export default defineEventHandler(async (event) => {
         if (status._tag === 'Mismatch')
           throw createError({ statusCode: 409, statusMessage: 'Stripe subscription binding changed.' })
       }
-      else if (verified._tag === 'Subscription') {
+      else {
         const status = await reconcileStripeSubscription(
           db,
           verified.delivery,

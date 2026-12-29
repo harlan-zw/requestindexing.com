@@ -9,7 +9,7 @@ import { createStripeClient } from '../../../utils/stripe-webhook'
 export default defineIdempotentHandler({
   team: { ability: 'manage-billing' },
   body: billingCheckoutBodySchema,
-}, async ({ db, caller, team, body }): Promise<BillingCheckoutResponse> => {
+}, async ({ event, db, caller, team, body }): Promise<BillingCheckoutResponse> => {
   const config = stripeBillingConfiguration(useRuntimeConfig())
   if (config._tag === 'Disabled')
     throw new ProError('not_found', { message: 'Billing is not enabled.' })
@@ -26,5 +26,6 @@ export default defineIdempotentHandler({
     },
     teamId: team.team.teamId,
     body,
+    requestIdempotencyKey: getRequestHeader(event, 'idempotency-key'),
   })
 }, { scope: 'billing-checkout' })

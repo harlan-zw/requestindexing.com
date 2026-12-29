@@ -306,4 +306,50 @@ describe('billing status, checkout, and portal endpoints', () => {
     expect(res.status).toBe(400)
     expect(state.stripePortalCreate).not.toHaveBeenCalled()
   })
+
+  it('rejects path-traversal and control-char Checkout redirect paths and counts Sites across all owned Teams', async () => {
+    const { sqlite } = setupDb()
+    // Second owned Team with an extra active Site.
+    sqlite.prepare('INSERT INTO teams (team_id, public_id, name, personal_team, owner_id) VALUES (?, ?, ?, 0, ?)').run(9, 't_9', 'Agency', 1)
+    seedSite(sqlite, { id: 'site-3', teamId: 9, ownerId: 1, domain: 'three.example.com' })
+
+    state.stripeCustomersCreate.mockResolvedValue({ id: 'cus_multi_1' })
+    state.stripeCheckoutCreate
+      .mockResolvedValueOnce({ id: 'cs_1', url: 'https://checkout.stripe.com/c/pay/cs_1' })
+      .mockResolvedValueOnce({ id: 'cs_2', url: 'https://checkout.stripe.com/c/pay/cs_2' })
+
+    const first = await app.fetch(new Request('http://localhost/api/pro/billing/checkout', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        cycle: 'monthly',
+        returnTo: '/pro/dashboard/..',
+        cancelTo: '/pro/dashboard/usage\r\nEvil: 1',
+      }),
+    }))
+    expect(first.status).toBe(200)
+    expect(await first.json()).toEqual({
+      url: 'https://checkout.stripe.com/c/pay/cs_1',
+      mode: 'checkout',
+      cycle: 'monthly',
+      siteCount: 3,
+    })
+
+    const firstCall = state.stripeCheckoutCreate.mock.calls[0]
+    expect(firstCall?.[0]).toMatchObject({
+      line_items: [{ price: 'price_monthly_fixture', quantity: 3 }],
+      success_url: 'https://requestindexing.com/pro/dashboard/settings/billing?checkout=success',
+      cancel_url: 'https://requestindexing.com/pro/dashboard/settings/billing?checkout=canceled',
+    })
+
+    // A second checkout request without an Idempotency-Key gets a fresh Stripe key.
+    const second = await app.fetch(new Request('http://localhost/api/pro/billing/checkout', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ cycle: 'monthly' }),
+    }))
+    expect(second.status).toBe(200)
+    const secondCall = state.stripeCheckoutCreate.mock.calls[1]
+    expect(firstCall?.[1]?.idempotencyKey).not.toBe(secondCall?.[1]?.idempotencyKey)
+  })
 })

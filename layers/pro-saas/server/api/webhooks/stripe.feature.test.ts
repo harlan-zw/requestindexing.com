@@ -134,6 +134,30 @@ describe('stripe webhook handler and inbox', () => {
     expect(reconcile).not.toHaveBeenCalled()
   })
 
+  it('does not record ignored or sandbox checkout events in the inbox so replay works after billing enables', async () => {
+    const { sqlite } = setupDb()
+    const payload = {
+      id: 'evt_sandbox_checkout',
+      type: 'checkout.session.completed',
+      dataObject: {
+        object: 'checkout.session',
+        mode: 'subscription',
+        customer: 'cus_replay_1',
+        subscription: 'sub_replay_1',
+        metadata: { userId: '1', teamId: '1' },
+      },
+    }
+
+    expect((await deliver(payload)).status).toBe(200)
+    expect(bindCheckout).not.toHaveBeenCalled()
+    expect(sqlite.prepare('SELECT event_id FROM stripe_webhook_events WHERE event_id = ?').get('evt_sandbox_checkout')).toBeUndefined()
+
+    vi.stubGlobal('useRuntimeConfig', () => billingConfig)
+    bindCheckout.mockResolvedValue({ _tag: 'Reconciled' })
+    expect((await deliver(payload)).status).toBe(200)
+    expect(bindCheckout).toHaveBeenCalledTimes(1)
+  })
+
   it('binds checkout.session.completed subscriptions only when stripeBillingEnabled is true', async () => {
     vi.stubGlobal('useRuntimeConfig', () => billingConfig)
     bindCheckout.mockResolvedValue({ _tag: 'Reconciled' })

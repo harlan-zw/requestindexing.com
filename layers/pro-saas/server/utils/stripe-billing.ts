@@ -5,7 +5,7 @@ import { and, count, eq, isNull } from 'drizzle-orm'
 import { useGscdumpClient } from '#layers/pro-gsc/server/utils/gscdump-client'
 import { readOptionalUserEntitlements } from '#layers/pro-gsc/server/utils/user-entitlements'
 import { freeAllowanceView } from '#layers/pro-gsc/shared/free-allowance'
-import { sites, stripeBillingAccounts, users } from '#schema/pro'
+import { sites, stripeBillingAccounts, teams, users } from '#schema/pro'
 import { isActiveSubscriptionStatus, resolveBillingAction } from '../../shared/billing-pricing'
 import { ProError } from '../../shared/errors'
 import { createBillingIdempotencyKey, safeDashboardRedirectPath } from './stripe-billing-config'
@@ -14,10 +14,15 @@ type EnabledStripeBillingConfig = Extract<StripeBillingConfig, { _tag: 'Enabled'
 
 const BILLING_SETTINGS_PATH = '/pro/dashboard/settings/billing'
 
-export async function countTeamActiveSites(db: ReturnType<typeof useDrizzle>, teamId: number): Promise<number> {
+/**
+ * Counts active Sites across every Team owned by the paying user so an
+ * account-scoped subscription always matches the owner's full Site portfolio.
+ */
+export async function countOwnerActiveSites(db: ReturnType<typeof useDrizzle>, ownerUserId: number): Promise<number> {
   const row = await db.select({ n: count() })
     .from(sites)
-    .where(and(eq(sites.teamId, teamId), eq(sites.active, true)))
+    .innerJoin(teams, eq(sites.teamId, teams.teamId))
+    .where(and(eq(teams.ownerId, ownerUserId), eq(sites.active, true)))
     .get()
   return Number(row?.n ?? 0)
 }
@@ -76,7 +81,7 @@ export async function readTeamBillingStatus(input: {
       cancelAtPeriodEnd: stripeBillingAccounts.cancelAtPeriodEnd,
       reconciledAt: stripeBillingAccounts.reconciledAt,
     }).from(stripeBillingAccounts).where(eq(stripeBillingAccounts.userId, input.userId)).get(),
-    countTeamActiveSites(input.db, input.teamId),
+    countOwnerActiveSites(input.db, input.userId),
   ])
 
   const entitlementsRead = await readOptionalUserEntitlements(userRow?.gscdumpUserId, useGscdumpClient)
@@ -118,6 +123,7 @@ export async function createSiteScaledCheckoutSession(input: {
   user: { id: number, email: string | null, name: string | null }
   teamId: number
   body: BillingCheckoutBody
+  requestIdempotencyKey?: string | null
 }): Promise<BillingCheckoutResponse> {
   const priceId = input.config.priceIds[input.body.cycle]
   if (!priceId) {
@@ -136,7 +142,7 @@ export async function createSiteScaledCheckoutSession(input: {
       customerId: stripeBillingAccounts.customerId,
       stripeStatus: stripeBillingAccounts.stripeStatus,
     }).from(stripeBillingAccounts).where(eq(stripeBillingAccounts.userId, input.user.id)).get(),
-    countTeamActiveSites(input.db, input.teamId),
+    countOwnerActiveSites(input.db, input.user.id),
   ])
 
   if (isActiveSubscriptionStatus(accountRow?.stripeStatus)) {
@@ -179,10 +185,9 @@ export async function createSiteScaledCheckoutSession(input: {
     cancel_url: `${input.config.baseUrl}${cancelPath}`,
   }
 
-  const idempotencyKey = await createBillingIdempotencyKey('ri-checkout', [
-    JSON.stringify(params),
-    String(Math.floor(Date.now() / 3_600_000)),
-  ])
+  const idempotencyKey = input.requestIdempotencyKey
+    ? await createBillingIdempotencyKey('ri-checkout', [input.requestIdempotencyKey, JSON.stringify(params)])
+    : `ri-checkout-${crypto.randomUUID()}`
   const session = await input.stripe.checkout.sessions.create(params, { idempotencyKey })
   if (!session.url) {
     throw new ProError('internal_error', {
@@ -203,6 +208,7 @@ export async function createTeamBillingPortalSession(input: {
   stripe: Stripe
   config: EnabledStripeBillingConfig
   userId: number
+  requestIdempotencyKey?: string | null
 }): Promise<BillingPortalResponse> {
   const [userRow, accountRow] = await Promise.all([
     input.db.select({ stripeCustomerId: users.stripeCustomerId })
@@ -223,11 +229,9 @@ export async function createTeamBillingPortalSession(input: {
   }
 
   const returnUrl = `${input.config.baseUrl}${BILLING_SETTINGS_PATH}`
-  const idempotencyKey = await createBillingIdempotencyKey('ri-portal', [
-    customerId,
-    returnUrl,
-    String(Math.floor(Date.now() / 300_000)),
-  ])
+  const idempotencyKey = input.requestIdempotencyKey
+    ? await createBillingIdempotencyKey('ri-portal', [input.requestIdempotencyKey, customerId, returnUrl])
+    : `ri-portal-${crypto.randomUUID()}`
   const session = await input.stripe.billingPortal.sessions.create(
     {
       customer: customerId,
