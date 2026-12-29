@@ -2,7 +2,7 @@ import type { ProShellSite } from '@nuxtseo/pro-shell/shared/sites'
 import { proShellSiteCommands } from '@nuxtseo/pro-shell/shared/commands'
 import { describe, expect, it } from 'vitest'
 import { PRO_SHELL_ROUTES } from '../pro-shell'
-import { proFleetCommandGroup, proSitePalettePages } from './pro-command-palette'
+import { proCurrentSiteCommandGroup, proFleetCommandGroup, proSitePalettePages } from './pro-command-palette'
 
 const site: ProShellSite = {
   id: 's_abc',
@@ -70,5 +70,23 @@ describe('proFleetCommandGroup', () => {
     const onPaths = proFleetCommandGroup({ bing: true }).commands.map(c => c.to)
     expect(onPaths).toContain('/pro/dashboard/webmaster-tools/overview')
     expect(onPaths).toContain('/pro/dashboard/webmaster-tools/indexing')
+  })
+})
+
+describe('proCurrentSiteCommandGroup', () => {
+  it('returns null when no Site is in scope', () => {
+    expect(proCurrentSiteCommandGroup(null)).toBeNull()
+    expect(proCurrentSiteCommandGroup({})).toBeNull()
+  })
+
+  it('builds direct commands for the active Site including Indexing, Submissions, Sitemaps, and Search Console', () => {
+    const group = proCurrentSiteCommandGroup({ publicId: 's_abc', domain: 'nuxt.com' })
+    expect(group?.label).toBe('nuxt.com')
+    const paths = group?.commands.map(command => command.to) ?? []
+    expect(paths).toContain('/pro/dashboard/sites/s_abc/indexing')
+    expect(paths).toContain('/pro/dashboard/sites/s_abc/indexing/submissions')
+    expect(paths).toContain('/pro/dashboard/sites/s_abc/indexing/sitemaps')
+    expect(paths).toContain('/pro/dashboard/sites/s_abc/indexing/urls')
+    expect(paths).toContain('/pro/dashboard/sites/s_abc/search-console')
   })
 })

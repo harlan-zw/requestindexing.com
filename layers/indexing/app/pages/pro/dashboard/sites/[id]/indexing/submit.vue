@@ -43,10 +43,15 @@ const route = useRoute()
 const hasSyncedSite = computed(() => Boolean(gscdumpSiteId.value))
 
 // Start the input on this site, so the common case is one path away.
+const queryUrl = typeof route.query.url === 'string' ? route.query.url.trim() : ''
 const url = ref('')
 const { data: savedPage } = await useFetch('/api/onboarding/page')
 watchEffect(() => {
   if (!url.value && siteName.value && siteName.value !== 'Site') {
+    if (queryUrl && savedPageMatchesHost(queryUrl, siteName.value)) {
+      url.value = queryUrl
+      return
+    }
     const task = savedPage.value
     url.value = task?._tag === 'Available' && savedPageMatchesHost(task.url, siteName.value) ? task.url : `https://${siteName.value}/`
   }

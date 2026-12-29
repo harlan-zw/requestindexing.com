@@ -13,6 +13,7 @@ export const PRO_INDEXING_ROUTES = {
   siteIndexing: '/pro/dashboard/sites/[site]/indexing',
   siteIndexingUrls: '/pro/dashboard/sites/[site]/indexing/urls',
   siteIndexingSitemaps: '/pro/dashboard/sites/[site]/indexing/sitemaps',
+  sitePages: '/pro/dashboard/sites/[site]/search-console/pages',
 } as const satisfies ProIndexingRouteMap
 
 export const PRO_INDEXING_COPY_OVERRIDES = {

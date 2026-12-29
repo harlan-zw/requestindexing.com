@@ -40,6 +40,7 @@ export function useProUserMenu(options: { singleSite: MaybeRefOrGetter<boolean> 
       { type: 'separator' },
       { label: 'General', icon: 'settings', to: '/pro/dashboard/team/settings' },
       { label: 'Members', icon: 'users', action: { _tag: 'Route', name: 'teamMembers' } },
+      { label: 'Notifications', icon: 'bell', to: '/pro/dashboard/settings/notifications' },
       ...(billingEnabled.value
         ? [{ label: 'Billing', icon: 'credit-card' as const, to: '/pro/dashboard/settings/billing' }]
         : []),

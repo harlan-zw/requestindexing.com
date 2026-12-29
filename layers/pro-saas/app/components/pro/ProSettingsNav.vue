@@ -28,6 +28,7 @@ const groups = computed<{ label: string, navLabel: string, links: UiNavLink[] }[
     links: [
       { label: 'General', to: '/pro/dashboard/team/settings', icon: 'settings' },
       { label: 'Members', to: '/pro/dashboard/team/members', icon: 'users' },
+      { label: 'Notifications', to: '/pro/dashboard/settings/notifications', icon: 'bell' },
       ...(billingEnabled.value
         ? [{ label: 'Billing', to: '/pro/dashboard/settings/billing', icon: 'credit-card' as const }]
         : []),

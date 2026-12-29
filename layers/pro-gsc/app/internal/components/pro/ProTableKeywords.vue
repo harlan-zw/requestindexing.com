@@ -3,6 +3,8 @@ import type { GscdumpDataRow } from '@gscdump/contracts'
 import type { UiTableColumn, UiTableFeatures } from '@nuxtseo/design-system/app/shared/table'
 import type { CellContext } from '@tanstack/vue-table'
 import type { Period } from '../../../composables/useGscPeriod'
+import { useSheetQueue } from '@nuxtseo/design-system/app/composables/useEntitySheet'
+import { entitySheetHref } from '@nuxtseo/design-system/app/shared/entity-ref'
 import { useRoute } from 'nuxt/app'
 import { computed, h, watchEffect } from 'vue'
 import { UiProgressPercent } from '#components'
@@ -11,6 +13,7 @@ import { deriveUrlBrandKeywords } from '../../../../shared/brand-queries'
 import { canonicalQueryKey } from '../../../../shared/canonical-query'
 import { isBrandTerm } from '../../../../shared/query-display'
 import { tableAvailability } from '../../../../shared/table-availability'
+import ProGscdumpEjectMenu from '../../../components/pro/ProGscdumpEjectMenu.vue'
 import ProGscTableShell from '../../../components/pro/ProGscTableShell.vue'
 import ProQueryLabel from '../../../components/pro/ProQueryLabel.vue'
 import { periodToDateRange } from '../../../composables/useGscPeriod'
@@ -201,6 +204,53 @@ const tableData = computed<KeywordTableRow[]>(() => rows.value
   .filter(r => rowQuery(r))
   .map((r, i) => ({ ...r, id: rowQuery(r) || String(i) })))
 
+useSheetQueue({
+  id: 'gsc-queries',
+  kind: 'query',
+  total: () => tableData.value.length,
+  positionOf: ref => ref.kind === 'query' ? tableData.value.findIndex(row => rowKey(row) === ref.key || rowQuery(row) === ref.key) : -1,
+  at: (index) => {
+    const row = tableData.value[index]
+    const key = row ? rowKey(row) : ''
+    return key ? { kind: 'query', key } : null
+  },
+})
+
+const ejectTarget = computed(() => {
+  if (!gscdumpSiteId)
+    return null
+  // Omit handoff when active filters cannot be faithfully expressed in the CLI/MCP target.
+  if (
+    (filter.value && filter.value !== 'default')
+    || (gscFilters.searchType?.value && gscFilters.searchType.value !== 'web')
+    || gscFilters.country?.value
+    || gscFilters.device?.value
+    || gscFilters.brand?.value
+    || gscFilters.questions?.value
+    || gscFilters.googleSlice?.value
+  ) {
+    return null
+  }
+  if (pageFilter) {
+    if (q.value)
+      return null
+    return {
+      kind: 'page-details' as const,
+      siteId: gscdumpSiteId,
+      url: pageFilter,
+      startDate: dateRange.value.start,
+      endDate: dateRange.value.end,
+    }
+  }
+  return {
+    kind: 'search-console-queries' as const,
+    siteId: gscdumpSiteId,
+    startDate: dateRange.value.start,
+    endDate: dateRange.value.end,
+    search: q.value || undefined,
+  }
+})
+
 const columns = computed<UiTableColumn<KeywordTableRow>[]>(() => {
   const allCols: UiTableColumn<KeywordTableRow>[] = [
     {
@@ -225,7 +275,16 @@ const columns = computed<UiTableColumn<KeywordTableRow>[]>(() => {
                 variants: loadedVariants?.length ? loadedVariants : r.variants,
                 variantsLoading: queryVariants.loadingFor(key),
                 brand: isBrandKeyword(query),
-                to: classified.value ? undefined : searchConsoleLink(`/pro/dashboard/sites/${linkSiteId.value}/search-console/queries/${encodeURIComponent(query)}`, route.query),
+                to: classified.value
+                  ? undefined
+                  : searchConsoleLink(
+                      entitySheetHref(
+                        `/pro/dashboard/sites/${linkSiteId.value}/search-console/queries`,
+                        { kind: 'query', key: key || query },
+                        rawQueries.value ? 'rawQuery=1' : undefined,
+                      ),
+                      route.query,
+                    ),
                 onVariantOpen: () => queryVariants.open(key),
               }, () => newBadge(r)),
             ]),
@@ -316,5 +375,9 @@ const columns = computed<UiTableColumn<KeywordTableRow>[]>(() => {
     @load-more="onLoadMore"
     @retry="refresh"
     @sort-column="toggleSort"
-  />
+  >
+    <template #toolbar>
+      <ProGscdumpEjectMenu v-if="ejectTarget" :target="ejectTarget" />
+    </template>
+  </ProGscTableShell>
 </template>

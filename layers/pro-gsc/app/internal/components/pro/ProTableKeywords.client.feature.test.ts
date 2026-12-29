@@ -73,6 +73,7 @@ vi.mock('../../../components/pro/ProQueryLabel.vue', () => ({ default: defineCom
 }) }))
 vi.mock('./ProSparklineCell.vue', () => ({ default: defineComponent({ render: () => h('button', { 'data-sparkline': '' }, 'Trend') }) }))
 vi.mock('./ProTopPageCell.vue', () => ({ default: defineComponent({ render: () => h('span', 'Top page') }) }))
+vi.mock('../../../components/pro/ProGscdumpEjectMenu.vue', () => ({ default: defineComponent({ render: () => null }) }))
 vi.mock('../../../components/pro/ProGscTableShell.vue', () => ({ default: defineComponent({
   inheritAttrs: false,
   props: ['columns', 'tableData'],
@@ -109,13 +110,15 @@ it('keeps the exact raw query and shared country and device filters after follow
   await nextTick()
   detailScope = effectScope()
   vi.stubGlobal('toValue', toValue)
+  const sheetRef = destination.searchParams.get('sheet') ?? ''
+  const keywordKey = sheetRef.replace(/^query:/, '')
   const detail = detailScope.run(() => {
     const active = useProGscFilters()
     return useProGscdumpDataDetail('s_engine', {
       searchType: 'web',
       range: { start: '2026-10-20', end: '2026-10-21' },
       comparisonRange: null,
-      pin: { column: 'queryCanonical', value: decodeURIComponent(destination.pathname.split('/').at(-1)!) },
+      pin: { column: 'queryCanonical', value: keywordKey },
     }, active.googleSlice)
   })!
   await vi.waitFor(() => expect(detail.data.value?.totals.clicks).toBe(7))
@@ -147,7 +150,7 @@ it('renders classified ranking with explicit unavailability and no broken query 
   const clear = [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'All queries')!
   clear.click()
   await nextTick()
-  expect(host.querySelector('a')?.getAttribute('href')).toBe('/pro/dashboard/sites/s_app/search-console/queries/example')
+  expect(host.querySelector('a')?.getAttribute('href')).toBe('/pro/dashboard/sites/s_app/search-console/queries?sheet=query:example')
   expect(host.querySelector('[data-sparkline]')).not.toBeNull()
   expect(host.querySelector('th')?.textContent).toBe('Query')
 })

@@ -27,6 +27,7 @@ import ProSiteSetupOffers from '#layers/pro-gsc/app/components/overview/ProSiteS
 import ProGscSyncAlert from '#layers/pro-gsc/app/components/pro/ProGscSyncAlert.vue'
 import ProSiteAccessAlert from '#layers/pro-gsc/app/components/pro/ProSiteAccessAlert.vue'
 import ProSiteHoldCard from '#layers/pro-gsc/app/components/pro/ProSiteHoldCard.vue'
+import ProSiteSourceHealthBanner from '#layers/pro-gsc/app/components/pro/ProSiteSourceHealthBanner.vue'
 import {
   useProGscdump,
   useProGscdumpIndexing,
@@ -38,6 +39,7 @@ import { SITE_LINK_REFUSED, SITE_NOT_LINKED_LABEL } from '#layers/pro-gsc/shared
 import { siteAccessPrompt } from '#layers/pro-gsc/shared/site-access'
 import { SITES_ROUTE } from '#layers/pro-saas/shared/site-lookup'
 import ProFirstSiteReport from '../../../../../../components/ProFirstSiteReport.vue'
+import SiteIndexingAlertsCard from '../../../../../../internal/components/indexing/SiteIndexingAlertsCard.vue'
 
 definePageMeta({
   proTab: { feature: 'indexing', label: 'Overview', icon: 'i-lucide-layout-dashboard', order: 0 },
@@ -734,10 +736,35 @@ const overviewErrorAction = computed(() => overviewErrorView.value?.actionLabel 
           </template>
         </UiAlert>
       </div>
+      <ProSiteSourceHealthBanner
+        source="indexing"
+        :site-id="siteId"
+        :site="site"
+        :gscdump-site-id="gscdumpSiteId ?? null"
+        :gsc-account-connected="Boolean(gscdumpSiteId || isAwaitingLink || isRefused || !isNotConnected)"
+        :gsc-data="gscData"
+        :gsc-status-error="Boolean(gscStatusError)"
+        :is-lifecycle-settled="Boolean(isLifecycleSettled)"
+        :hold="hold"
+        :return-to="route.fullPath"
+        :cross-host-sitemaps="crossHostTarget ? { siteHost: registeredSiteHost ?? '', targetHost: crossHostTarget.targetHost } : null"
+        :suppress="['held', 'unlinked', 'permission_lost', 'property_unverified', 'sync_failed', 'cross_host', 'empty', 'waiting', 'read_failed']"
+        show-summary
+        :pending="retryingOverview"
+        class="mb-6"
+        @refresh="retryOverview"
+      />
       <!-- The Site's IndexNow and Watched URLs offers. A one-Site Team lands
            here, so this is where it meets them. They sit above the data in
            every state, so a Site in its first sync shows them too. -->
       <ProSiteSetupOffers :site-id="siteId" :gscdump-site-id="gscdumpSiteId ?? null" class="mb-6" />
+      <SiteIndexingAlertsCard
+        v-if="gscdumpSiteId && !isNotConnected && !overviewError && !overviewBlockedBy && overviewModel"
+        :site-id="siteId"
+        :site-name="siteName"
+        :can-manage="canManageSites"
+        class="mb-6"
+      />
       <ProFirstSiteReport v-if="gscdumpSiteId && !overviewBlockedBy && !overviewLoading && overviewModel?._tag !== 'diagnosis'" :site-id="siteId" class="mb-6" />
       <div v-if="overviewError && overviewModel" class="mb-6">
         <UiAlert

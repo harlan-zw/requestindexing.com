@@ -1,3 +1,4 @@
+import type { EmailOptoutCategory } from '../../shared/email-categories'
 import { UNSUBSCRIBE_PATH } from './unsubscribe-token'
 
 // The pages behind an unsubscribe link, ported from nuxtseo.com. A GET only
@@ -8,8 +9,14 @@ export type UnsubscribeAction = 'unsubscribe' | 'undo'
 
 export type UnsubscribePage
   = | { _tag: 'Invalid' }
-    | { _tag: 'Confirm', action: UnsubscribeAction, email: string, token: string }
-    | { _tag: 'Done', action: UnsubscribeAction, email: string, token: string }
+    | { _tag: 'Confirm', action: UnsubscribeAction, email: string, token: string, category?: EmailOptoutCategory }
+    | { _tag: 'Done', action: UnsubscribeAction, email: string, token: string, category?: EmailOptoutCategory }
+
+const CATEGORY_LABELS: Record<EmailOptoutCategory, { lower: string, title: string }> = {
+  lifecycle: { lower: 'product updates', title: 'Product updates' },
+  alerts: { lower: 'indexing alerts', title: 'Indexing alerts' },
+  reports: { lower: 'monthly indexing summaries', title: 'Monthly indexing summaries' },
+}
 
 export function parseUnsubscribeAction(value: unknown): UnsubscribeAction {
   return value === 'undo' ? 'undo' : 'unsubscribe'
@@ -66,34 +73,35 @@ export function renderUnsubscribePage(page: UnsubscribePage): string {
   }
 
   const email = `<strong>${escapeHtml(page.email)}</strong>`
+  const label = CATEGORY_LABELS[page.category ?? 'lifecycle']
 
   if (page._tag === 'Confirm') {
-    const form = (label: string) => `<form method="post" action="${escapeHtml(actionUrl(page.token, page.action, true))}"><button type="submit">${label}</button></form>`
+    const form = (buttonLabel: string) => `<form method="post" action="${escapeHtml(actionUrl(page.token, page.action, true))}"><button type="submit">${buttonLabel}</button></form>`
     if (page.action === 'undo') {
-      return layout('Resume product updates', [
-        '<h1>Resume product updates?</h1>',
-        `<p>Request Indexing will send product updates to ${email} again.</p>`,
-        form('Resume product updates'),
+      return layout(`Resume ${label.lower}`, [
+        `<h1>Resume ${label.lower}?</h1>`,
+        `<p>Request Indexing will send ${label.lower} to ${email} again.</p>`,
+        form(`Resume ${label.lower}`),
       ].join(''))
     }
     return layout('Unsubscribe', [
-      '<h1>Unsubscribe from product updates?</h1>',
-      `<p>Request Indexing will stop sending product updates to ${email}.</p>`,
+      `<h1>Unsubscribe from ${label.lower}?</h1>`,
+      `<p>Request Indexing will stop sending ${label.lower} to ${email}.</p>`,
       '<p>Emails about your account, such as Free allowance notices, still arrive.</p>',
       form('Unsubscribe'),
     ].join(''))
   }
 
   if (page.action === 'undo') {
-    return layout('Product updates resumed', [
-      '<h1>Product updates resumed</h1>',
-      `<p>Request Indexing will send product updates to ${email} again.</p>`,
+    return layout(`${label.title} resumed`, [
+      `<h1>${label.title} resumed</h1>`,
+      `<p>Request Indexing will send ${label.lower} to ${email} again.</p>`,
     ].join(''))
   }
   const undo = escapeHtml(actionUrl(page.token, 'undo', false))
   return layout('Unsubscribed', [
     '<h1>You are unsubscribed</h1>',
-    `<p>${email} gets no more product updates from Request Indexing.</p>`,
-    `<p>If you change your mind, <a href="${undo}">resume product updates</a>.</p>`,
+    `<p>${email} gets no more ${label.lower} from Request Indexing.</p>`,
+    `<p>If you change your mind, <a href="${undo}">resume ${label.lower}</a>.</p>`,
   ].join(''))
 }

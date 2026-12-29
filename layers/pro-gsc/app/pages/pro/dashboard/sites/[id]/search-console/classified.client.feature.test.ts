@@ -46,6 +46,11 @@ vi.mock('#layers/pro-gsc/app/internal/composables/useGscInvalidation', () => ({ 
 vi.mock('#layers/pro-gsc/app/composables/useProGscdump/useProGscdump', () => ({ useProGscdump: () => ({ queryAnalyticsRows: readRows, queryAnalyticsReportDetail: readRecorded }) }))
 vi.mock('#components', () => ({
   NuxtLink: defineComponent({ props: ['to'], setup: (p, { slots }) => () => h('a', { href: p.to }, slots.default?.()) }),
+  UiAlert: defineComponent({ props: ['title', 'description'], setup: (p, { slots }) => () => h('div', [p.title, p.description, slots.default?.(), slots.action?.()]) }),
+  UiButton: defineComponent({ props: ['to', 'label'], setup: (p, { slots }) => () => h('button', p.label ?? slots.default?.()) }),
+  UiEmptyState: defineComponent({ props: ['title', 'description'], setup: (p, { slots }) => () => h('div', [p.title, p.description, slots.default?.()]) }),
+  UiHealthDot: defineComponent({ render: () => null }),
+  UiSyncDot: defineComponent({ render: () => null }),
   UiTooltip: defineComponent({ setup: (_, { slots }) => () => h('div', slots.default?.()) }),
   UiPopover: defineComponent({ setup: (_, { slots }) => () => h('div', slots.default?.()) }),
   UiPositionMetric: defineComponent({ emits: ['hover'], setup: (_, { emit }) => () => h('button', { class: 'cursor-help', onPointerenter: () => emit('hover') }) }),

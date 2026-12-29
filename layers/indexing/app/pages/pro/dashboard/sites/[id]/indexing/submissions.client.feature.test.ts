@@ -90,7 +90,14 @@ vi.mock('nuxt/app', async () => {
   return { tryUseNuxtApp: () => ({}), useAppConfig: () => ({ proIndexing: { copy: PRO_INDEXING_COPY_OVERRIDES } }) }
 })
 vi.mock('#components', () => ({
+  NuxtLink: defineComponent({ props: ['to'], setup: (props, { slots }) => () => h('a', { href: props.to }, slots.default?.()) }),
+  UiAlert: defineComponent({ props: ['title', 'description'], setup: (props, { slots }) => () => h('div', [props.title, props.description, slots.action?.()]) }),
+  UiButton: defineComponent({ props: ['to', 'label'], setup: (props, { slots }) => () => props.to ? h('a', { href: props.to }, props.label ?? slots.default?.()) : h('button', props.label ?? slots.default?.()) }),
+  UiEmptyState: defineComponent({ props: ['title', 'description'], setup: (props, { slots }) => () => h('div', [props.title, props.description, slots.default?.()]) }),
+  UiHealthDot: defineComponent({ render: () => null }),
   UiHelpLabel: defineComponent({ props: ['text'], setup: props => () => h('span', props.text) }),
+  UiIcon: defineComponent({ render: () => null }),
+  UiSyncDot: defineComponent({ render: () => null }),
   UiWidgetState: defineComponent({ props: ['status'], setup: (props, { slots }) => () => h('div', { 'data-status': props.status }, slots.default?.()) }),
 }))
 

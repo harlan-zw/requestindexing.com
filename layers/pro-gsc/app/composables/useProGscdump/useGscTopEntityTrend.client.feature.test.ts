@@ -78,8 +78,8 @@ async function mount(dimension: 'query' | 'page' = 'query') {
   await settle()
   expect(view.error.value).toBeNull()
   expect(view.result.value.series).toEqual([
-    { key: dimension === 'page' ? 'https://example.com/page' : 'nuxt seo', label: dimension === 'page' ? 'https://example.com/page' : 'Nuxt SEO', values: [4, 5], isOther: false },
-    { key: '__other__', label: 'All Others', values: [2, 3], isOther: true },
+    { key: dimension === 'page' ? 'https://example.com/page' : 'nuxt seo', label: dimension === 'page' ? 'https://example.com/page' : 'Nuxt SEO', values: [4, 5], incomplete: [false, false], observed: [true, true], isOther: false },
+    { key: '__other__', label: 'All Others', values: [2, 3], incomplete: [false, false], observed: [true, true], isOther: true },
   ])
   return { view, siteId, range, metric, facets }
 }

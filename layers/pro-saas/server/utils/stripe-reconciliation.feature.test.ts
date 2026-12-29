@@ -158,7 +158,7 @@ describe('sandbox Stripe reconciliation', () => {
       openDatabases.push(s)
       seedUser(s, 1, 'victim@example.test')
       seedUser(s, 2, 'attacker@example.test')
-      // Simulate a pre-0035 billing account where users.stripe_customer_id is still NULL.
+      // Simulate a pre-0036 billing account where users.stripe_customer_id is still NULL.
       s.prepare('INSERT INTO stripe_billing_accounts (id, user_id, customer_id, subscription_id) VALUES (?, ?, ?, ?)')
         .run('victim-acct', 1, 'cus_victim', 'sub_victim')
       return { sqlite: s, db: d1Database(s) }

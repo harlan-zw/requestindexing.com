@@ -42,19 +42,24 @@ const toast = useToast()
 const confirmOpen = ref(false)
 const { removeSite: removeSiteById, removing } = useRemoveSite()
 const hostSuggestion = ref<{ _tag: 'host-redirects', from: string, to: string } | null>(null)
+const domainMove = ref<{ _tag: 'DomainMoved', from: string, to: string, status?: 301 | 308 } | null>(null)
 const activeHostSwitch = ref<HostSwitchStatus | null>(null)
 const switchingHost = ref(false)
 
 onMounted(() => {
   watch(siteId, async (id, _previous, onCleanup) => {
     hostSuggestion.value = null
+    domainMove.value = null
     activeHostSwitch.value = null
     if (!id)
       return
     const controller = new AbortController()
     onCleanup(() => controller.abort())
     const [suggestionRes, switchRes] = await Promise.all([
-      $fetch<{ hostSuggestion?: { _tag: 'host-redirects', from: string, to: string } | null }>(
+      $fetch<{
+        hostSuggestion?: { _tag: 'host-redirects', from: string, to: string } | null
+        siteMove?: { _tag: 'CanonicalRedirect' | 'DomainMoved', from: string, to: string, status?: 301 | 308 } | null
+      }>(
         `/api/pro/sites/${encodeURIComponent(id)}/gsc-host-suggestion`,
         { signal: controller.signal },
       ).catch(() => {
@@ -74,8 +79,11 @@ onMounted(() => {
     const currentSwitch = switchRes?.hostSwitch ?? null
     if (currentSwitch && (currentSwitch.state === 'pending_collection' || currentSwitch.state === 'promoting'))
       activeHostSwitch.value = currentSwitch
+    const move = suggestionRes?.siteMove
     if (suggestionRes?.hostSuggestion?._tag === 'host-redirects')
       hostSuggestion.value = suggestionRes.hostSuggestion
+    else if (move?._tag === 'DomainMoved')
+      domainMove.value = { _tag: 'DomainMoved', from: move.from, to: move.to, status: move.status }
   }, { immediate: true })
 })
 
@@ -130,7 +138,7 @@ async function removeSite() {
 
 <template>
   <div class="max-w-2xl space-y-7">
-    <div>
+    <div id="canonical-host">
       <CardTitle>Site</CardTitle>
       <UiAlert
         v-if="activeHostSwitch"
@@ -165,6 +173,21 @@ async function removeSite() {
               Connect {{ hostSuggestion.to }}
             </UButton>
           </div>
+        </template>
+      </UiAlert>
+      <UiAlert
+        v-else-if="domainMove"
+        status="warning"
+        icon="i-lucide-corner-up-right"
+        class="mb-4"
+        :title="`${domainMove.from} permanently redirects to ${domainMove.to}`"
+        :description="`This address redirects permanently to ${domainMove.to}. Connect ${domainMove.to} as a Site to track Search Console data and indexing at the new address.`"
+        data-testid="site-domain-moved-warning"
+      >
+        <template #action>
+          <UButton size="xs" color="primary" :to="CONNECT_SITE_ROUTE">
+            Connect {{ domainMove.to }}
+          </UButton>
         </template>
       </UiAlert>
       <UiCard>
