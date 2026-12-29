@@ -195,6 +195,33 @@ describe('probeSiteMoveRedirect', () => {
     expect(await probeSiteMoveRedirect('old-brand.example', { fetch: deadTargetFetch })).toEqual({ _tag: 'Unknown' })
   })
 
+  it('follows multi-hop permanent redirect chains to the final 2xx destination host', async () => {
+    const chainFetch = vi.fn(async (url: string) => {
+      if (url === 'https://demo.blogspot.com/')
+        return response(301, { location: 'https://custom.example/' })
+      if (url === 'https://custom.example/')
+        return response(308, { location: 'https://www.custom.example/' })
+      return response(200)
+    })
+    expect(await probeSiteMoveRedirect('demo.blogspot.com', { fetch: chainFetch })).toEqual({
+      _tag: 'DomainMoved',
+      from: 'demo.blogspot.com',
+      to: 'www.custom.example',
+      status: 301,
+    })
+  })
+
+  it('rejects mixed permanent-to-temporary redirect chains', async () => {
+    const mixedFetch = vi.fn(async (url: string) => {
+      if (url === 'https://old-brand.example/')
+        return response(301, { location: 'https://mid.example/' })
+      if (url === 'https://mid.example/')
+        return response(302, { location: 'https://new-brand.example/' })
+      return response(200)
+    })
+    expect(await probeSiteMoveRedirect('old-brand.example', { fetch: mixedFetch })).toEqual({ _tag: 'Unknown' })
+  })
+
   it('returns NoRedirect when the host serves 2xx directly', async () => {
     expect(await probeSiteMoveRedirect('example.com', { fetch: vi.fn(async () => response(200)) })).toEqual({ _tag: 'NoRedirect' })
   })

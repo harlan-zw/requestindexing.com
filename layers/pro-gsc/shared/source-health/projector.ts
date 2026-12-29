@@ -168,19 +168,17 @@ function fromGscdumpDataState(state: GscdumpDataStateClient): SourceRegions {
           freshUntil: parseIsoMs(state.data.freshUntil),
           complete: state.data.complete,
         }
-      case 'held':
+      case 'held': {
+        const from = parseDayStartMs(state.data.covers?.from)
+        const to = parseDayStartMs(state.data.covers?.to)
         return {
           _tag: 'held',
-          covers: state.data.covers
-            ? {
-                from: parseDayStartMs(state.data.covers.from) ?? 0,
-                to: parseDayStartMs(state.data.covers.to) ?? 0,
-              }
-            : null,
+          covers: from !== null && to !== null ? { from, to } : null,
           lastRowAt: parseDayStartMs(state.data.lastRowAt),
           freshUntil: parseIsoMs(state.data.freshUntil),
           complete: state.data.complete,
         }
+      }
       default:
         return { _tag: 'unknown' } as unknown as SourceData
     }
@@ -190,13 +188,17 @@ function fromGscdumpDataState(state: GscdumpDataStateClient): SourceRegions {
     switch (state.work._tag) {
       case 'idle':
         return { _tag: 'idle' }
-      case 'moving':
+      case 'moving': {
+        const since = parseIsoMs(state.work.since)
+        if (since === null)
+          return { _tag: 'unknown' } as unknown as SourceWork
         return {
           _tag: 'moving',
           step: state.work.step,
-          since: parseIsoMs(state.work.since) ?? 0,
+          since,
           waitMs: state.work.waitMs,
         }
+      }
       case 'paused':
         return { _tag: 'paused', by: state.work.by }
       case 'failed':
@@ -537,7 +539,7 @@ function projectSitemaps(input: ProjectSiteSourceHealthInput, searchConsoleView:
   return readOf(applySiteMoveOverlay({ access, data, work }, siteMove, lifecycle.readAt), lifecycle.readAt)
 }
 
-function projectBing(input: ProjectSiteSourceHealthInput, searchConsoleView: SourceView): SourceRead {
+function projectBing(input: ProjectSiteSourceHealthInput): SourceRead {
   const { site, lifecycle, bing } = input
   if (!site)
     return { _tag: 'not_read' }
@@ -550,30 +552,13 @@ function projectBing(input: ProjectSiteSourceHealthInput, searchConsoleView: Sou
     }, lifecycle.readAt)
   }
 
-  if (!site.gscdumpSiteId) {
-    const dep = parentDependencyBlock(searchConsoleView)
-    return dep
-      ? readOf({ access: dep, data: { _tag: 'none' }, work: { _tag: 'idle' } }, lifecycle.readAt)
-      : { _tag: 'not_read' }
-  }
-
-  if (lifecycle.failed && (!bing || bing.status === 'error'))
-    return { _tag: 'read_failed', lastKnown: null }
-
-  const holdPause = parentHoldPause(searchConsoleView)
-  if (holdPause)
-    return readOf({ access: { _tag: 'linked' }, data: { _tag: 'none' }, work: holdPause }, lifecycle.readAt)
-
   const wire = lifecycle.dataStates?.bing
   if (wire) {
-    return readOf(inheritParentAccess(fromGscdumpDataState(wire), searchConsoleView), lifecycle.readAt)
+    return readOf(fromGscdumpDataState(wire), lifecycle.readAt)
   }
 
-  const parentAccess = parentDependencyBlock(searchConsoleView)
   if (!bing || bing.status === 'idle' || bing.status === 'loading') {
-    return parentAccess
-      ? readOf({ access: parentAccess, data: { _tag: 'none' }, work: { _tag: 'idle' } }, lifecycle.readAt)
-      : { _tag: 'not_read' }
+    return { _tag: 'not_read' }
   }
   if (bing.status === 'error')
     return { _tag: 'read_failed', lastKnown: null }
@@ -587,13 +572,13 @@ function projectBing(input: ProjectSiteSourceHealthInput, searchConsoleView: Sou
       }, lifecycle.readAt)
     case 'grant-required':
       return readOf({
-        access: parentAccess ?? { _tag: 'unlinked', gap: 'account_not_connected' },
+        access: { _tag: 'unlinked', gap: 'account_not_connected' },
         data: { _tag: 'none' },
         work: { _tag: 'idle' },
       }, lifecycle.readAt)
     case 'verification-required':
       return readOf({
-        access: parentAccess ?? { _tag: 'unlinked', gap: 'not_verified' },
+        access: { _tag: 'unlinked', gap: 'not_verified' },
         data: { _tag: 'none' },
         work: { _tag: 'idle' },
       }, lifecycle.readAt)
@@ -606,7 +591,7 @@ function projectBing(input: ProjectSiteSourceHealthInput, searchConsoleView: Sou
         }, lifecycle.readAt)
       }
       return readOf({
-        access: parentAccess ?? { _tag: 'unlinked', gap: 'not_linked' },
+        access: { _tag: 'unlinked', gap: 'not_linked' },
         data: { _tag: 'none' },
         work: { _tag: 'idle' },
       }, lifecycle.readAt)
@@ -625,42 +610,26 @@ function projectBing(input: ProjectSiteSourceHealthInput, searchConsoleView: Sou
       const work: SourceWork = lastSuccessMs
         ? { _tag: 'idle' }
         : { _tag: 'moving', step: 'queued', since: lifecycle.readAt, waitMs: WAIT_MS.bing }
-      return readOf(inheritParentAccess({ access: { _tag: 'linked' }, data, work }, searchConsoleView), lifecycle.readAt)
+      return readOf({ access: { _tag: 'linked' }, data, work }, lifecycle.readAt)
     }
     default:
       return { _tag: 'not_read' }
   }
 }
 
-function projectIndexNow(input: ProjectSiteSourceHealthInput, searchConsoleView: SourceView): SourceRead {
+function projectIndexNow(input: ProjectSiteSourceHealthInput): SourceRead {
   const { site, lifecycle, indexNow } = input
   const siteMove = input.siteMove ?? { _tag: 'none' }
   if (!site)
     return { _tag: 'not_read' }
 
-  if (!site.gscdumpSiteId) {
-    const dep = parentDependencyBlock(searchConsoleView)
-    return dep
-      ? readOf({ access: dep, data: { _tag: 'none' }, work: { _tag: 'idle' } }, lifecycle.readAt)
-      : { _tag: 'not_read' }
-  }
-
-  const holdPause = parentHoldPause(searchConsoleView)
-  if (holdPause)
-    return readOf({ access: { _tag: 'linked' }, data: { _tag: 'none' }, work: holdPause }, lifecycle.readAt)
-
   const wire = lifecycle.dataStates?.indexNow
   if (wire) {
-    return readOf(inheritParentAccess(applySiteMoveOverlay(fromGscdumpDataState(wire), siteMove, lifecycle.readAt), searchConsoleView), lifecycle.readAt)
+    return readOf(applySiteMoveOverlay(fromGscdumpDataState(wire), siteMove, lifecycle.readAt), lifecycle.readAt)
   }
 
-  const parentAccess = parentDependencyBlock(searchConsoleView)
   if (!indexNow || indexNow.status === 'idle' || indexNow.status === 'loading') {
-    if (lifecycle.failed)
-      return { _tag: 'read_failed', lastKnown: null }
-    return parentAccess
-      ? readOf({ access: parentAccess, data: { _tag: 'none' }, work: { _tag: 'idle' } }, lifecycle.readAt)
-      : { _tag: 'not_read' }
+    return { _tag: 'not_read' }
   }
 
   if (indexNow.status === 'error')
@@ -671,7 +640,7 @@ function projectIndexNow(input: ProjectSiteSourceHealthInput, searchConsoleView:
 
   if (indexNow.connectionTag === 'disconnected') {
     return readOf({
-      access: parentAccess ?? { _tag: 'unlinked', gap: 'no_key' },
+      access: { _tag: 'unlinked', gap: 'no_key' },
       data: { _tag: 'none' },
       work: { _tag: 'idle' },
     }, lifecycle.readAt)
@@ -687,7 +656,7 @@ function projectIndexNow(input: ProjectSiteSourceHealthInput, searchConsoleView:
       }, lifecycle.readAt)
     }
     return readOf({
-      access: parentAccess ?? { _tag: 'unlinked', gap: 'key_not_verified' },
+      access: { _tag: 'unlinked', gap: 'key_not_verified' },
       data: { _tag: 'none' },
       work: { _tag: 'idle' },
     }, lifecycle.readAt)
@@ -696,11 +665,11 @@ function projectIndexNow(input: ProjectSiteSourceHealthInput, searchConsoleView:
   if (indexNow.connectionTag === 'connected') {
     const autoSince = parseIsoMs(indexNow.automaticSendingSince)
     if (!indexNow.hasReceipts && !indexNow.hasLastAutomaticCheck && indexNow.automaticSendingOn && autoSince !== null) {
-      return readOf(inheritParentAccess(applySiteMoveOverlay({
+      return readOf(applySiteMoveOverlay({
         access: { _tag: 'linked' },
         data: { _tag: 'none' },
         work: { _tag: 'moving', step: 'queued', since: autoSince, waitMs: WAIT_MS.indexnow },
-      }, siteMove, lifecycle.readAt), searchConsoleView), lifecycle.readAt)
+      }, siteMove, lifecycle.readAt), lifecycle.readAt)
     }
 
     const work: SourceWork = indexNow.latestReceiptTag === 'failed' || indexNow.latestReceiptTag === 'rejected'
@@ -713,33 +682,19 @@ function projectIndexNow(input: ProjectSiteSourceHealthInput, searchConsoleView:
       ? { _tag: 'held', covers: null, lastRowAt: latestAt, freshUntil: null, complete: true }
       : { _tag: 'empty', askedAt: verifiedAt, freshUntil: null, complete: true }
 
-    return readOf(inheritParentAccess(applySiteMoveOverlay({ access: { _tag: 'linked' }, data, work }, siteMove, lifecycle.readAt), searchConsoleView), lifecycle.readAt)
+    return readOf(applySiteMoveOverlay({ access: { _tag: 'linked' }, data, work }, siteMove, lifecycle.readAt), lifecycle.readAt)
   }
 
   return { _tag: 'not_read' }
 }
 
-function projectGoogleIndexingApi(input: ProjectSiteSourceHealthInput, searchConsoleView: SourceView): SourceRead {
+function projectGoogleIndexingApi(input: ProjectSiteSourceHealthInput): SourceRead {
   const { site, lifecycle, googleIndexingApi } = input
   if (!site)
     return { _tag: 'not_read' }
 
-  if (!site.gscdumpSiteId) {
-    const dep = parentDependencyBlock(searchConsoleView)
-    return dep
-      ? readOf({ access: dep, data: { _tag: 'none' }, work: { _tag: 'idle' } }, lifecycle.readAt)
-      : { _tag: 'not_read' }
-  }
-
-  const holdPause = parentHoldPause(searchConsoleView)
-  if (holdPause)
-    return readOf({ access: { _tag: 'linked' }, data: { _tag: 'none' }, work: holdPause }, lifecycle.readAt)
-
-  const parentAccess = parentDependencyBlock(searchConsoleView)
   if (!googleIndexingApi || googleIndexingApi.status === 'idle' || googleIndexingApi.status === 'loading') {
-    return parentAccess
-      ? readOf({ access: parentAccess, data: { _tag: 'none' }, work: { _tag: 'idle' } }, lifecycle.readAt)
-      : { _tag: 'not_read' }
+    return { _tag: 'not_read' }
   }
 
   if (googleIndexingApi.status === 'error')
@@ -813,9 +768,9 @@ export function projectSiteSourceHealth(
     'search-console': searchConsoleRead,
     'indexing': projectIndexing(input, searchConsoleView),
     'sitemaps': projectSitemaps(input, searchConsoleView),
-    'bing': projectBing(input, searchConsoleView),
-    'indexnow': projectIndexNow(input, searchConsoleView),
-    'google-indexing-api': projectGoogleIndexingApi(input, searchConsoleView),
+    'bing': projectBing(input),
+    'indexnow': projectIndexNow(input),
+    'google-indexing-api': projectGoogleIndexingApi(input),
   }
 
   const sources = Object.fromEntries(

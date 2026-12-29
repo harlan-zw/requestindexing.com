@@ -1,6 +1,6 @@
 import type { MaybeRefOrGetter } from 'vue'
 import type { ActiveHostSwitchSignal, SiteMoveProbeSignal } from '#layers/pro-gsc/shared/source-health/site-move'
-import { onMounted, ref, toValue, watch } from 'vue'
+import { onMounted, onScopeDispose, ref, toValue, watch } from 'vue'
 
 export interface SiteMoveProbeSnapshot {
   readonly hostSuggestion: { readonly _tag: 'host-redirects', readonly from: string, readonly to: string } | null
@@ -38,6 +38,12 @@ export function useSiteMoveProbe(
 ) {
   const snapshot = ref<SiteMoveProbeSnapshot>(EMPTY_SNAPSHOT)
   const loading = ref(false)
+  let activeController: AbortController | null = null
+
+  function abortActive(): void {
+    activeController?.abort()
+    activeController = null
+  }
 
   async function load(id: string, signal: AbortSignal, force = false): Promise<void> {
     if (!force) {
@@ -53,33 +59,49 @@ export function useSiteMoveProbe(
 
     loading.value = true
     const encoded = encodeURIComponent(id)
+    let suggestionOk = false
+    let switchOk = false
     const [suggestionRes, switchRes] = await Promise.all([
       $fetch<{
         hostSuggestion?: { _tag: 'host-redirects', from: string, to: string } | null
         siteMove?: SiteMoveProbeSignal | null
-      }>(`/api/pro/sites/${encoded}/gsc-host-suggestion`, { signal }).catch(() => {
-        // Advisory probe; page stays usable when the remote host or endpoint fails.
-        return null
-      }),
+      }>(`/api/pro/sites/${encoded}/gsc-host-suggestion`, { signal }).then(
+        (res) => {
+          suggestionOk = true
+          return res
+        },
+        () => {
+          // Advisory probe; page stays usable when the remote host or endpoint fails.
+          return null
+        },
+      ),
       $fetch<{ hostSwitch?: ActiveHostSwitchSignal | null }>(
         `/api/pro/sites/${encoded}/gsc-host-switch`,
         { signal },
-      ).catch(() => {
-        // Advisory host-switch read; page stays usable when unavailable.
-        return null
-      }),
+      ).then(
+        (res) => {
+          switchOk = true
+          return res
+        },
+        () => {
+          // Advisory host-switch read; page stays usable when unavailable.
+          return null
+        },
+      ),
     ])
-    loading.value = false
 
     if (signal.aborted)
       return
+
+    loading.value = false
 
     const next: SiteMoveProbeSnapshot = {
       hostSuggestion: suggestionRes?.hostSuggestion?._tag === 'host-redirects' ? suggestionRes.hostSuggestion : null,
       siteMove: suggestionRes?.siteMove ?? null,
       activeHostSwitch: switchRes?.hostSwitch ?? null,
     }
-    probeCache.set(id, { value: next, at: Date.now() })
+    if (suggestionOk && switchOk)
+      probeCache.set(id, { value: next, at: Date.now() })
     snapshot.value = next
   }
 
@@ -87,23 +109,34 @@ export function useSiteMoveProbe(
     watch(
       () => [toValue(siteId), options.enabled === undefined ? true : Boolean(toValue(options.enabled))] as const,
       ([id, enabled], _prev, onCleanup) => {
+        abortActive()
         if (!id || !enabled) {
+          loading.value = false
           snapshot.value = EMPTY_SNAPSHOT
           return
         }
         const controller = new AbortController()
-        onCleanup(() => controller.abort())
+        activeController = controller
+        onCleanup(() => {
+          if (activeController === controller)
+            activeController = null
+          controller.abort()
+        })
         void load(id, controller.signal)
       },
       { immediate: true },
     )
   })
 
+  onScopeDispose(abortActive)
+
   async function refresh(): Promise<void> {
     const id = toValue(siteId)
     if (!id)
       return
+    abortActive()
     const controller = new AbortController()
+    activeController = controller
     await load(id, controller.signal, true)
   }
 

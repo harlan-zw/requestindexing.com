@@ -49,6 +49,10 @@ const report = computed(() => classifyDormantPages({
 const totalPages = computed(() =>
   report.value._tag === 'ready' ? Math.max(1, Math.ceil(report.value.rows.length / PAGE_SIZE)) : 1,
 )
+watch(totalPages, (nextTotal) => {
+  if (page.value > nextTotal)
+    page.value = nextTotal
+})
 
 const visibleRows = computed(() => {
   if (report.value._tag !== 'ready')
@@ -69,6 +73,14 @@ function familyTo(pathPattern: string): string {
 
 function urlInspectTo(url: string): string {
   return withQuery(urlsRoute.value, { search: url, status: 'indexed' })
+}
+
+function formatCalendarDate(value: string): string {
+  const normalized = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00.000Z` : value
+  const date = new Date(normalized)
+  if (Number.isNaN(date.getTime()))
+    return value
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(date)
 }
 
 function formatCrawlDate(value: string | null): string {
@@ -136,11 +148,14 @@ function formatCrawlDate(value: string | null): string {
           {{ report.totalDormant.toLocaleString() }} of {{ report.totalJudged.toLocaleString() }} checked indexed {{ report.totalJudged === 1 ? 'page' : 'pages' }} had zero clicks and zero impressions.
           Review each page before you consolidate or remove it. Low traffic alone is not a reason to add noindex.
         </p>
+        <p v-else-if="report.totalJudged === 0" class="text-default">
+          Only the homepage is in the checked indexed URLs. Inspect additional pages to check for dormant pages.
+        </p>
         <p v-else class="text-default">
           All {{ report.totalJudged.toLocaleString() }} checked indexed {{ report.totalJudged === 1 ? 'page' : 'pages' }} earned clicks or impressions in this window.
         </p>
         <p class="text-xs text-muted">
-          {{ report.window.startDate }} to {{ report.window.endDate }}
+          {{ formatCalendarDate(report.window.startDate) }} to {{ formatCalendarDate(report.window.endDate) }}
           <template v-if="report.sampleTruncated">
             · Checked {{ (report.totalJudged + report.homepageExcludedCount).toLocaleString() }} of {{ report.indexedTotal.toLocaleString() }} indexed URLs
           </template>

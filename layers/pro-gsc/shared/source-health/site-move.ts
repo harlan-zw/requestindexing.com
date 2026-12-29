@@ -102,8 +102,7 @@ export function classifySiteMove(input: ClassifySiteMoveInput): SiteMoveState {
 
   if (input.crossHostSitemaps) {
     const { siteHost, targetHost } = input.crossHostSitemaps
-    if (isApexWwwSibling(siteHost, targetHost))
-      return { _tag: 'canonical_redirect', from: siteHost, to: targetHost }
+    // Never claim an observed redirect from sitemaps alone (COPY.md).
     return { _tag: 'cross_host_sitemaps', from: siteHost, to: targetHost }
   }
 

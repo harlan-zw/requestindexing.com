@@ -75,7 +75,7 @@ function siteMoveNotice(siteMove: SiteMoveState, siteId: string): ProShellSource
       status: 'warning',
       icon: 'caution',
       title: `${siteMove.from} redirects to ${siteMove.to}`,
-      line: `Search Console data, sitemaps, and IndexNow follow ${siteMove.from}. Switch the canonical host in Site settings before indexing drops.`,
+      line: `Search Console data, sitemaps, and IndexNow follow ${siteMove.from}. Switch the canonical host in Site settings.`,
       action: { _tag: 'Link', label: `Switch to ${siteMove.to}`, to: siteCanonicalHostSettingsPath(siteId) },
       note: null,
     }
@@ -163,6 +163,23 @@ function accessFaultCopy(
     }
   }
 
+  if (cause === 'relink_required') {
+    if (source === 'bing') {
+      return {
+        title: 'Bing needs a new link',
+        line: 'Your Bing Webmaster Tools link for this Site stopped working. Link this Site again to resume updates.',
+        action: { _tag: 'Link', label: 'Open Bing', to: sourceRoute('bing', context.siteId) },
+        label: 'Relink',
+      }
+    }
+    return {
+      title: 'Search Console needs a new link',
+      line: 'The Search Console link for this Site stopped working. Open Manage Sites to review its connection.',
+      action: { _tag: 'Link', label: 'Manage Sites', to: '/pro/dashboard/sites' },
+      label: 'Relink',
+    }
+  }
+
   if (cause === 'reauth_required' || cause === 'scope_missing') {
     if (source === 'google-indexing-api') {
       return {
@@ -183,7 +200,7 @@ function accessFaultCopy(
     return {
       title: cause === 'scope_missing' ? 'Google permission missing' : 'Reconnect Google Search Console',
       line: cause === 'scope_missing'
-        ? 'Your Google connection is missing a Search Console permission. Reconnect Google and approve every permission.'
+        ? 'Connect again and tick the Search Console box on Google\'s screen so we can check your pages.'
         : 'Google stopped accepting your Search Console connection. Reconnect Google to resume updates.',
       action: { _tag: 'Link', label: SITE_ACCESS_COPY.reconnect, to: gscReconnectHref(context.returnTo), external: true },
       label: 'Reconnect',
@@ -251,7 +268,7 @@ function unlinkedCopy(
     return {
       title: 'Connect Google Search Console',
       line: 'Connect Google Search Console to read indexing status, sitemaps, and search data for this Site.',
-      action: { _tag: 'Link', label: 'Connect Google', to: gscReconnectHref(context.returnTo), external: true },
+      action: { _tag: 'Link', label: 'Connect Google', to: `/auth/integrations/gsc/connect?scope=read&returnTo=${encodeURIComponent(context.returnTo)}`, external: true },
       label: 'Not connected',
     }
   }
@@ -395,6 +412,16 @@ function noticeOf(
   }
 
   if (notice === 'quiet') {
+    if (source === 'bing') {
+      return {
+        status: 'neutral',
+        icon: 'info',
+        title: 'No recent Bing activity',
+        line: 'Bing reports no impressions for this Site in the last 28 days.',
+        action: { _tag: 'Link', label: 'Open Bing', to: sourceRoute('bing', context.siteId) },
+        note: null,
+      }
+    }
     return {
       status: 'neutral',
       icon: 'info',
@@ -559,7 +586,7 @@ export function projectSourceGate(
         ? `${SOURCE_LABELS[source]} sync is delayed`
         : `${SOURCE_LABELS[source]} collection failed`
     const line = view.cause === 'quota'
-      ? 'The daily limit or Free allowance was reached. Collection resumes after it resets.'
+      ? 'The limit was reached. Collection resumes after it resets.'
       : view.cause === 'overdue'
         ? 'The latest sync has not finished yet. Refresh status to check for progress.'
         : 'Collection failed. Refresh status to check for changes.'
@@ -681,6 +708,13 @@ export function projectSiteSourceSummary(
   context: SourceGateProjectContext,
 ): readonly SourceHealthSummaryItem[] {
   return report.order
-    .filter(id => report.sources[id].view._tag !== 'not_applicable')
+    .filter((id) => {
+      const view = report.sources[id].view
+      if (view._tag === 'not_applicable')
+        return false
+      if (view._tag === 'unknown' && view.why === 'not_read')
+        return false
+      return true
+    })
     .map(id => summarizeSource(report.sources[id], report, context))
 }

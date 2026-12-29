@@ -7,7 +7,6 @@ import {
   projectSiteSourceHealth,
   projectSiteSourceSummary,
   projectSourceGate,
-  REQUEST_INDEXING_SOURCES,
   siteCanonicalHostSettingsPath,
   viewOf,
 } from './index'
@@ -117,10 +116,24 @@ describe('projectSiteSourceHealth across all 6 Sources', () => {
       lifecycle: { settled: true, failed: false, readAt: NOW },
     }, NOW)
 
-    for (const id of REQUEST_INDEXING_SOURCES) {
+    for (const id of ['search-console', 'indexing', 'sitemaps'] as const) {
       expect(unconnected.sources[id].view).toMatchObject({ _tag: 'unconnected', gap: 'account_not_connected' })
       expect(unconnected.sources[id].needsAttention).toBe(true)
     }
+    for (const id of ['bing', 'indexnow', 'google-indexing-api'] as const) {
+      expect(unconnected.sources[id].view).toEqual({ _tag: 'unknown', why: 'not_read' })
+      expect(unconnected.sources[id].needsAttention).toBe(false)
+    }
+    expect(projectSourceGate('search-console', unconnected, baseContext())).toMatchObject({
+      _tag: 'Closed',
+      screen: {
+        action: {
+          _tag: 'Link',
+          label: 'Connect Google',
+          to: expect.stringContaining('scope=read'),
+        },
+      },
+    })
 
     const refused = projectSiteSourceHealth({
       site: { ...BASE_SITE, gscdumpSiteId: null, syncStatus: 'refused' },
@@ -204,6 +217,10 @@ describe('projectSiteSourceHealth across all 6 Sources', () => {
     expect(held.sources['search-console'].view).toEqual({ _tag: 'paused', by: 'size_limit' })
     expect(held.sources.indexing.view).toEqual({ _tag: 'paused', by: 'size_limit' })
     expect(held.sources.sitemaps.view).toEqual({ _tag: 'paused', by: 'size_limit' })
+    // Independent Sources do not inherit Search Console holds when unread.
+    expect(held.sources.bing.view).toEqual({ _tag: 'unknown', why: 'not_read' })
+    expect(held.sources.indexnow.view).toEqual({ _tag: 'unknown', why: 'not_read' })
+    expect(held.sources['google-indexing-api'].view).toEqual({ _tag: 'unknown', why: 'not_read' })
     const gate = projectSourceGate('indexing', held, baseContext())
     expect(gate).toMatchObject({
       _tag: 'Closed',
@@ -213,6 +230,60 @@ describe('projectSiteSourceHealth across all 6 Sources', () => {
         label: 'Held',
       },
     })
+  })
+
+  it('keeps Bing, IndexNow, and Google Indexing API independent of Search Console access faults and holds', () => {
+    const report = projectSiteSourceHealth({
+      site: BASE_SITE,
+      gscAccountConnected: true,
+      lifecycle: {
+        settled: true,
+        failed: false,
+        readAt: NOW,
+        permissionLost: true,
+        accessLoss: 'permission_lost',
+      },
+      bing: { enabled: true, status: 'loaded', stateTag: 'collecting', hasData: true, lastSuccessAt: '2026-12-28T00:00:00.000Z' },
+      indexNow: { status: 'loaded', connectionTag: 'connected', hasReceipts: true, latestReceiptAt: '2026-12-28T00:00:00.000Z' },
+      googleIndexingApi: { status: 'loaded', grantTag: 'active', hasReceipts: true },
+    }, NOW)
+
+    expect(report.sources['search-console'].view).toMatchObject({ _tag: 'sync_failed', region: 'access', cause: 'permission_lost' })
+    expect(report.sources.indexing.view).toMatchObject({ _tag: 'sync_failed', region: 'access', cause: 'permission_lost' })
+    expect(report.sources.bing.view).toMatchObject({ _tag: 'ready', notices: [] })
+    expect(report.sources.indexnow.view).toMatchObject({ _tag: 'ready', notices: [] })
+    expect(report.sources['google-indexing-api'].view).toMatchObject({ _tag: 'ready', data: 'live', notices: [] })
+
+    // Malformed timestamps in wire dataStates degrade safely without epoch 0 coercion.
+    const malformed = projectSiteSourceHealth({
+      site: BASE_SITE,
+      gscAccountConnected: true,
+      lifecycle: {
+        settled: true,
+        failed: false,
+        readAt: NOW,
+        dataStates: {
+          searchConsole: {
+            access: { _tag: 'linked' },
+            data: { _tag: 'none' },
+            work: { _tag: 'moving', step: 'running', since: 'not-a-date', waitMs: DAY },
+          },
+          indexing: {
+            access: { _tag: 'linked' },
+            data: {
+              _tag: 'held',
+              covers: { from: 'not-a-date', to: '2026-12-28' },
+              lastRowAt: '2026-12-28',
+              freshUntil: '2027-01-20T00:00:00.000Z',
+              complete: true,
+            },
+            work: { _tag: 'idle' },
+          },
+        },
+      },
+    }, NOW)
+    expect(malformed.sources['search-console'].view).toEqual({ _tag: 'unknown', why: 'newer_server' })
+    expect(malformed.sources.indexing.view).toMatchObject({ _tag: 'ready', covers: null })
   })
 
   it('prefers gscdump v9.5.0 dataStates over legacy fields and handles unknown newer-server tags', () => {
@@ -326,6 +397,37 @@ describe('projectSiteSourceHealth across all 6 Sources', () => {
     expect(report.sources.bing.view).toMatchObject({ _tag: 'sync_failed', region: 'access', cause: 'relink_required' })
     expect(report.sources.indexnow.view).toMatchObject({ _tag: 'ready', notices: ['broken'], access: { fault: 'key_rejected' } })
     expect(report.sources['google-indexing-api'].view).toMatchObject({ _tag: 'sync_failed', region: 'access', cause: 'reauth_required' })
+
+    expect(projectSourceGate('bing', report, baseContext())).toMatchObject({
+      _tag: 'Closed',
+      screen: {
+        kind: 'error',
+        title: 'Bing needs a new link',
+        action: { _tag: 'Link', label: 'Open Bing' },
+      },
+    })
+
+    const quotaReport = projectSiteSourceHealth({
+      site: BASE_SITE,
+      gscAccountConnected: true,
+      lifecycle: {
+        settled: true,
+        failed: false,
+        readAt: NOW,
+        indexingStatus: 'quota_reached',
+      },
+    }, NOW)
+    const quotaGate = projectSourceGate('indexing', quotaReport, baseContext())
+    expect(quotaGate).toMatchObject({
+      _tag: 'Closed',
+      screen: {
+        kind: 'neutral',
+        title: 'URL Inspection limit reached',
+      },
+    })
+    if (quotaGate._tag === 'Closed') {
+      expect(quotaGate.screen.line).not.toContain('Free allowance')
+    }
   })
 })
 
@@ -362,7 +464,7 @@ describe('site_moved classification and Source Health integration', () => {
     expect(classifySiteMove({
       crossHostSitemaps: { siteHost: 'example.com', targetHost: 'www.example.com' },
     })).toEqual({
-      _tag: 'canonical_redirect',
+      _tag: 'cross_host_sitemaps',
       from: 'example.com',
       to: 'www.example.com',
     })

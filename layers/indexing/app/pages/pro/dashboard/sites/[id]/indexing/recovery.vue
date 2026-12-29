@@ -6,6 +6,7 @@ import IndexingDormantPages from '#layers/indexing/app/internal/components/index
 import IndexingRejectionClusters from '#layers/indexing/app/internal/components/indexing/IndexingRejectionClusters.vue'
 import { REJECTION_ISSUE_TYPES } from '#layers/indexing/app/utils/indexing-rejection-clusters'
 import ProSiteSourceHealthBanner from '#layers/pro-gsc/app/components/pro/ProSiteSourceHealthBanner.vue'
+import { parseGscdumpError } from '#layers/pro-gsc/app/composables/_gscdump-error'
 import { periodToDateRange } from '#layers/pro-gsc/app/composables/useGscPeriod'
 import { useProGscdumpData, useProGscdumpIndexingDiagnostics, useProGscdumpIndexingUrls } from '#layers/pro-gsc/app/composables/useProGscdump'
 
@@ -116,6 +117,21 @@ const trafficInput = computed<BreakdownInput>(() => ({
 }))
 const pageTraffic = useProGscdumpData(trafficSiteId, trafficInput)
 
+// Only treat an empty or complete page-traffic response as full-window evidence
+// when Search Console history covers the requested window and is not mid-sync.
+const hasVerifiedTrafficCoverage = computed(() => {
+  const gsc = gscData?.value
+  if (!gsc)
+    return false
+  if (gsc.syncStatus === 'pending' || gsc.syncStatus === 'syncing')
+    return false
+  if (gsc.isComplete)
+    return true
+  return typeof gsc.oldestDate === 'string'
+    && gsc.oldestDate.length >= 10
+    && gsc.oldestDate.slice(0, 10) <= trafficRange.value.start
+})
+
 const trafficEvidence = computed<TrafficJoinEvidence>(() => {
   const result = pageTraffic.data.value
   if (!result || pageTraffic.error.value)
@@ -128,6 +144,11 @@ const trafficEvidence = computed<TrafficJoinEvidence>(() => {
       impressions: Number(row.impressions ?? 0),
     }))
   const totalPages = typeof result.totalCount === 'number' ? result.totalCount : null
+  if (!hasVerifiedTrafficCoverage.value) {
+    return rows.length > 0
+      ? { _tag: 'partial', rows, totalPages, windowDays: trafficWindow.value.days }
+      : { _tag: 'unavailable' }
+  }
   const truncated = totalPages !== null
     ? totalPages > rows.length
     : rows.length >= TRAFFIC_ROW_LIMIT
@@ -153,16 +174,23 @@ const indexedReadSiteId = computed(() =>
 )
 const indexedUrlsRead = useProGscdumpIndexingUrls(indexedReadSiteId, { limit: 200, status: 'indexed' })
 
+const trafficCoverageIncomplete = computed(() => {
+  if (!pageTraffic.error.value)
+    return false
+  const parsed = parseGscdumpError(pageTraffic.error.value)
+  return parsed.code === 'PROVISIONING' && parsed.reason === 'coverage-incomplete'
+})
+
 const dormantLoading = computed(() =>
   Boolean(indexedReadSiteId.value)
   && (
     (!indexedUrlsRead.data.value && !indexedUrlsRead.error.value && (indexedUrlsRead.status.value === 'idle' || indexedUrlsRead.status.value === 'pending'))
-    || (!pageTraffic.data.value && !pageTraffic.error.value && pageTraffic.pending.value)
+    || (!pageTraffic.data.value && !pageTraffic.error.value && (pageTraffic.pending.value || pageTraffic.status?.value === 'idle' || pageTraffic.status?.value === 'pending'))
   ),
 )
 const dormantFailed = computed(() =>
   Boolean(indexedUrlsRead.error.value && !indexedUrlsRead.data.value)
-  || Boolean(pageTraffic.error.value && !pageTraffic.data.value),
+  || Boolean(pageTraffic.error.value && !pageTraffic.data.value && !trafficCoverageIncomplete.value),
 )
 function refreshDormant() {
   return Promise.all([indexedUrlsRead.refresh(), pageTraffic.refresh()])
@@ -207,6 +235,9 @@ function bucketTo(issueType: string): string {
       >
         <ConnectSearchConsoleButton />
       </UiEmptyState>
+
+      <!-- Held Sites render the neutral Held gate above and skip engine reads. -->
+      <template v-else-if="hold" />
 
       <UiAlert
         v-else-if="diagnosticsError && !hasEvidence"

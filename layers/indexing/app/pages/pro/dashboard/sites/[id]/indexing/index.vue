@@ -740,6 +740,7 @@ const overviewErrorAction = computed(() => overviewErrorView.value?.actionLabel 
         :site-id="siteId"
         :site="site"
         :gscdump-site-id="gscdumpSiteId ?? null"
+        :gsc-account-connected="Boolean(gscdumpSiteId || isAwaitingLink || isRefused || !isNotConnected)"
         :gsc-data="gscData"
         :gsc-status-error="Boolean(gscStatusError)"
         :is-lifecycle-settled="Boolean(isLifecycleSettled)"

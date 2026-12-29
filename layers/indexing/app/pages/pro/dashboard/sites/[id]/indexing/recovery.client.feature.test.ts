@@ -6,8 +6,11 @@ import RecoveryPage from './recovery.vue'
 const diagnostics = ref({ summary: { totalUrls: 0, indexed: 0, indexedPercent: 0 }, issues: [] as { type: string, count: number }[], meta: { inspectedCount: 0 } })
 const status = ref('success')
 const error = ref(null)
+const hold = ref<string | null>(null)
+const gscData = ref<{ isComplete?: boolean, syncStatus?: string, oldestDate?: string } | null>(null)
 const indexedUrls = ref({ urls: [] as Record<string, unknown>[], pagination: { total: 0, hasMore: false } })
 const trafficData = ref<{ rows: Record<string, unknown>[], totalCount: number } | null>({ rows: [], totalCount: 0 })
+const trafficError = ref<unknown>(null)
 
 vi.mock('#layers/indexing/app/internal/components/indexing/IndexingRejectionClusters.vue', () => ({ default: defineComponent({ render: () => h('div') }) }))
 vi.mock('#layers/pro-gsc/app/components/pro/ProSiteSourceHealthBanner.vue', () => ({ default: defineComponent({ render: () => null }) }))
@@ -19,7 +22,7 @@ vi.mock('#layers/pro-gsc/app/composables/useProGscdump', () => ({
     error: ref(null),
     refresh: vi.fn(),
   }),
-  useProGscdumpData: () => ({ data: trafficData, pending: ref(false), error: ref(null), refresh: vi.fn() }),
+  useProGscdumpData: () => ({ data: trafficData, pending: ref(false), status: ref('success'), error: trafficError, refresh: vi.fn() }),
 }))
 vi.mock('#components', () => ({
   NuxtLink: defineComponent({ props: ['to'], setup: (props, { slots }) => () => h('a', { href: props.to }, slots.default?.()) }),
@@ -31,7 +34,7 @@ vi.mock('#components', () => ({
 }))
 Object.assign(globalThis, {
   definePageMeta: () => {},
-  useSite: () => ({ siteId: ref('s_app'), site: ref({ id: 's_app', gscdumpSiteId: 's_engine' }), gscdumpSiteId: ref('s_engine'), hold: ref(null), gscData: ref(null), gscStatusError: ref(false), isLifecycleSettled: ref(true), refreshGscStatus: vi.fn() }),
+  useSite: () => ({ siteId: ref('s_app'), site: ref({ id: 's_app', gscdumpSiteId: 's_engine' }), gscdumpSiteId: ref('s_engine'), hold, gscData, gscStatusError: ref(false), isLifecycleSettled: ref(true), refreshGscStatus: vi.fn() }),
 })
 const apps: ReturnType<typeof createApp>[] = []
 function mount() {
@@ -74,6 +77,9 @@ afterEach(() => {
   diagnostics.value = { summary: { totalUrls: 0, indexed: 0, indexedPercent: 0 }, issues: [], meta: { inspectedCount: 0 } }
   indexedUrls.value = { urls: [], pagination: { total: 0, hasMore: false } }
   trafficData.value = { rows: [], totalCount: 0 }
+  trafficError.value = null
+  hold.value = null
+  gscData.value = null
   status.value = 'success'
 })
 describe('recovery evidence', () => {
@@ -82,13 +88,21 @@ describe('recovery evidence', () => {
     expect(host.textContent).toContain('No URL Inspection results yet')
     expect(host.textContent).not.toContain('Google is not refusing pages')
   })
+  it('short-circuits Held Sites without rendering an endless loading skeleton', () => {
+    hold.value = 'size_limit'
+    status.value = 'idle'
+    const host = mount()
+    expect(host.textContent).not.toContain('loading')
+    expect(host.textContent).not.toContain('No URL Inspection results yet')
+  })
   it('limits the empty diagnosis to the inspected URLs', async () => {
     const host = mount()
     diagnostics.value = { summary: { totalUrls: 2, indexed: 2, indexedPercent: 100 }, issues: [], meta: { inspectedCount: 2 } }
     await nextTick()
     expect(host.textContent).toContain('No refusal reasons in the inspected URLs')
   })
-  it('renders Dormant pages for indexed URLs with zero clicks and impressions', async () => {
+  it('renders Dormant pages for indexed URLs with zero clicks and impressions when traffic coverage is verified', async () => {
+    gscData.value = { isComplete: true, syncStatus: 'synced', oldestDate: '2026-01-01' }
     diagnostics.value = { summary: { totalUrls: 3, indexed: 3, indexedPercent: 100 }, issues: [], meta: { inspectedCount: 3 } }
     indexedUrls.value = {
       urls: [
@@ -105,5 +119,34 @@ describe('recovery evidence', () => {
     expect(host.textContent).toContain('2 of 2 checked indexed pages had zero clicks and zero impressions.')
     expect(host.textContent).toContain('/old/a')
     expect(host.textContent).toContain('/old/b')
+  })
+  it('does not mark pages dormant when Search Console history does not cover the 90-day window', async () => {
+    gscData.value = { isComplete: false, syncStatus: 'synced', oldestDate: '2026-12-20' }
+    diagnostics.value = { summary: { totalUrls: 2, indexed: 2, indexedPercent: 100 }, issues: [], meta: { inspectedCount: 2 } }
+    indexedUrls.value = {
+      urls: [
+        { url: 'https://example.com/old/a', verdict: 'PASS', lastCrawlTime: '2026-09-01T00:00:00.000Z' },
+      ],
+      pagination: { total: 1, hasMore: false },
+    }
+    trafficData.value = { rows: [], totalCount: 0 }
+    const host = mount()
+    await nextTick()
+    expect(host.textContent).toContain('Search Console page traffic is not available for this window yet.')
+    expect(host.textContent).not.toContain('had zero clicks and zero impressions.')
+  })
+  it('treats coverage-incomplete provisioning errors as unavailable rather than a retry error', async () => {
+    gscData.value = { isComplete: false, syncStatus: 'syncing', oldestDate: '2026-12-25' }
+    diagnostics.value = { summary: { totalUrls: 2, indexed: 2, indexedPercent: 100 }, issues: [], meta: { inspectedCount: 2 } }
+    indexedUrls.value = {
+      urls: [{ url: 'https://example.com/old/a', verdict: 'PASS', lastCrawlTime: '2026-09-01T00:00:00.000Z' }],
+      pagination: { total: 1, hasMore: false },
+    }
+    trafficData.value = null
+    trafficError.value = { code: 'PROVISIONING', reason: 'coverage-incomplete', message: 'Still syncing', retry: false }
+    const host = mount()
+    await nextTick()
+    expect(host.textContent).not.toContain('Dormant pages could not load')
+    expect(host.textContent).toContain('Search Console page traffic is not available for this window yet.')
   })
 })

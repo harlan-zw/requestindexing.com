@@ -42,6 +42,7 @@ const unclustered = computed(() => report.value.rejectedTotal - report.value.clu
 // refused set. A partial read must never pass for the whole count.
 const partial = computed(() => report.value.rejectedTotal > 0 && report.value.rejectedTotal < refusedTotal)
 const hasPrunableCluster = computed(() => report.value.clusters.some(cluster => cluster.prunable))
+const hasPrunableUnclustered = computed(() => report.value.unclusteredUrls.some(item => item.prunable))
 
 function clusterTo(pathPattern: string): string {
   // The URLs page searches on a substring, so send the prefix without the wildcard.
@@ -142,6 +143,12 @@ function trafficSummary(cluster: { clicks?: number | null, impressions?: number 
           </NuxtLink>
         </li>
       </ul>
+      <p v-if="hasPrunableUnclustered && report.trafficWindowDays" class="mt-2.5 text-mini text-dimmed" data-testid="rejection-cluster-prune-note">
+        A URL tagged <span class="font-medium text-muted">prune</span> had zero Search Console clicks and impressions over the last {{ report.trafficWindowDays }} days. Review pages before you remove or consolidate them.
+      </p>
+      <p v-else-if="report.trafficState === 'partial'" class="mt-2.5 text-mini text-dimmed">
+        Search Console traffic covers the top ranked pages in this window. Zero-traffic prune tags are hidden because not every ranked page fit in one read.
+      </p>
       <p v-if="report.rejectedTotal > report.unclusteredUrls.length" class="mt-2 text-mini text-dimmed">
         Showing {{ report.unclusteredUrls.length.toLocaleString() }} of {{ report.rejectedTotal.toLocaleString() }} refused URLs on single routes.
       </p>

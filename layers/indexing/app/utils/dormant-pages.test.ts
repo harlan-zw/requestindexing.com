@@ -154,4 +154,19 @@ describe('classifyDormantPages', () => {
       traffic: { _tag: 'complete', windowDays: 90, totalPages: 0, rows: [] },
     })).toEqual({ _tag: 'unavailable', reason: 'no_indexed_urls' })
   })
+
+  it('reports zero judged pages when only the homepage is indexed', () => {
+    const report = classifyDormantPages({
+      indexedUrls: [{ url: 'https://example.com/', verdict: 'PASS', lastCrawlTime: '2026-12-20T00:00:00.000Z' }],
+      window: WINDOW,
+      traffic: { _tag: 'complete', windowDays: 90, totalPages: 0, rows: [] },
+    })
+    expect(report).toMatchObject({
+      _tag: 'ready',
+      totalDormant: 0,
+      totalJudged: 0,
+      homepageExcludedCount: 1,
+      rows: [],
+    })
+  })
 })
