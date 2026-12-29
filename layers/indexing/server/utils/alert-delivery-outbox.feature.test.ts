@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
+import type { EmailChannelPayload, SlackChannelPayload } from '#layers/pro-saas/server/utils/notifications/channels'
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { d1Database, migratedSqlite, seedSite, seedUser } from '~~/tests/utils/pro-database'
@@ -62,9 +63,9 @@ describe('alert delivery outbox, incident claims, and digest sharing', () => {
     }, { now: t0 })
 
     let failEmail = true
-    const flakyEmail = vi.fn(async () => {
+    const flakyEmail = vi.fn(async (_payload: EmailChannelPayload) => {
       if (failEmail)
-        throw new ChannelError({ code: 'http-5xx', message: 'Upstream 503', terminal: false, status: 503 })
+        throw new ChannelError({ kind: 'retryable', code: 'http-5xx', message: 'Upstream 503' })
       return { externalId: 'email-ok-2' }
     })
 
@@ -78,6 +79,27 @@ describe('alert delivery outbox, incident claims, and digest sharing', () => {
     })
     expect(firstSweep).toMatchObject({ cancelled: 0, dispatched: 0, failed: 1 })
     const callsAfterFirstSweep = flakyEmail.mock.calls.length
+
+    // Even if alert evaluation re-runs while the incident is `failed` and the outbox
+    // row is `pending` (rotating `claimToken`), `stageAlertDelivery` re-attaches the
+    // new token so the next sweep retries instead of cancelling the pending row.
+    const tReeval = new Date(t0.getTime() + 5 * 60 * 1000)
+    const reclaimed = await claimAlertIncident(db, { alertId: 'rule-retry-1', eventKey: 'ev-retry', siteId: 'site-a' }, { now: tReeval })
+    expect(reclaimed).not.toBeNull()
+    expect(reclaimed!.episodeId).toBe(claim!.episodeId)
+    expect(reclaimed!.claimToken).not.toBe(claim!.claimToken)
+    await stageAlertDelivery(db, {
+      deliveryPhase: 'live',
+      presetId: 'indexed-pages-drop',
+      sourceEventKey: 'ev-retry',
+      claim: reclaimed!,
+      teamId: 1,
+      siteId: 'site-a',
+      label: 'Coverage drop retry',
+      reason: 'Indexed URLs dropped 25%.',
+      siteUrl: 'alpha.example.com',
+      link: 'https://requestindexing.com/pro/dashboard/sites/s_site-a/indexing',
+    }, { now: tReeval })
 
     // Second sweep after retry backoff must retry (not cancel!) and succeed.
     failEmail = false
@@ -176,8 +198,8 @@ describe('alert delivery outbox, incident claims, and digest sharing', () => {
       link: 'https://requestindexing.com/pro/dashboard/sites/s_site-b/indexing',
     }, { now: t0 })
 
-    const emailAdapter = vi.fn(async () => ({ externalId: 'email-combined-1' }))
-    const slackAdapter = vi.fn(async () => ({ externalId: 'slack-1' }))
+    const emailAdapter = vi.fn(async (_payload: EmailChannelPayload) => ({ externalId: 'email-combined-1' }))
+    const slackAdapter = vi.fn(async (_payload: SlackChannelPayload) => ({ externalId: 'slack-1' }))
 
     const firstSweep = await dispatchPendingAlertOutbox({
       db,

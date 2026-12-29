@@ -105,6 +105,43 @@ export async function stageAlertDelivery(
     return inserted
   }
 
+  // Re-attach a fresh incident claim to an already-pending (or expired dispatching)
+  // retry row while preserving any completed real-time leg.
+  const [reattached] = await db.update(alertDeliveryOutbox)
+    .set({
+      incidentClaimToken: input.claim.claimToken,
+      payload,
+      state: 'pending',
+      dispatchToken: null,
+      dispatchExpiresAt: null,
+      lastError: null,
+      updatedAt: now,
+    })
+    .where(and(
+      eq(alertDeliveryOutbox.alertId, input.claim.alertId),
+      eq(alertDeliveryOutbox.episodeId, input.claim.episodeId),
+      or(
+        eq(alertDeliveryOutbox.state, 'pending'),
+        and(
+          eq(alertDeliveryOutbox.state, 'dispatching'),
+          or(isNull(alertDeliveryOutbox.dispatchExpiresAt), lte(alertDeliveryOutbox.dispatchExpiresAt, now)),
+        ),
+      ),
+    ))
+    .returning()
+  if (reattached) {
+    await db.update(alertIncidents)
+      .set({ state: 'queued', claimExpiresAt: null, updatedAt: now })
+      .where(and(
+        eq(alertIncidents.alertId, input.claim.alertId),
+        eq(alertIncidents.eventKey, input.claim.eventKey),
+        eq(alertIncidents.episodeId, input.claim.episodeId),
+        eq(alertIncidents.claimToken, input.claim.claimToken),
+        eq(alertIncidents.state, 'claimed'),
+      ))
+    return reattached
+  }
+
   // Re-stage a previously dispatched/cancelled row under a fresh incident claim.
   const [restaged] = await db.update(alertDeliveryOutbox)
     .set({

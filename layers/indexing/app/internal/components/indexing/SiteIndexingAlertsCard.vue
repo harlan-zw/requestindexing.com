@@ -139,6 +139,7 @@ async function shareReport() {
         </UiButton>
 
         <UiButton
+          v-if="canManage || alertsData?.canEdit"
           purpose="secondary"
           size="xs"
           icon="share"

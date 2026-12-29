@@ -1,5 +1,6 @@
-import type { GscdumpIndexingTrendPoint } from '@gscdump/contracts'
+import type { GscdumpV1OperationResponse } from '@gscdump/sdk/v1'
 import type { DatabaseSync } from 'node:sqlite'
+import type { EmailChannelPayload } from '#layers/pro-saas/server/utils/notifications/channels'
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { d1Database, migratedSqlite, seedSite, seedUser } from '~~/tests/utils/pro-database'
@@ -12,7 +13,9 @@ import { enableSiteMonthlySummary } from './site-monthly-summary'
 
 const SECRET = '0123456789abcdef0123456789abcdef'
 
-function makeTrendPoint(date: string, indexedCount: number, totalUrls: number): GscdumpIndexingTrendPoint {
+type GscdumpIndexingTrendPointV1 = GscdumpV1OperationResponse<'partner.sites.indexing.get'>['data']['trend'][number]
+
+function makeTrendPoint(date: string, indexedCount: number, totalUrls: number): GscdumpIndexingTrendPointV1 {
   return {
     date,
     totalUrls,
@@ -330,9 +333,9 @@ describe('evaluateEnabledIndexingAlerts, gscdump contract readers, monthly summa
     }, { now: () => tDec28 })
 
     let failEmail = true
-    const emailAdapter = vi.fn(async () => {
+    const emailAdapter = vi.fn(async (_payload: EmailChannelPayload) => {
       if (failEmail)
-        throw new ChannelError({ code: 'http-5xx', message: 'Transient 503', terminal: false, status: 503 })
+        throw new ChannelError({ kind: 'retryable', code: 'http-5xx', message: 'Transient 503' })
       return { externalId: 'monthly-email-ok' }
     })
 

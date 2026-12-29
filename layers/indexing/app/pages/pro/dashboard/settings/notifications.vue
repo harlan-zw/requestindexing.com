@@ -505,6 +505,7 @@ async function generateShareableReport() {
             Generate a read-only indexing summary link to share with a teammate or client.
           </p>
           <UiButton
+            v-if="canEdit"
             purpose="secondary"
             size="xs"
             icon="share"

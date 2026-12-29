@@ -8,7 +8,7 @@ import { createGscdumpDigestSnapshotReader } from '../../../utils/build-indexing
 import { createShareableIndexingDigest } from '../../../utils/deliver-indexing-digest'
 
 export default defineProApiHandler(
-  { team: { ability: 'read-data' }, body: createShareDigestSchema },
+  { team: { ability: 'write-data' }, body: createShareDigestSchema },
   async ({ event, db, caller, team, body }) => {
     let resolvedSiteId: string | null = null
     if (body.siteId) {

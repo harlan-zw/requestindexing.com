@@ -8,6 +8,7 @@ import { reportShareCopy } from '../../../../shared/report-share-copy'
 definePageMeta({ layout: false })
 
 const route = useRoute()
+const requestFetch = useRequestFetch()
 const digestId = computed(() => String(route.params.id ?? ''))
 const token = computed(() => typeof route.query.token === 'string' ? route.query.token : undefined)
 
@@ -16,7 +17,7 @@ const { data, status, error } = await useAsyncData<PublicDigestResponse | null>(
   async () => {
     if (!digestId.value)
       return null
-    return await $fetch<PublicDigestResponse>(`/api/pro/digests/${encodeURIComponent(digestId.value)}`, {
+    return await requestFetch<PublicDigestResponse>(`/api/pro/digests/${encodeURIComponent(digestId.value)}`, {
       query: token.value ? { token: token.value } : undefined,
     }).catch(() => null)
   },
