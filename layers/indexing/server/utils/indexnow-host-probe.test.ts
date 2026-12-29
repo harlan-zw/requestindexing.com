@@ -37,6 +37,48 @@ describe('probeIndexNowHostHints', () => {
     })
   })
 
+  it('detects Shopify on custom domains via authoritative response headers only', async () => {
+    const shopIdFetch = vi.fn(async () => htmlResponse('<html></html>', { 'x-shopid': '12345678' }))
+    expect(await probeIndexNowHostHints('studio-example.com', { fetch: shopIdFetch })).toEqual({
+      _tag: 'unsupported',
+      platform: 'shopify',
+    })
+
+    const stageFetch = vi.fn(async () => htmlResponse('<html></html>', { 'X-Shopify-Stage': 'production' }))
+    expect(await probeIndexNowHostHints('studio-example.com', { fetch: stageFetch })).toEqual({
+      _tag: 'unsupported',
+      platform: 'shopify',
+    })
+  })
+
+  it('detects Squarespace on custom domains via authoritative runtime context or generator meta', async () => {
+    const contextFetch = vi.fn(async () => htmlResponse('<head><script>Static.SQUARESPACE_CONTEXT = {"websiteId":"abc"};</script></head>'))
+    expect(await probeIndexNowHostHints('studio-example.com', { fetch: contextFetch })).toEqual({
+      _tag: 'unsupported',
+      platform: 'squarespace',
+    })
+
+    const metaFetch = vi.fn(async () => htmlResponse('<head><meta name="generator" content="Squarespace 7.1"></head>'))
+    expect(await probeIndexNowHostHints('studio-example.com', { fetch: metaFetch })).toEqual({
+      _tag: 'unsupported',
+      platform: 'squarespace',
+    })
+
+    const reversedMetaFetch = vi.fn(async () => htmlResponse('<head><meta content="Squarespace" name="generator" /></head>'))
+    expect(await probeIndexNowHostHints('studio-example.com', { fetch: reversedMetaFetch })).toEqual({
+      _tag: 'unsupported',
+      platform: 'squarespace',
+    })
+  })
+
+  it('does not falsely match bare HTML prose mentioning Shopify or Squarespace', async () => {
+    const shopifyProseFetch = vi.fn(async () => htmlResponse('<html><head><title>Shopify Migration Guide</title></head><body><p>We compared Shopify and Shopify Plus before launching our custom store.</p></body></html>'))
+    expect(await probeIndexNowHostHints('studio-example.com', { fetch: shopifyProseFetch })).toBeNull()
+
+    const squarespaceProseFetch = vi.fn(async () => htmlResponse('<html><head><meta name="generator" content="Migrated from Squarespace"><title>Squarespace Review</title></head><body><p>How we moved from Squarespace to a static site.</p></body></html>'))
+    expect(await probeIndexNowHostHints('studio-example.com', { fetch: squarespaceProseFetch })).toBeNull()
+  })
+
   it.each([
     ['aioseo', '<!-- All in One SEO 4.7.1 - aioseo.com --><link rel="stylesheet" href="/wp-content/themes/demo/style.css">'],
     ['rank-math', '<!-- Search Engine Optimization by Rank Math - https://rankmath.com/ --><script type="application/ld+json" class="rank-math-schema"></script>'],

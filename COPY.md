@@ -250,6 +250,8 @@ Engine contracts own IndexNow and Submission Receipt terms.
 | Automatic sending description | Send new and changed sitemap URLs to IndexNow after each sitemap update. Only changes found after it turns on are sent. |
 | Automatic sending off | Automatic sending is off. |
 | Automatic sending, waiting for the key | Automatic sending is on. It starts after your key is verified. |
+| Automatic sending, paused after verification failure | Automatic sending is paused until your key file passes verification again. |
+| Automatic sending, paused after blocked verification | Automatic sending is paused until your key file passes verification again. Check firewall or WAF rules that may be blocking the key file, then verify again. |
 | Automatic sending, no check yet | Automatic sending is on. No sitemap update has been checked yet. |
 | Automatic sending, last check | Last check {date}: {changed} changed URLs found, {sent} sent. |
 | Automatic sending, daily limit | Some changed URLs were not sent, because this Site reached its daily limit for automatic sending. They do not wait for the next check. |
@@ -270,7 +272,7 @@ The page asks for the platform first:
 - It opens on WordPress when the host probe finds WordPress: a generator tag, theme or core assets, or a known SEO plugin. When the homepage refuses the probe, WordPress sitemaps also open it: `wp-sitemap.xml`, a sitemap under `/wp-content/`, or the `post-sitemap.xml` and `page-sitemap.xml` pair.
 - It opens on Lovable / Bolt / v0 for a chat builder hostname, and on Coding agent for every other host. A platform the reader chooses wins over the host probe.
 - A found SEO plugin adds its own note above the platforms. WordPress with no known plugin adds no note, because the WordPress steps say what to install.
-- Blogger, Canva, Wix, and WordPress.com hosts cannot serve a root key file. They keep their own notice and get no platform choice.
+- Blogger, Canva, Shopify, Squarespace, Wix, and WordPress.com hosts cannot serve a root key file. They keep their own notice and get no platform choice.
 
 IndexNow reason codes use the corrective-action strings in the IndexNow page.
 Each string names the failed step and the next action.

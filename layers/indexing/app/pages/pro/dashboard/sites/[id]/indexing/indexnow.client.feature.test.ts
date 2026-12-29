@@ -703,6 +703,48 @@ describe('indexNow page', () => {
     expect(wixCustomHost.textContent).toContain('Save key')
   })
 
+  it('warns upfront and hides key generation for Squarespace and Shopify subdomains', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'site-example.squarespace.com' }
+    const squarespaceHost = mount()
+    await nextTick()
+    expect(squarespaceHost.querySelector('[data-testid="indexnow-unsupported-host"]')?.textContent).toContain('Squarespace')
+    expect(squarespaceHost.querySelector('[data-testid="indexnow-agent-prompt"]')).toBeNull()
+    expect(squarespaceHost.textContent).not.toContain('Download key file')
+    expect(squarespaceHost.textContent).not.toContain('Save key')
+    expect(squarespaceHost.textContent).not.toContain('Submit URLs')
+    expect(squarespaceHost.textContent).toContain('Bing Webmaster Tools')
+
+    apps.pop()!.unmount()
+    document.body.innerHTML = ''
+    connectionData.value = { _tag: 'disconnected', host: 'shop-example.myshopify.com' }
+    const shopifyHost = mount()
+    await nextTick()
+    expect(shopifyHost.querySelector('[data-testid="indexnow-unsupported-host"]')?.textContent).toContain('Shopify')
+    expect(shopifyHost.querySelector('[data-testid="indexnow-agent-prompt"]')).toBeNull()
+    expect(shopifyHost.textContent).not.toContain('Download key file')
+    expect(shopifyHost.textContent).not.toContain('Save key')
+    expect(shopifyHost.textContent).not.toContain('Submit URLs')
+    expect(shopifyHost.textContent).toContain('Bing Webmaster Tools')
+  })
+
+  it('shows advisory custom-domain notices for Shopify and Squarespace while keeping setup accessible', async () => {
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.com' }
+    fixture.hostHint = { _tag: 'unsupported', platform: 'shopify' }
+    const shopifyCustomHost = mount()
+    await flush()
+    expect(shopifyCustomHost.querySelector('[data-testid="indexnow-unsupported-host"]')?.textContent).toContain('Shopify')
+    expect(shopifyCustomHost.textContent).toContain('Save key')
+
+    apps.pop()!.unmount()
+    document.body.innerHTML = ''
+    connectionData.value = { _tag: 'disconnected', host: 'studio-example.com' }
+    fixture.hostHint = { _tag: 'unsupported', platform: 'squarespace' }
+    const squarespaceCustomHost = mount()
+    await flush()
+    expect(squarespaceCustomHost.querySelector('[data-testid="indexnow-unsupported-host"]')?.textContent).toContain('Squarespace')
+    expect(squarespaceCustomHost.textContent).toContain('Save key')
+  })
+
   it('defaults Lovable hosts to a one-paste chat-builder prompt without curl and offers it for any site', async () => {
     connectionData.value = { _tag: 'disconnected', host: 'demo-app.lovable.app' }
     const lovableHost = mount()
@@ -1449,6 +1491,25 @@ describe('indexNow page', () => {
       expect(fixture.update).toHaveBeenCalledWith({ params: { siteId: 's_engine' }, body: { automaticSending: 'on' } }, true)
       expect(automaticSwitch(host).checked).toBe(true)
       expect(host.querySelector('[data-testid="indexnow-turn-on-automatic-sending"]')).toBeNull()
+    })
+
+    it('warns that automatic sending is paused when key-file-blocked leaves automatic sending on', () => {
+      connectionData.value = {
+        _tag: 'verification-required',
+        host: 'studio-example.com',
+        keyLocation: 'https://studio-example.com/abc12345.txt',
+        reason: 'key-file-blocked',
+        diagnostic: { httpStatus: 403, redirectTo: null, contentType: 'text/html' },
+        automaticSending: { _tag: 'on', since: '2026-12-01T12:00:00.000Z', lastCheck: null },
+      }
+      const host = mount()
+      const pausedAlert = host.querySelector('[data-testid="indexnow-automatic-sending-paused"]')
+      expect(pausedAlert).not.toBeNull()
+      expect(pausedAlert?.textContent).toContain('Automatic sending is paused')
+      expect(pausedAlert?.textContent).toContain('passes verification again')
+      expect(pausedAlert?.textContent).toMatch(/firewall|WAF/i)
+      expect(host.textContent).not.toContain('Automatic sending is on.')
+      expect(host.querySelector('[data-testid="indexnow-flow-preview"]')?.textContent).toContain('Automatic sending is paused')
     })
   })
 })

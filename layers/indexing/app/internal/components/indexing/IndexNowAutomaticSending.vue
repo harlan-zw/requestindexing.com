@@ -85,9 +85,19 @@ async function change(value: boolean) {
     <p v-if="!isOn && preventTurnOn && preventTurnOnReason" class="text-sm text-warning">
       {{ preventTurnOnReason }}
     </p>
-    <p v-for="line in lines" :key="line" class="text-base text-muted">
-      {{ line }}
-    </p>
+    <UiAlert
+      v-if="view._tag === 'paused-verification-failed'"
+      status="warning"
+      icon="caution"
+      title="Automatic sending is paused"
+      :description="lines[0]"
+      data-testid="indexnow-automatic-sending-paused"
+    />
+    <template v-else>
+      <p v-for="line in lines" :key="line" class="text-base text-muted">
+        {{ line }}
+      </p>
+    </template>
     <div v-if="showTurnOnAction">
       <UiButton
         purpose="cta"

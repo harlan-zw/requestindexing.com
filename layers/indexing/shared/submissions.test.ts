@@ -236,6 +236,24 @@ describe('automatic sending', () => {
     expect(describeAutomaticSending(viewAutomaticSending(pending(on)))).toEqual(['Automatic sending is on. It starts after your key is verified.'])
   })
 
+  it('warns that automatic sending is paused with firewall guidance when verification is blocked', () => {
+    const blocked = { _tag: 'verification-required', host: 'studio-example.com', keyLocation: 'https://studio-example.com/k.txt', reason: 'key-file-blocked', automaticSending: on } as IndexNowConnectionV1
+    const view = viewAutomaticSending(blocked)
+    expect(view).toEqual({ _tag: 'paused-verification-failed', reason: 'key-file-blocked' })
+    expect(describeAutomaticSending(view)).toEqual([
+      'Automatic sending is paused until your key file passes verification again. Check firewall or WAF rules that may be blocking the key file, then verify again.',
+    ])
+  })
+
+  it('warns that automatic sending is paused when verification fails for another reason', () => {
+    const missing = { _tag: 'verification-required', host: 'studio-example.com', keyLocation: 'https://studio-example.com/k.txt', reason: 'key-file-not-found', automaticSending: on } as IndexNowConnectionV1
+    const view = viewAutomaticSending(missing)
+    expect(view).toEqual({ _tag: 'paused-verification-failed', reason: 'key-file-not-found' })
+    expect(describeAutomaticSending(view)).toEqual([
+      'Automatic sending is paused until your key file passes verification again.',
+    ])
+  })
+
   it('asks for a key before the switch exists', () => {
     expect(describeAutomaticSending(viewAutomaticSending({ _tag: 'disconnected', host: 'a.test' }))).toEqual(['Save your IndexNow key before you turn on automatic sending.'])
   })
