@@ -84,6 +84,8 @@ provideIndexingSource(source)
 const ejectTarget = computed<GscdumpEjectTarget | null>(() => {
   if (!gscdumpSiteId.value)
     return null
+  if (tableQuery.value.issue || tableQuery.value.facet || tableQuery.value.cohort)
+    return null
   return {
     kind: 'indexing-urls',
     siteId: gscdumpSiteId.value,

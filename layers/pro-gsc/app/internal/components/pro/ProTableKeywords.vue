@@ -216,15 +216,39 @@ useSheetQueue({
   },
 })
 
-const ejectTarget = computed(() => gscdumpSiteId
-  ? {
-      kind: 'search-console-queries' as const,
+const ejectTarget = computed(() => {
+  if (!gscdumpSiteId)
+    return null
+  // Omit handoff when active filters cannot be faithfully expressed in the CLI/MCP target.
+  if (
+    (filter.value && filter.value !== 'default')
+    || gscFilters.country?.value
+    || gscFilters.device?.value
+    || gscFilters.brand?.value
+    || gscFilters.questions?.value
+    || gscFilters.googleSlice?.value
+  ) {
+    return null
+  }
+  if (pageFilter) {
+    if (q.value)
+      return null
+    return {
+      kind: 'page-details' as const,
       siteId: gscdumpSiteId,
+      url: pageFilter,
       startDate: dateRange.value.start,
       endDate: dateRange.value.end,
-      search: q.value || undefined,
     }
-  : null)
+  }
+  return {
+    kind: 'search-console-queries' as const,
+    siteId: gscdumpSiteId,
+    startDate: dateRange.value.start,
+    endDate: dateRange.value.end,
+    search: q.value || undefined,
+  }
+})
 
 const columns = computed<UiTableColumn<KeywordTableRow>[]>(() => {
   const allCols: UiTableColumn<KeywordTableRow>[] = [

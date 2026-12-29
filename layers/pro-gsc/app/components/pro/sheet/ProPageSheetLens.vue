@@ -70,7 +70,7 @@ const indexingSite = computed<IndexingSite | null>(() => siteId.value
 // 1. Saved Google URL Inspection verdict & coverage details
 const inspectionParams = computed(() => ({
   search: pageUrl.value,
-  limit: 25,
+  limit: 500,
   offset: 0,
 }))
 const {
@@ -373,7 +373,7 @@ async function saveTrackingNote() {
         issueType: currentRecord.value?.issueType ?? activeIssueType.value,
         investigated: true,
         status: draftStatus.value,
-        note: draftNote.value.trim() || undefined,
+        note: draftNote.value.trim(),
       },
     })
     await refreshInvestigations()

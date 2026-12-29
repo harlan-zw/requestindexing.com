@@ -159,15 +159,31 @@ useSheetQueue({
   },
 })
 
-const ejectTarget = computed(() => gscdumpSiteId
-  ? {
-      kind: 'search-console-pages' as const,
+const ejectTarget = computed(() => {
+  if (!gscdumpSiteId)
+    return null
+  // Omit handoff when active filters cannot be faithfully expressed in the CLI/MCP target.
+  if ((filter.value && filter.value !== 'default') || gscFilters.country?.value || gscFilters.device?.value || gscFilters.googleSlice?.value)
+    return null
+  if (keywordFilter) {
+    if (q.value)
+      return null
+    return {
+      kind: 'query-details' as const,
       siteId: gscdumpSiteId,
+      query: keywordFilter,
       startDate: dateRange.value.start,
       endDate: dateRange.value.end,
-      search: q.value || undefined,
     }
-  : null)
+  }
+  return {
+    kind: 'search-console-pages' as const,
+    siteId: gscdumpSiteId,
+    startDate: dateRange.value.start,
+    endDate: dateRange.value.end,
+    search: q.value || undefined,
+  }
+})
 
 const columns = computed<UiTableColumn<PageTableRow>[]>(() => {
   const allCols: UiTableColumn<PageTableRow>[] = [

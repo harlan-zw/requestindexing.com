@@ -83,14 +83,18 @@ const {
 })
 
 const dateRange = computed(() => periodToDateRange(period, gscFilters.stableData.value))
-const ejectTarget = computed(() => gscdumpSiteId
-  ? {
-      kind: 'search-console-countries' as const,
-      siteId: gscdumpSiteId,
-      startDate: dateRange.value.start,
-      endDate: dateRange.value.end,
-    }
-  : null)
+const ejectTarget = computed(() => {
+  if (!gscdumpSiteId)
+    return null
+  if (q.value || (filter.value && filter.value !== 'default') || gscFilters.country?.value || gscFilters.device?.value || gscFilters.googleSlice?.value)
+    return null
+  return {
+    kind: 'search-console-countries' as const,
+    siteId: gscdumpSiteId,
+    startDate: dateRange.value.start,
+    endDate: dateRange.value.end,
+  }
+})
 const sparkMetric = computed(() => gscFilters.columns.value[0] === 'clicks' ? 'clicks' : 'impressions')
 const sparklines = useProEntitySparklines({
   gscdumpSiteId: computed(() => gscdumpSiteId ?? undefined),
